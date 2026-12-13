@@ -163,8 +163,9 @@ Every field is defined in `app/openrpc.json`.
 
 ### MCP protocol and local proxy details
 
-- **MCP `2026-07-28`:** Supports `server/discover`, tools (same names and JSON fields as JSON-RPC v1), resources, and `subscriptions/listen`. Listeners receive `notifications/subscriptions/acknowledged`, followed by `notifications/resources/updated`.
-- **MCP `2025-11-25`:** Supports `initialize`, session IDs, `resources/subscribe`, and GET SSE.
+- **MCP `2026-07-28`:** Supports `server/discover`, tools (same names and JSON fields as JSON-RPC v1), resources, and `subscriptions/listen`. Discovery, list, and resource read results have `ttlMs: 0` and `cacheScope: "private"`. Do not share these results between clients. Wait for `notifications/subscriptions/acknowledged` before you request the snapshot. The server sends `notifications/resources/updated` for changes.
+- **MCP `2025-11-25`:** Use `initialize` to get a session ID. Wait for both `resources/subscribe` and the GET event stream before you request the snapshot. The stdio proxy waits for the stream before it confirms the subscription. A session expires after 30 minutes without a request.
+- **Lost subscriptions:** The stdio proxy exits with status `1` if a notification stream ends unexpectedly or the server rejects an expired session. Restart the proxy, subscribe again, and read a new snapshot. To stop only the subscription, use `notifications/cancelled` for `2026-07-28` or `resources/unsubscribe` for `2025-11-25`.
 - **Change resource:** `pacenotes://trip/changes` holds the most recent changed IDs while a listener is active. Clients without subscriptions can read the resource and call `trip.read` again.
 - **Release binaries (unsigned, with `SHA256SUMS`):** `pacenotes-mcp-linux-x64`, `pacenotes-mcp-macos-x64`, `pacenotes-mcp-macos-arm64`, `pacenotes-mcp-windows-x64.exe`.
 - **Proxy credential storage:** Access tokens stay in memory only. Refresh tokens are cached per server in macOS Keychain, Linux Secret Service, or Windows Credential Manager; if unavailable, they stay in memory unless `PACENOTES_MCP_ALLOW_PLAINTEXT=1` is set (which falls back to `~/.pacenotes-mcp/` or `%USERPROFILE%\.pacenotes-mcp`).

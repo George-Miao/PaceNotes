@@ -102,10 +102,23 @@ void main().catch(() => {
 function runProxy(forward: McpTransport, lifetime: AbortController) {
   let version = "2026-07-28";
   let sessionId: string | null = null;
-  let legacyNotifications: AbortController | undefined;
+  let legacyNotifications: { controller: AbortController; ready: Promise<void> } | undefined;
   const activeSubscriptions = new Map<string | number | null, AbortController>();
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
-  const send = (message: unknown) => process.stdout.write(`${JSON.stringify(message)}\n`);
+  const connection = new AbortController();
+  const send = (message: unknown) => {
+    if (!connection.signal.aborted) process.stdout.write(`${JSON.stringify(message)}\n`);
+  };
+
+  // Notices have no replay. Only the host can rebuild its view after a gap.
+  function disconnect() {
+    if (lifetime.signal.aborted) return;
+    notice("Remote MCP connection lost. Reconnect, subscribe, and read a new trip snapshot.");
+    process.exitCode = 1;
+    connection.abort();
+    input.close();
+    process.stdin.destroy();
+  }
 
   const headers = (message: RpcMessage): Headers => {
     const requestHeaders = new Headers({
@@ -113,7 +126,8 @@ function runProxy(forward: McpTransport, lifetime: AbortController) {
       Accept: "application/json, text/event-stream",
       "MCP-Protocol-Version": version,
     });
-    if (sessionId) requestHeaders.set("Mcp-Session-Id", sessionId);
+    if (sessionId && version === "2025-11-25" && message.method !== "initialize")
+      requestHeaders.set("Mcp-Session-Id", sessionId);
     if (version === "2026-07-28" && message.method) {
       requestHeaders.set("Mcp-Method", message.method);
       const name =
@@ -136,16 +150,26 @@ function runProxy(forward: McpTransport, lifetime: AbortController) {
     return requestHeaders;
   };
 
-  async function readEvents(response: Response, signal?: AbortSignal) {
-    const reader = response.body?.getReader();
-    if (!reader) return;
+  function eventStream(response: Response) {
+    return response.ok &&
+      /^text\/event-stream(?:\s*;|$)/i.test(response.headers.get("content-type") ?? "")
+      ? response.body
+      : null;
+  }
+
+  async function readEvents(
+    stream: ReadableStream<Uint8Array>,
+    signal: AbortSignal,
+    listenId?: RpcMessage["id"],
+  ) {
+    const reader = stream.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
     let data: string[] = [];
     try {
-      while (!signal?.aborted) {
+      while (!signal.aborted) {
         const chunk = await reader.read();
-        if (chunk.done) break;
+        if (chunk.done || signal.aborted) break;
         buffer += decoder.decode(chunk.value, { stream: true });
         let newline = buffer.indexOf("\n");
         while (newline !== -1) {
@@ -153,18 +177,22 @@ function runProxy(forward: McpTransport, lifetime: AbortController) {
           buffer = buffer.slice(newline + 1);
           if (!line) {
             if (data.length) {
-              try {
-                const message: unknown = JSON.parse(data.join("\n"));
-                if (
-                  message &&
-                  typeof message === "object" &&
-                  "jsonrpc" in message &&
-                  message.jsonrpc === "2.0"
-                )
-                  send(message);
-              } catch {
-                /* Ignore a malformed event, not the stream. */
-              }
+              const message: unknown = JSON.parse(data.join("\n"));
+              if (
+                !message ||
+                typeof message !== "object" ||
+                !("jsonrpc" in message) ||
+                message.jsonrpc !== "2.0"
+              )
+                throw new Error("Invalid remote MCP event");
+              send(message);
+              if (
+                listenId !== undefined &&
+                "id" in message &&
+                message.id === listenId &&
+                ("result" in message || "error" in message)
+              )
+                return true;
               data = [];
             }
           } else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
@@ -176,28 +204,41 @@ function runProxy(forward: McpTransport, lifetime: AbortController) {
     }
   }
 
-  async function startLegacyNotifications() {
-    if (!sessionId || legacyNotifications) return;
-    const abort = new AbortController();
-    legacyNotifications = abort;
+  async function listen(
+    stream: ReadableStream<Uint8Array>,
+    signal: AbortSignal,
+    listenId?: RpcMessage["id"],
+  ) {
     try {
-      const response = await forward({
-        method: "GET",
-        headers: {
-          Accept: "text/event-stream",
-          "MCP-Protocol-Version": "2025-11-25",
-          "Mcp-Session-Id": sessionId,
-        },
-        signal: abort.signal,
-      });
-      if (response.ok && response.headers.get("content-type")?.includes("text/event-stream")) {
-        await readEvents(response, abort.signal);
-      }
+      if (await readEvents(stream, signal, listenId)) return;
     } catch {
-      /* An unavailable notification stream does not block read tools. */
-    } finally {
-      if (legacyNotifications === abort) legacyNotifications = undefined;
+      // A read error and an unexpected end of the stream both leave a gap.
     }
+    if (!signal.aborted) disconnect();
+  }
+
+  function startLegacyNotifications(id: string) {
+    const controller = new AbortController();
+    const ready = forward({
+      method: "GET",
+      headers: {
+        Accept: "text/event-stream",
+        "MCP-Protocol-Version": "2025-11-25",
+        "Mcp-Session-Id": id,
+      },
+      signal: controller.signal,
+    }).then(
+      (response) => {
+        if (controller.signal.aborted) return;
+        const stream = eventStream(response);
+        if (!stream) return disconnect();
+        void listen(stream, controller.signal);
+      },
+      () => {
+        if (!controller.signal.aborted) disconnect();
+      },
+    );
+    return { controller, ready };
   }
 
   async function relay(message: RpcMessage) {
@@ -219,39 +260,52 @@ function runProxy(forward: McpTransport, lifetime: AbortController) {
       }
       return;
     }
-    const abort = new AbortController();
-    if (message.method === "subscriptions/listen" && message.id !== undefined) {
-      activeSubscriptions.set(message.id, abort);
-    }
+    const listenId = message.method === "subscriptions/listen" ? message.id : undefined;
+    const abort = listenId === undefined ? connection : new AbortController();
+    if (listenId !== undefined) activeSubscriptions.set(listenId, abort);
     try {
+      const requestHeaders = headers(message);
       const response = await forward({
         method: "POST",
-        headers: headers(message),
+        headers: requestHeaders,
         body: JSON.stringify(message),
         signal: abort.signal,
       });
-      if (message.method === "initialize" && response.headers.has("mcp-session-id")) {
-        sessionId = response.headers.get("mcp-session-id");
+      if (abort.signal.aborted) return;
+      if (response.status === 404 && requestHeaders.has("Mcp-Session-Id")) return disconnect();
+      if (response.status === 202 && listenId === undefined) return;
+      const stream = eventStream(response);
+      if (stream) {
+        if (listenId !== undefined) await listen(stream, abort.signal, listenId);
+        else await readEvents(stream, abort.signal);
+        return;
       }
-      if (response.status === 202) return;
-      let succeeded = false;
-      if (response.headers.get("content-type")?.includes("text/event-stream")) {
-        await readEvents(response, abort.signal);
-      } else {
-        const raw: unknown = await response.json();
-        if (raw && typeof raw === "object" && "jsonrpc" in raw && raw.jsonrpc === "2.0") {
-          succeeded = "result" in raw;
-          send(raw);
-        } else throw new Error("Invalid remote MCP response");
+      const raw: unknown = await response.json();
+      if (!raw || typeof raw !== "object" || !("jsonrpc" in raw) || raw.jsonrpc !== "2.0")
+        throw new Error("Invalid remote MCP response");
+      if ("result" in raw) {
+        if (message.method === "initialize") {
+          legacyNotifications?.controller.abort();
+          legacyNotifications = undefined;
+          sessionId = response.headers.get("mcp-session-id");
+        } else if (message.method === "resources/subscribe") {
+          if (lifetime.signal.aborted) return;
+          if (!sessionId) return disconnect();
+          // The host can safely read a snapshot as soon as it receives the reply.
+          legacyNotifications ??= startLegacyNotifications(sessionId);
+          const listener = legacyNotifications;
+          await listener.ready;
+          if (listener.controller.signal.aborted) return;
+        } else if (message.method === "resources/unsubscribe") {
+          legacyNotifications?.controller.abort();
+          legacyNotifications = undefined;
+        }
       }
-      if (message.method === "resources/subscribe" && succeeded && sessionId)
-        void startLegacyNotifications();
-      if (message.method === "resources/unsubscribe" && succeeded) {
-        legacyNotifications?.abort();
-        legacyNotifications = undefined;
-      }
+      if (!abort.signal.aborted) send(raw);
     } catch {
-      if (!abort.signal.aborted && message.id !== undefined) {
+      if (abort.signal.aborted) return;
+      if (listenId !== undefined || message.method === "resources/subscribe") return disconnect();
+      if (message.id !== undefined) {
         send({
           jsonrpc: "2.0",
           id: message.id,
@@ -259,11 +313,13 @@ function runProxy(forward: McpTransport, lifetime: AbortController) {
         });
       }
     } finally {
-      if (message.method === "subscriptions/listen") activeSubscriptions.delete(message.id ?? null);
+      if (listenId !== undefined && activeSubscriptions.get(listenId) === abort)
+        activeSubscriptions.delete(listenId);
     }
   }
 
   input.on("line", (line) => {
+    if (connection.signal.aborted) return;
     try {
       const value: unknown = JSON.parse(line);
       if (
@@ -288,7 +344,7 @@ function runProxy(forward: McpTransport, lifetime: AbortController) {
   });
   input.on("close", () => {
     lifetime.abort();
-    legacyNotifications?.abort();
+    legacyNotifications?.controller.abort();
     for (const abort of activeSubscriptions.values()) abort.abort();
   });
 }
