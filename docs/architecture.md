@@ -12,7 +12,7 @@ PostgreSQL 18 stores trip metadata, durable Yjs documents, and recent trip-creat
 
 `features/collaboration/document.ts` is the only interface to the Yjs document. Yjs is the source of truth for mutable trip content and resolves concurrent edits. PostgreSQL stores the document durably.
 
-Each trip ID is one Hocuspocus document name. `/sync` accepts a connection only when the trip exists and is active. The trip URL is a bearer capability.
+Each trip ID is one Hocuspocus document name. `/sync` accepts a connection only when the trip exists and is active. With sign-in configured, the connection also needs a valid browser session. Anonymous itinerary views do not receive the shared document.
 
 A hard delete marks the trip as deleting, closes its live connections, and deletes its database records through a cascade.
 

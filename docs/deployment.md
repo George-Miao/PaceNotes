@@ -17,9 +17,26 @@ Optional server-only routing settings:
 
 Do not add these settings to browser public configuration. The PaceNotes server sends only bounded, validated Japan public transport requests to MOTIS.
 
+## Optional sign-in
+
+To keep link-only editing, leave all `PACENOTES_AUTH_*` and `PACENOTES_OIDC_*` settings unset. To require sign-in before editing, register one confidential web client with your OpenID Connect provider. Register the exact callback `https://YOUR-HOST/auth/callback`. Set these four values on the web process:
+
+| Setting | Value |
+| --- | --- |
+| `PACENOTES_AUTH_ORIGIN` | The public PaceNotes origin, without a path |
+| `PACENOTES_OIDC_ISSUER` | The provider's issuer URL |
+| `PACENOTES_OIDC_CLIENT_ID` | The registered client ID |
+| `PACENOTES_OIDC_CLIENT_SECRET` | The registered client secret |
+
+Use HTTPS outside loopback development. Both Compose files pass the settings to the web process. Keep the client secret out of browser settings and logs. An incomplete configuration prevents startup. A provider outage does not restore anonymous editing.
+
+By default, any account accepted by the issuer can sign in. To restrict admission, set `PACENOTES_OIDC_CLAIM` and `PACENOTES_OIDC_CLAIM_VALUE` together. The signed claim must equal that string or contain it as an array entry. Accounts use the issuer and subject, not email. A fresh provider sign-in is required at least every 30 days for continued credential use.
+
+Back up PostgreSQL, apply the included migrations, and restart all web processes with the same settings. Existing trips default to private in sign-in mode. A signed-in editor with the URL can enable anonymous itinerary viewing in the planner. Disabling sign-in restores link-only editing for **all** trips, including trips previously marked private. Do not use that as an outage workaround.
+
 ## Optional external API and MCP
 
-Set `PACENOTES_EXTERNAL_ENABLED=true` to enable `/api/v1/rpc`, `/api/v1/events`, `/api/v1/ws`, `/api/v1/openrpc.json`, and `/mcp/v1/*`. The default is `false`. Every trip ID grants edit access. The API and MCP do not offer trip deletion. Use HTTPS and do not log request paths for MCP trip endpoints.
+Set `PACENOTES_EXTERNAL_ENABLED=true` to enable `/api/v1/rpc`, `/api/v1/events`, `/api/v1/ws`, `/api/v1/openrpc.json`, and `/mcp/v1/*`. The default is `false`. This switch does not enable browser sign-in. With OpenID Connect configured, route `/.well-known/*`, `/oauth/*`, and `/auth/*` to the same public origin. Clients use browser OAuth or an API key from `/auth/account`. The API and MCP cannot delete a trip. Use HTTPS and keep request paths, headers, and query strings out of access logs.
 
 For place search and trip creation without an explicit IANA time zone, set `GOOGLE_MAPS_SERVER_API_KEY`. Create a separate server key in the Google Cloud project. Restrict it to Places API (New). If the server has a fixed public egress address, restrict the key to that address too. Do not put this key in browser configuration. A Place Details request for `timeZone.id` uses a paid Pro SKU. Set Places project quotas and billing alerts. A trip creation call with an explicit valid `timeZone` does not need this provider lookup.
 

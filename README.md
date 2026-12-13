@@ -1,6 +1,6 @@
 # PaceNotes
 
-PaceNotes is an open source, high-performance web itinerary planner. Several people can edit one fixed-date trip in real time without an account. The Expenses tab tracks shared costs, balances, and payments in the trip currency. Anyone with the trip URL can edit these records.
+PaceNotes is an open source web itinerary planner. Several people can edit one fixed-date trip in real time. The Expenses tab tracks shared costs, balances, and payments. By default, the trip link grants edit access. Operators can [require sign-in](docs/deployment.md#optional-sign-in) for all edits and enable OAuth or API keys for external clients.
 
 ![PaceNotes trip planner showing a Maine itinerary and route map](assets/pacenotes-trip.webp)
 

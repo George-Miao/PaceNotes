@@ -2,15 +2,17 @@
 
 ## Capability URLs
 
-PaceNotes has no accounts in the MVP. A random trip ID in `/trips/<id>` gives full view, edit, share, and delete access. Treat the complete URL as a secret.
+Without configured sign-in, the random trip ID in `/trips/<id>` grants view, edit, share, and delete access. With OpenID Connect configured, a signed-in person still needs the trip link. There is no owner, membership list, or trip directory. Treat the complete URL as a secret in both modes.
 
 Trip pages use `noindex`, `nofollow`, `noarchive`, and `no-referrer`. PaceNotes has no trip search, index, sitemap entry, or public listing. These controls reduce accidental exposure. They do not replace authentication.
 
 Do not put private, regulated, or safety-critical data in a trip. Anyone who receives the URL can copy it. Hard deletion cannot remove a copy that a browser or editor already saved.
 
+With sign-in enabled, trips are private by default, including existing trips. An editor can enable anonymous viewing in the planner. That view includes itinerary notes and the map, not tripmates, expenses, payments, balances, or the editable collaboration document. Turning off anonymous viewing does not recall a copy that someone already saved.
+
 ## External access
 
-`PACENOTES_EXTERNAL_ENABLED` is off by default. When it is on, JSON-RPC takes the trip ID in an `Authorization: Bearer` header. A remote MCP trip endpoint holds the same ID in its path. Treat both as secrets. Do not put a bearer value in a WebSocket query string, a screenshot, a client log, or a public MCP configuration file. The new interfaces cannot hard-delete a trip. A person with the web trip URL can still delete it.
+`PACENOTES_EXTERNAL_ENABLED` is off by default. With external access on but sign-in off, JSON-RPC uses the trip ID as the bearer credential. With sign-in on, every external request needs a valid PaceNotes OAuth token or API key, even for a publicly viewable itinerary. Either credential grants full external access to trips whose URLs the caller knows. It does not grant access to account settings, anonymous viewing controls, or hard deletion. These web actions require a signed-in browser session in this mode.
 
 HTTP JSON-RPC allows any browser Origin. MCP and the JSON-RPC WebSocket require an exact allowed Origin when a browser sends one. An Origin check is not authentication: a native client can send no Origin. Keep MCP trip request paths out of reverse-proxy and access logs. Do not publish raw SDK traces. Use TLS for all external traffic.
 
@@ -27,6 +29,7 @@ Server logs must not contain:
 - Trip notes or reservation details
 - Google request parameters
 - Database credentials, salts, or keys
+- API keys, session cookies, OAuth codes, access or refresh tokens, and OIDC client secrets
 
 Startup and health logs can contain an event name, process mode, port, and status.
 
