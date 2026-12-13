@@ -41,6 +41,8 @@ pnpm --dir app test:performance
 nix flake check
 ```
 
+To test MCP, build the app and set `DATABASE_URL` to a PostgreSQL 18 test database. Run `pnpm --dir app test:mcp`. The command downloads the pinned [MCP conformance suite](https://github.com/modelcontextprotocol/conformance) and runs the applicable checks for both protocol versions. It also tests PaceNotes tools and the stdio proxy on local servers. Each server uses a temporary database schema. No Google key is necessary.
+
 Run `pnpm --dir app test:e2e` after the web process and PostgreSQL are ready. Run `pnpm --dir app test:performance` against the production web process on port 3000.
 
 ## Deployment

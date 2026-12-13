@@ -365,6 +365,37 @@ test("credentials protect external reads, expire on revocation, and never replac
       const endOfEvents = sse.text();
       const mcpVersion = "2025-11-25";
       const mcpPath = `/mcp/v1/trips/${trip}`;
+      const mcpRead = (credential?: string) => {
+        const version = "2026-07-28";
+        const name = "trip.read";
+        const method = "tools/call";
+        return (credential ? http : page.request).post(origin + mcpPath, {
+          headers: {
+            ...(credential ? { Authorization: `Bearer ${credential}` } : {}),
+            Accept: "application/json, text/event-stream",
+            "Mcp-Protocol-Version": version,
+            "Mcp-Method": method,
+            "Mcp-Name": name,
+          },
+          data: {
+            jsonrpc: "2.0",
+            id: 1,
+            method,
+            params: {
+              _meta: {
+                "io.modelcontextprotocol/protocolVersion": version,
+                "io.modelcontextprotocol/clientCapabilities": {},
+              },
+              name,
+              arguments: { select: { kind: "snapshot" } },
+            },
+          },
+        });
+      };
+      // A signed-in browser session is not an MCP credential.
+      expect((await mcpRead()).status()).toBe(401);
+      const mcpSnapshot = await (await mcpRead(fresh.access_token)).json();
+      expect(mcpSnapshot.result.structuredContent.snapshot.id === trip).toBe(true);
       const headers = {
         Authorization: `Bearer ${fresh.access_token}`,
         Accept: "application/json, text/event-stream",
@@ -395,6 +426,9 @@ test("credentials protect external reads, expire on revocation, and never replac
       // Reuse of the spent refresh token revokes this grant, not the independent API key.
       expect((await http.post(metadata.token_endpoint, { form: renew })).status()).toBe(400);
       await Promise.all([closed.promise, endOfEvents, endOfMcp]);
+      expect((await mcpRead(fresh.access_token)).status()).toBe(401);
+      const keySnapshot = await (await mcpRead(key)).json();
+      expect(keySnapshot.result.structuredContent.snapshot.id === trip).toBe(true);
       expect(
         (
           await rpc(fresh.access_token, "trip.read", { select: { kind: "snapshot" } }, trip)

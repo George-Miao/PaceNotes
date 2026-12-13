@@ -87,6 +87,9 @@ jobs:
       - name: Test PostgreSQL grant rules
         working-directory: app
         run: PACENOTES_GRANTS_TEST_DATABASE_URL="$DATABASE_URL" pnpm test src/features/auth/grants.integration.test.ts
+      - name: Test MCP conformance and PaceNotes tools
+        working-directory: app
+        run: pnpm test:mcp
       - name: Start application
         working-directory: app
         run: |
