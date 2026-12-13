@@ -13,6 +13,7 @@ import {
   tripDates,
   tripItemSchema,
   tripSettingsSchema,
+  validateItemTimes,
 } from "./model";
 
 const destination = {
@@ -59,6 +60,19 @@ describe("trip model", () => {
     expect(tripSettingsSchema.safeParse({ ...settings, calendarStartHour: 24 }).success).toBe(
       false,
     );
+  });
+
+  it("accepts named time zones but not fixed offsets or unknown zones in trip settings", () => {
+    const settings = createInitialSnapshot("zone", {
+      startDate: "2027-03-14",
+      endDate: "2027-03-14",
+      destination,
+      timeZone: "America/New_York",
+    });
+    expect(tripSettingsSchema.parse(settings).timeZone).toBe("America/New_York");
+    for (const timeZone of ["+01:00", "", "Unknown/City"]) {
+      expect(tripSettingsSchema.safeParse({ ...settings, timeZone }).success).toBe(false);
+    }
   });
 
   it("uses the UI language until the trip language is overridden", () => {
@@ -163,6 +177,17 @@ describe("trip model", () => {
     expect(durationBetween("09:00", "09:00")).toBe(0);
   });
 
+  it("converts elapsed travel time across clock changes and checks the arrival clock", () => {
+    const spring = { date: "2027-03-14", timeZone: "America/New_York", choice: null };
+    expect(durationBetween("01:30", "03:30", spring)).toBe(60);
+    expect(arrivalTimeFor("01:30", 60, spring)).toBe("03:30");
+    expect(() => durationBetween("01:30", "02:30", spring)).toThrow(/daylight-saving gap/);
+    const fall = { ...spring, date: "2027-11-06" };
+    expect(() => durationBetween("23:30", "01:30", fall)).toThrow(/ambiguous/);
+    expect(durationBetween("23:30", "01:30", { ...fall, choice: "earlier" })).toBe(120);
+    expect(durationBetween("23:30", "01:30", { ...fall, choice: "later" })).toBe(180);
+  });
+
   it("shows the clock arrival for transport durations longer than one day", () => {
     expect(arrivalTimeFor("09:00", 25 * 60)).toBe("10:00");
   });
@@ -210,8 +235,35 @@ describe("trip model", () => {
     expect(tripDates("2027-01-01", "2027-12-31")).toHaveLength(31);
   });
 
-  it("rejects a local time in a daylight-saving gap", () => {
-    expect(() => resolveLocalTime("2027-03-14", "02:30", "America/New_York")).toThrow();
+  it.each(["reject", "earlier", "later"] as const)(
+    "rejects a missing time even with %s",
+    (choice) => {
+      const item = itemForCreate("transport", "2027-03-14", {
+        startTime: "02:30",
+        timeChoice: choice === "reject" ? null : choice,
+      });
+      expect(() => validateItemTimes(item, "America/New_York")).toThrow(/daylight-saving gap/);
+      expect(() => resolveLocalTime("2027-03-14", "02:30", "America/New_York", choice)).toThrow(
+        /daylight-saving gap/,
+      );
+    },
+  );
+
+  it("keeps the choice for a repeated clock time when creating an item", () => {
+    const date = "2027-11-07";
+    const time = "01:30";
+    const zone = "America/New_York";
+    const item = itemForCreate("reservation", date, {
+      place: destination,
+      startTime: time,
+      timeChoice: "later",
+    });
+    expect(item.timeChoice).toBe("later");
+    expect(resolveLocalTime(date, time, zone, item.timeChoice ?? "reject")).toBe(
+      "2027-11-07T06:30:00Z",
+    );
+    expect(resolveLocalTime(date, time, zone, "earlier")).toBe("2027-11-07T05:30:00Z");
+    expect(() => validateItemTimes({ ...item, timeChoice: null }, zone)).toThrow(/ambiguous/);
   });
 
   it("moves an item without changing the input order", () => {

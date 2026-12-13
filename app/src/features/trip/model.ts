@@ -4,6 +4,7 @@ import * as PlainDate from "temporal-polyfill/fns/PlainDate";
 import * as ZonedDateTime from "temporal-polyfill/fns/ZonedDateTime";
 import { z } from "zod";
 import type { Expense, Friend, Settlement } from "../expense/model";
+import { addDateDays } from "./temporal";
 
 const itemTypes = ["place", "note", "reservation", "lodging", "transport"] as const;
 export const travelModes = ["DRIVING", "TRANSIT", "WALKING"] as const;
@@ -30,6 +31,7 @@ export const defaultCalendarStartHour: CalendarStartHour = 6;
 export type TripSettings = {
   startDate: string;
   endDate: string;
+  timeZone?: string;
   tripLanguage: TripLanguage | null;
   distanceUnit: DistanceUnit;
   defaultTravelMode: TravelMode;
@@ -51,6 +53,8 @@ export type Lodging = {
   leaveTimes: Record<string, string>;
 };
 
+export type TimeChoice = "earlier" | "later";
+
 export type TripItem = {
   id: string;
   type: ItemType;
@@ -64,7 +68,7 @@ export type TripItem = {
   lodging: Lodging | null;
   transport: Transport | null;
   travelMode: TravelMode;
-  timeChoice?: "earlier" | "later" | null;
+  timeChoice?: TimeChoice | null;
 };
 
 /** The itinerary and map need no private booking record or ledger. */
@@ -76,6 +80,7 @@ export type ItineraryItem = Pick<
   | "details"
   | "dayId"
   | "startTime"
+  | "timeChoice"
   | "durationMinutes"
   | "place"
   | "lodging"
@@ -119,6 +124,20 @@ export type NewTripInput = {
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const localClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const localTime = localClockTime.nullable();
+const timeZoneSchema = z
+  .string()
+  .min(1)
+  .max(100)
+  .refine((timeZone) => {
+    // Intl also accepts fixed offsets, which are not named IANA zones.
+    if (!/^[A-Za-z]/.test(timeZone)) return false;
+    try {
+      new Intl.DateTimeFormat("en", { timeZone });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Enter an IANA time zone");
 export const tripLanguageSchema = z.enum(tripLanguages);
 export const distanceUnitSchema = z.enum(distanceUnits);
 export const travelModeSchema = z.enum(travelModes);
@@ -153,6 +172,7 @@ export const tripSettingsSchema = z
   .object({
     startDate: isoDate,
     endDate: isoDate,
+    timeZone: timeZoneSchema.exactOptional(),
     tripLanguage: tripLanguageSchema.nullable(),
     distanceUnit: distanceUnitSchema,
     defaultTravelMode: travelModeSchema,
@@ -170,7 +190,7 @@ export const newTripSchema = z
     startDate: isoDate,
     endDate: isoDate,
     destination: placeReferenceSchema,
-    timeZone: z.string().min(1).max(100),
+    timeZone: timeZoneSchema,
   })
   .superRefine(validateTripDateRange);
 
@@ -325,6 +345,7 @@ export function itemForCreate(
     details: partial.details ?? "",
     dayId,
     startTime: partial.startTime ?? null,
+    timeChoice: partial.timeChoice ?? null,
     durationMinutes: partial.durationMinutes ?? (type === "note" ? 0 : 60),
     place: partial.place ?? null,
     reservation: partial.reservation ?? null,
@@ -351,19 +372,49 @@ export function defaultItemTitle(type: ItemType): string {
   }
 }
 
-export function arrivalTimeFor(startTime: string | null, durationMinutes: number): string {
+type TransportClock = {
+  date: string;
+  timeZone: string;
+  choice: TimeChoice | null;
+};
+
+export function arrivalTimeFor(
+  startTime: string | null,
+  durationMinutes: number,
+  clock?: TransportClock,
+): string {
   const departureMinutes = timeInMinutes(startTime);
   if (departureMinutes === null) return "";
+  if (clock && startTime) {
+    const departure = localTimeAt(clock.date, startTime, clock.timeZone, clock.choice ?? "reject");
+    if (!(departure instanceof LocalTimeError)) {
+      const arrival = ZonedDateTime.addMinutes(departure, durationMinutes);
+      return `${String(arrival.hour).padStart(2, "0")}:${String(arrival.minute).padStart(2, "0")}`;
+    }
+  }
   const arrivalMinutes = (departureMinutes + durationMinutes) % (24 * 60);
   const hours = String(Math.floor(arrivalMinutes / 60)).padStart(2, "0");
   const minutes = String(arrivalMinutes % 60).padStart(2, "0");
   return `${hours}:${minutes}`;
 }
 
-export function durationBetween(departureTime: string, arrivalTime: string): number {
+export function durationBetween(
+  departureTime: string,
+  arrivalTime: string,
+  clock?: TransportClock,
+): number {
   const departureMinutes = timeInMinutes(departureTime);
   const arrivalMinutes = timeInMinutes(arrivalTime);
   if (departureMinutes === null || arrivalMinutes === null) return 0;
+  if (clock) {
+    const { date, timeZone, choice } = clock;
+    const arrivalDate = arrivalMinutes < departureMinutes ? addDateDays(date, 1) : date;
+    const departure = localTimeAt(date, departureTime, timeZone, choice ?? "reject");
+    const arrival = localTimeAt(arrivalDate, arrivalTime, timeZone, choice ?? "reject");
+    if (departure instanceof LocalTimeError) throw departure;
+    if (arrival instanceof LocalTimeError) throw arrival;
+    return (arrival.epochMilliseconds - departure.epochMilliseconds) / 60_000;
+  }
   return (arrivalMinutes - departureMinutes + 24 * 60) % (24 * 60);
 }
 
@@ -386,14 +437,88 @@ export function reorder<T>(items: readonly T[], source: number, destination: num
   return next;
 }
 
+export class LocalTimeError extends RangeError {
+  constructor(
+    readonly date: string,
+    readonly time: string,
+    readonly timeZone: string,
+    readonly offsets: [string, string] | null,
+  ) {
+    super(
+      offsets
+        ? "Choose earlier or later for this ambiguous local time"
+        : "Local time is in a daylight-saving gap",
+    );
+  }
+}
+
+function localTimeAt(
+  date: string,
+  time: string,
+  timeZone: string,
+  choice: TimeChoice | "reject" = "reject",
+): ZonedDateTime.Record | LocalTimeError {
+  const value = `${date}T${time}[${timeZone}]`;
+  try {
+    return ZonedDateTime.fromString(value, getBasic, { disambiguation: "reject" });
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+  }
+  const earlier = ZonedDateTime.fromString(value, getBasic, { disambiguation: "earlier" });
+  // Temporal shifts a missing time to the other side of the gap, even with an explicit choice.
+  if (
+    earlier.hour !== Number(time.slice(0, 2)) ||
+    earlier.minute !== Number(time.slice(3)) ||
+    PlainDate.toString(ZonedDateTime.toPlainDate(earlier)) !== date
+  ) {
+    return new LocalTimeError(date, time, timeZone, null);
+  }
+  if (choice === "earlier") return earlier;
+  const later = ZonedDateTime.fromString(value, getBasic, { disambiguation: "later" });
+  if (choice === "later") return later;
+  return new LocalTimeError(date, time, timeZone, [
+    ZonedDateTime.offset(earlier),
+    ZonedDateTime.offset(later),
+  ]);
+}
+
 export function resolveLocalTime(
   date: string,
   time: string,
   timeZone: string,
-  disambiguation: "reject" | "earlier" | "later" = "reject",
+  disambiguation: "reject" | TimeChoice = "reject",
 ): string {
-  const zoned = ZonedDateTime.fromString(`${date}T${time}[${timeZone}]`, getBasic, {
-    disambiguation,
-  });
+  const zoned = localTimeAt(date, time, timeZone, disambiguation);
+  if (zoned instanceof LocalTimeError) throw zoned;
   return Instant.toString(ZonedDateTime.toInstant(zoned));
+}
+
+/** A choice applies to the whole item. A missing time always takes priority over a repeated one. */
+export function itemTimeIssue(
+  item: Pick<TripItem, "dayId" | "startTime" | "lodging">,
+  zone: string,
+): LocalTimeError | null {
+  let overlap: LocalTimeError | null = null;
+  if (item.dayId && item.startTime) {
+    const result = localTimeAt(item.dayId, item.startTime, zone);
+    if (result instanceof LocalTimeError) {
+      if (!result.offsets) return result;
+      overlap = result;
+    }
+  }
+  if (item.lodging) {
+    for (const [date, time] of Object.entries(item.lodging.leaveTimes)) {
+      const result = localTimeAt(date, time, zone);
+      if (result instanceof LocalTimeError) {
+        if (!result.offsets) return result;
+        overlap ??= result;
+      }
+    }
+  }
+  return overlap;
+}
+
+export function validateItemTimes(item: TripItem, zone: string): void {
+  const issue = itemTimeIssue(item, zone);
+  if (issue && (!issue.offsets || !item.timeChoice)) throw issue;
 }
