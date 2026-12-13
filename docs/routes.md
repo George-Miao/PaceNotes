@@ -59,10 +59,11 @@ During the build, PaceNotes verifies the Geofabrik MD5 file, checks each GTFS ZI
 - `/data/input-sources.tsv`: accepted source URLs, archive hashes, and agency identifiers
 - `/data/input-failures.txt`: rejected feeds
 
-To build the image locally:
+To build the image locally with a fresh timetable and reuse the cached compiler output:
 
 ```sh
-docker build \
+docker buildx build --load \
+  --no-cache-filter timetable \
   --file motis/Dockerfile \
   --tag pacenotes-motis \
   .
@@ -84,8 +85,8 @@ The image combines one Japan OpenStreetMap extract, rail geometry, and seven GTF
 
 ## Release tags and updates
 
-The image build workflow runs weekly, on manual request, and whenever a GitHub release is published:
+PaceNotes builds a new timetable each week, on manual request, and after the release workflow publishes a GitHub release.
 
 - Every successful build publishes a UTC date tag (`YYYYMMDD`) and updates `latest`.
-- A GitHub release build also publishes its `vMAJOR.MINOR.PATCH` tag.
+- A release build also publishes its `vMAJOR.MINOR.PATCH` tag.
 - Previous date tags remain available, and a failed build leaves `latest` pointing to the last good image.

@@ -187,3 +187,14 @@ jobs:
             --generate-notes \
             --notes "$image_note" \
             --title "PaceNotes $GITHUB_REF_NAME"
+
+  motis:
+    name: Publish MOTIS image
+    if: github.ref_type == 'tag'
+    needs: release
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/motis-image.yml
+    with:
+      release_tag: ${{ github.ref_name }}

@@ -37,8 +37,10 @@ COPY motis/test_enrich_rail_shapes.py /usr/local/lib/motis/test_enrich_rail_shap
 COPY motis/test_prepare_feeds.py /usr/local/lib/motis/test_prepare_feeds.py
 RUN chmod 0755 /usr/local/bin/fetch-motis-inputs \
       /usr/local/lib/motis/prepare_feeds.py && \
-    python3 -m unittest discover -s /usr/local/lib/motis -p 'test_*.py' && \
-    fetch-motis-inputs && \
+    python3 -m unittest discover -s /usr/local/lib/motis -p 'test_*.py'
+
+FROM builder AS timetable
+RUN fetch-motis-inputs && \
     cp jp_japan-rail.source.gtfs.zip jp_japan-rail.gtfs.zip && \
     python3 /usr/local/lib/motis/enrich_rail_shapes.py \
       jp_japan-rail.gtfs.zip N02-25_GML.zip && \
@@ -47,14 +49,14 @@ RUN chmod 0755 /usr/local/bin/fetch-motis-inputs \
     cp input-sha256.txt input-sources.tsv data/ && \
     if test -s input-failures.txt; then cp input-failures.txt data/; fi
 
-FROM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 RUN apk add --no-cache ca-certificates curl libgcc libstdc++ && \
     addgroup -S motis && \
     adduser -S motis -G motis && \
     mkdir -p /data /licenses && \
     chown motis:motis /data
 COPY --from=builder /build/source/build/motis /motis
-COPY --from=builder --chown=motis:motis /import/data/ /data/
+COPY --from=timetable --chown=motis:motis /import/data/ /data/
 COPY --from=builder /build/source/LICENSE /licenses/MOTIS.txt
 RUN printf '%s\n' \
       'This image uses National Land Numerical Information Railway Data N02-25 from MLIT, Japan.' \

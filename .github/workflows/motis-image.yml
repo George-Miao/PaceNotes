@@ -4,8 +4,11 @@ on:
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
-  release:
-    types: [published]
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
 
 concurrency:
   group: publish-motis-image
@@ -18,7 +21,6 @@ permissions:
   contents: read
 
 jobs:
-
   publish:
     name: Build and publish AMD64 image
     runs-on: ubuntu-latest
@@ -31,7 +33,7 @@ jobs:
       - name: Set image tags
         id: tags
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         shell: bash
         run: |
           tags="${IMAGE_NAME}:$(date -u +%Y%m%d),${IMAGE_NAME}:latest"
@@ -59,5 +61,6 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ steps.tags.outputs.tags }}
+          no-cache-filters: timetable
           cache-from: type=gha
           cache-to: type=gha,mode=max
