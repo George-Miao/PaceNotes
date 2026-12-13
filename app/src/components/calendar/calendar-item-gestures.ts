@@ -1,8 +1,10 @@
 import {
   type CalendarSegment,
   calendarDayMinutes,
+  calendarLastSlot,
   calendarMinimumMinutes,
   calendarMinuteForTime,
+  calendarSnapMinutes,
   timeForCalendarMinute,
 } from "~/features/trip/calendar-layout";
 import type { CalendarStartHour, TripDay, TripItem } from "~/features/trip/model";
@@ -95,14 +97,18 @@ export function previewsForItemGesture(
   calendarStartHour: CalendarStartHour,
 ): { primary: CalendarPreview | null; group: readonly CalendarPreview[] } {
   if (gesture.edge === "move") {
-    const maximum = days.length * calendarDayMinutes;
-    const earliest = Math.min(...gesture.members.map((member) => member.startAbsolute));
-    const latestEnd = Math.max(...gesture.members.map((member) => member.endAbsolute));
-    const delta = clamp(
-      dayDelta * calendarDayMinutes + minuteDelta,
-      -earliest,
-      maximum - latestEnd,
-    );
+    let earliest = gesture.startAbsolute;
+    let latest = gesture.startAbsolute;
+    for (const member of gesture.members) {
+      earliest = Math.min(earliest, member.startAbsolute);
+      latest = Math.max(latest, member.startAbsolute);
+    }
+    // Keep starts in the grid, including an existing time after the last snap point.
+    // An end can extend the trip beyond its last column.
+    const lastStart =
+      (days.length - 1) * calendarDayMinutes +
+      Math.max(calendarLastSlot, latest % calendarDayMinutes);
+    const delta = clamp(dayDelta * calendarDayMinutes + minuteDelta, -earliest, lastStart - latest);
     const group = gesture.members.flatMap((member) => {
       const next = previewForAbsolute(
         member.item.id,
@@ -139,6 +145,17 @@ export function previewsForItemGesture(
   };
 }
 
+function tripExtension(
+  days: readonly TripDay[],
+  endMinute: number,
+): Pick<ItemChange, "extendThrough"> {
+  const additionalDays = Math.ceil(endMinute / calendarDayMinutes) - days.length;
+  const lastDay = days.at(-1);
+  return lastDay && additionalDays > 0
+    ? { extendThrough: addDays(lastDay.date, additionalDays) }
+    : {};
+}
+
 export function changesForItemGesture(
   gesture: ItemGesture,
   nextPreviews: readonly CalendarPreview[],
@@ -153,16 +170,10 @@ export function changesForItemGesture(
     if (!member) return [];
     const startIndex =
       dayIndex.get(next.dayId) ?? (days[0] ? daysBetween(days[0].date, next.dayId) : 0);
-    const nextStart =
-      startIndex * calendarDayMinutes + calendarMinuteForTime(next.startTime, calendarStartHour);
+    const startMinute = calendarMinuteForTime(next.startTime, calendarStartHour);
+    const nextStart = startIndex * calendarDayMinutes + startMinute;
     const finalMinute = nextStart + next.durationMinutes;
     if (nextStart === member.startAbsolute && finalMinute === member.endAbsolute) return [];
-    const finalIndex = Math.max(0, Math.ceil(finalMinute / calendarDayMinutes) - 1);
-    const lastKnown = days.at(-1)?.date;
-    const extendThrough =
-      finalIndex >= days.length && lastKnown
-        ? addDays(lastKnown, finalIndex - days.length + 1)
-        : undefined;
     return [
       {
         item: member.item,
@@ -173,10 +184,10 @@ export function changesForItemGesture(
             (segment) =>
               segment.item.dayId === next.dayId &&
               !movingIds.has(segment.item.id) &&
-              segment.startMinute > calendarMinuteForTime(next.startTime, calendarStartHour),
+              segment.startMinute > startMinute,
           )?.item.id ?? null,
         durationMinutes: next.durationMinutes,
-        ...(extendThrough ? { extendThrough } : {}),
+        ...tripExtension(days, finalMinute),
       },
     ];
   });
@@ -200,12 +211,14 @@ export function adjustmentForItem(
   let start = sourceStart;
   let duration = sourceDuration;
   const durationOnly = action === "shorter" || action === "longer";
-  if (action === "earlier") start -= 15;
-  if (action === "later") start += 15;
+  if (action === "earlier") start -= calendarSnapMinutes;
+  if (action === "later") start += calendarSnapMinutes;
   if (action === "previous-day") start -= calendarDayMinutes;
   if (action === "next-day") start += calendarDayMinutes;
-  if (action === "shorter") duration = Math.max(calendarMinimumMinutes, duration - 15);
-  if (action === "longer") duration += 15;
+  if (action === "shorter") {
+    duration = Math.max(calendarMinimumMinutes, duration - calendarSnapMinutes);
+  }
+  if (action === "longer") duration += calendarSnapMinutes;
   if (start < 0) return null;
   const next = previewForAbsolute(
     segment.item.id,
@@ -215,17 +228,11 @@ export function adjustmentForItem(
     calendarStartHour,
   );
   if (!next) return null;
-  const finalIndex = Math.max(0, Math.ceil((start + duration) / calendarDayMinutes) - 1);
-  const lastKnown = days.at(-1)?.date;
-  const extendThrough =
-    finalIndex >= days.length && lastKnown
-      ? addDays(lastKnown, finalIndex - days.length + 1)
-      : undefined;
   return {
     item: segment.item,
     dayId: next.dayId,
     startTime: durationOnly ? segment.item.startTime : next.startTime,
     durationMinutes: next.durationMinutes,
-    ...(extendThrough ? { extendThrough } : {}),
+    ...tripExtension(days, start + next.durationMinutes),
   };
 }

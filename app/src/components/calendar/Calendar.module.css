@@ -182,6 +182,57 @@
   border-bottom: var(--line) solid var(--border);
 }
 
+.allDayCell:focus-within {
+  z-index: 12;
+}
+
+.addTrigger {
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  padding: 0.25rem;
+  border: 0;
+  background: var(--raised);
+  color: var(--accent-ink);
+  font-size: 0.8125rem;
+  font-weight: 680;
+  scroll-margin-inline-start: 4.5rem;
+}
+
+.allDayCell .addTrigger {
+  inset-block: 0;
+}
+
+.dayTrack .addTrigger {
+  scroll-margin-block-start: calc(
+    var(--calendar-header-height) +
+    max(3rem, var(--calendar-lodging-height))
+  );
+}
+
+.allDayCell .addTrigger:not(:hover, :focus) {
+  opacity: 0;
+}
+
+/* Keep the track available for pointer selection and dragging. */
+.dayTrack .addTrigger:not(:focus) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.addTrigger:focus {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+
+.addTrigger svg {
+  flex: none;
+}
+
 .lodging {
   position: sticky;
   top: calc(var(--calendar-header-height) + 0.375em + var(--calendar-lodging-offset));
@@ -647,8 +698,8 @@
 .selectionBox {
   position: fixed;
   z-index: 100;
-  border: var(--line) solid var(--focus);
-  background: color-mix(in srgb, var(--focus) 12%, transparent);
+  border: var(--line) solid var(--accent-ink);
+  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
   pointer-events: none;
 }
 
@@ -676,10 +727,14 @@
   cursor: grabbing;
 }
 
-.blockSelect:focus-visible,
+.blockSelect:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+
 .selected {
-  outline: 0.15em solid var(--focus);
-  outline-offset: 0.1em;
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
 }
 
 .block strong,

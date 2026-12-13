@@ -2,7 +2,6 @@ import {
   calendarDayMinutes,
   calendarMinimumMinutes,
   calendarSnapMinutes,
-  snapCalendarMinute,
   timeForCalendarMinute,
 } from "~/features/trip/calendar-layout";
 import type { CalendarStartHour, TripDay, TripItem, TripLanguage } from "~/features/trip/model";
@@ -101,7 +100,8 @@ export function previewForAbsolute(
     itemId,
     dayId,
     startTime: timeForCalendarMinute(start, calendarStartHour),
-    durationMinutes: Math.max(calendarMinimumMinutes, snapCalendarMinute(end - start)),
+    // The gesture delta is snapped. The existing duration can end between grid lines.
+    durationMinutes: Math.max(calendarMinimumMinutes, end - start),
   };
 }
 
@@ -184,6 +184,7 @@ export function minutePercent(minutes: number): string {
 
 export function formatDay(date: string, language: TripLanguage): string {
   return new Intl.DateTimeFormat(language, {
+    timeZone: "UTC",
     weekday: "short",
     month: "short",
     day: "numeric",

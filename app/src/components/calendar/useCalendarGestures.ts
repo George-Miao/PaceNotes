@@ -10,6 +10,7 @@ import {
   type CalendarSegment,
   type CalendarStay,
   calendarDayMinutes,
+  calendarLastSlot,
   snapCalendarMinute,
   timeForCalendarMinute,
 } from "~/features/trip/calendar-layout";
@@ -107,6 +108,12 @@ type TimeGuide = {
   minute: number;
 };
 
+type GestureMessage =
+  | "calendarGestureCanceled"
+  | "calendarItemLimit"
+  | "calendarItemsLimit"
+  | "calendarStayLimit";
+
 type CalendarGesturesInput = {
   days: readonly TripDay[];
   focusRequest: { dayId: string; serial: number } | null;
@@ -144,7 +151,7 @@ export function useCalendarGestures({
     () => new Set(selectedId ? [selectedId] : []),
   );
   const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null);
-  const [limitMessage, setLimitMessage] = useState("");
+  const [limitMessage, setLimitMessage] = useState<GestureMessage | null>(null);
   const [dragPointer, setDragPointer] = useState<DragPointer | null>(null);
   const longPress = useRef<LongPress | null>(null);
   const suppressItemClick = useRef(false);
@@ -211,7 +218,7 @@ export function useCalendarGestures({
     setPreview(null);
     setGroupPreviews([]);
     setDragPointer(null);
-    setLimitMessage("This item changed in another editor. Your local gesture was canceled.");
+    setLimitMessage("calendarGestureCanceled");
     setLodgingPreview(null);
     setStayPreview(null);
     setLodgingPointer(null);
@@ -258,7 +265,7 @@ export function useCalendarGestures({
           endMinute: clamp(
             snapCalendarMinute(gesture.startMinute + minuteDelta),
             0,
-            calendarDayMinutes,
+            Math.max(gesture.startMinute, calendarLastSlot),
           ),
         });
         return;
@@ -365,7 +372,7 @@ export function useCalendarGestures({
               ? onChangeItem(changes[0])
               : null;
         if (result?.clamped) {
-          setLimitMessage("The items end at the 30-day trip limit.");
+          setLimitMessage(changes.length === 1 ? "calendarItemLimit" : "calendarItemsLimit");
         }
         return;
       }
@@ -408,7 +415,7 @@ export function useCalendarGestures({
         lodgingForDates(next.startDate, next.endDate, sourceLodging?.leaveTimes),
       );
       if (result.clamped) {
-        setLimitMessage("The stay ends at the 30-day trip limit.");
+        setLimitMessage("calendarStayLimit");
       }
     };
     window.addEventListener("pointermove", move);
@@ -464,7 +471,7 @@ export function useCalendarGestures({
     if (edge === "move" && !selectedIds.has(segment.item.id) && !event.ctrlKey && !event.metaKey) {
       setSelectedIds(new Set([segment.item.id]));
     }
-    setLimitMessage("");
+    setLimitMessage(null);
     onCloseMenu();
     setGroupPreviews([]);
     const bounds = event.currentTarget
@@ -558,7 +565,7 @@ export function useCalendarGestures({
       edge === "start"
         ? Math.max(...segments.map((segment) => segment.getBoundingClientRect().right))
         : Math.min(...segments.map((segment) => segment.getBoundingClientRect().left));
-    setLimitMessage("");
+    setLimitMessage(null);
     setPreview(null);
     setDragPointer(null);
     const pointer = {
@@ -597,7 +604,7 @@ export function useCalendarGestures({
     event.preventDefault();
     event.stopPropagation();
     onCloseMenu();
-    setLimitMessage("");
+    setLimitMessage(null);
     setSelectedIds(new Set([stay.item.id]));
     setStayPreview({ key: stay.key, endMinute: stay.endMinute });
     setGesture({
@@ -615,7 +622,7 @@ export function useCalendarGestures({
     const change = adjustmentForItem(segment, action, dayIndex, days, calendarStartHour);
     if (!change) return;
     const result = onChangeItem(change);
-    setLimitMessage(result.clamped ? "The item ends at the 30-day trip limit." : "");
+    setLimitMessage(result.clamped ? "calendarItemLimit" : null);
   };
 
   const handleItemKey = (event: ReactKeyboardEvent<HTMLElement>, segment: CalendarSegment) => {

@@ -1,5 +1,6 @@
 import { Icon } from "@iconify/react";
 import bedDoubleIcon from "@iconify-icons/lucide/bed-double";
+import plusIcon from "@iconify-icons/lucide/plus";
 import triangleAlertIcon from "@iconify-icons/lucide/triangle-alert";
 import {
   Fragment,
@@ -21,6 +22,7 @@ import {
   buildCalendarLodgingLayout,
   type CalendarSegment,
   calendarDayMinutes,
+  calendarLastSlot,
   calendarMinimumMinutes,
   calendarMinuteForTime,
   calendarSnapMinutes,
@@ -28,7 +30,12 @@ import {
   snapCalendarMinute,
   timeForCalendarMinute,
 } from "~/features/trip/calendar-layout";
-import { createTripText, formatTravelDuration, travelModeLabel } from "~/features/trip/language";
+import {
+  createTripText,
+  formatTravelDuration,
+  travelModeLabel,
+  useTripText,
+} from "~/features/trip/language";
 import type {
   CalendarStartHour,
   Lodging,
@@ -63,7 +70,9 @@ type CalendarTrackGeometry = {
 
 type MenuInvocationEvent = ReactMouseEvent | ReactKeyboardEvent;
 
-function menuInvocation(event: MenuInvocationEvent) {
+type MenuPoint = { x: number; y: number; focusFirst: boolean };
+
+function menuInvocation(event: MenuInvocationEvent): MenuPoint | null {
   if ("key" in event && event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) {
     return null;
   }
@@ -74,6 +83,86 @@ function menuInvocation(event: MenuInvocationEvent) {
   }
   const bounds = event.currentTarget.getBoundingClientRect();
   return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2, focusFirst: true };
+}
+
+function AddTrigger({
+  allDay,
+  date,
+  calendarStartHour,
+  expanded,
+  onOpen,
+}: {
+  allDay: boolean;
+  date: string;
+  calendarStartHour: CalendarStartHour;
+  expanded: boolean;
+  onOpen: (minute: number, point: MenuPoint) => void;
+}) {
+  const text = useTripText();
+  const [minute, setMinute] = useState(0);
+  const open = (event: MenuInvocationEvent) => {
+    const point = menuInvocation(event);
+    if (point) onOpen(minute, point);
+  };
+  const handleKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (allDay) return open(event);
+    let next = minute;
+    switch (event.key) {
+      case "ArrowUp":
+        next -= calendarSnapMinutes;
+        break;
+      case "ArrowDown":
+        next += calendarSnapMinutes;
+        break;
+      case "PageUp":
+        next -= 60;
+        break;
+      case "PageDown":
+        next += 60;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = calendarLastSlot;
+        break;
+      default:
+        return open(event);
+    }
+    event.preventDefault();
+    setMinute(clamp(next, 0, calendarLastSlot));
+    const trigger = event.currentTarget;
+    window.requestAnimationFrame(() => {
+      if (trigger === document.activeElement) {
+        trigger.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    });
+  };
+  const label = allDay
+    ? text("calendarAddLodging", { date })
+    : text("calendarAddTimed", {
+        date,
+        time: rollingTimeForCalendarMinute(minute, calendarStartHour),
+      });
+
+  return (
+    <button
+      type="button"
+      className={styles.addTrigger}
+      style={allDay ? undefined : { top: minutePercent(minute) }}
+      aria-haspopup="menu"
+      aria-expanded={expanded}
+      aria-keyshortcuts={
+        allDay ? "Shift+F10" : "Shift+F10 ArrowUp ArrowDown PageUp PageDown Home End"
+      }
+      onClick={open}
+      onContextMenu={open}
+      onKeyDown={handleKey}
+    >
+      <Icon icon={plusIcon} aria-hidden="true" />
+      {label}
+    </button>
+  );
 }
 
 function deviceAlignedMinutePosition(
@@ -156,6 +245,10 @@ export function Calendar({
       );
     },
     [],
+  );
+  const dayLabels = useMemo(
+    () => days.map((day) => formatDay(day.date, language)),
+    [days, language],
   );
   const hourLabels = useMemo(
     () =>
@@ -300,16 +393,20 @@ export function Calendar({
   const openAddActions = (
     type: "all-day" | "empty",
     dayId: string,
-    startTime: string,
-    x: number,
-    y: number,
-    focusFirst = false,
+    minute: number,
+    { x, y, focusFirst }: MenuPoint,
   ) => {
     setCreationPosition(null);
     const position = menuPosition(x, y);
     setCalendarMenu(
       type === "empty"
-        ? { type, dayId, startTime, position, focusFirst }
+        ? {
+            type,
+            dayId,
+            startTime: timeForCalendarMinute(minute, calendarStartHour),
+            position,
+            focusFirst,
+          }
         : { type, dayId, position, focusFirst },
     );
   };
@@ -385,7 +482,7 @@ export function Calendar({
                   style={{ gridColumn: dayIndex + 2, gridRow: 1 }}
                 >
                   <span className={styles.dayHeading}>
-                    <time dateTime={day.date}>{formatDay(day.date, language)}</time>
+                    <time dateTime={day.date}>{dayLabels[dayIndex]}</time>
                     {lodgingLayout.missingDayIds.has(day.id) ? (
                       <small className={styles.missingLodging}>
                         <Icon icon={triangleAlertIcon} aria-hidden="true" />
@@ -406,19 +503,16 @@ export function Calendar({
               data-calendar-all-day={day.id}
               key={`all-day:${day.id}`}
               style={{ gridColumn: dayIndex + 2, gridRow: 2 }}
-              onContextMenu={(event) => {
-                if (event.target !== event.currentTarget) return;
-                event.preventDefault();
-                openAddActions(
-                  "all-day",
-                  day.id,
-                  "",
-                  event.clientX,
-                  event.clientY,
-                  event.button !== 2,
-                );
-              }}
-            ></fieldset>
+              aria-label={dayLabels[dayIndex]}
+            >
+              <AddTrigger
+                allDay
+                date={dayLabels[dayIndex] ?? day.date}
+                calendarStartHour={calendarStartHour}
+                expanded={calendarMenu?.type === "all-day" && calendarMenu.dayId === day.id}
+                onOpen={(minute, point) => openAddActions("all-day", day.id, minute, point)}
+              />
+            </fieldset>
           ))}
           {lodgingLayout.bars.map((bar) => {
             const lodging = bar.lodging;
@@ -552,6 +646,7 @@ export function Calendar({
               data-calendar-day={column.day.id}
               data-calendar-track={column.day.id}
               key={`track:${column.day.id}`}
+              aria-label={dayLabels[dayIndex]}
               style={{ gridColumn: dayIndex + 2, gridRow: 3 }}
               onPointerDown={beginSelection}
               onPointerMove={(event) => updateTimeGuide(event, column.day.id)}
@@ -569,18 +664,22 @@ export function Calendar({
                     ((event.clientY - bounds.top) / bounds.height) * calendarDayMinutes,
                   ),
                   0,
-                  calendarDayMinutes - calendarSnapMinutes,
+                  calendarLastSlot,
                 );
-                openAddActions(
-                  "empty",
-                  column.day.id,
-                  timeForCalendarMinute(minute, calendarStartHour),
-                  event.clientX,
-                  event.clientY,
-                  event.button !== 2,
-                );
+                openAddActions("empty", column.day.id, minute, {
+                  x: event.clientX,
+                  y: event.clientY,
+                  focusFirst: event.button !== 2,
+                });
               }}
             >
+              <AddTrigger
+                allDay={false}
+                date={dayLabels[dayIndex] ?? column.day.date}
+                calendarStartHour={calendarStartHour}
+                expanded={calendarMenu?.type === "empty" && calendarMenu.dayId === column.day.id}
+                onOpen={(minute, point) => openAddActions("empty", column.day.id, minute, point)}
+              />
               {column.stays.map((stay) => {
                 const endMinute =
                   stayPreview?.key === stay.key ? stayPreview.endMinute : stay.endMinute;
@@ -627,7 +726,12 @@ export function Calendar({
                           event.preventDefault();
                           const lodging = stay.item.lodging;
                           if (!lodging) return;
-                          const nextMinute = clamp(stay.endMinute + delta, 0, calendarDayMinutes);
+                          const nextMinute = clamp(
+                            stay.endMinute + delta,
+                            0,
+                            Math.max(stay.endMinute, calendarLastSlot),
+                          );
+                          if (nextMinute === stay.endMinute) return;
                           onChangeLodging(stay.item, {
                             ...lodging,
                             leaveTimes: {
@@ -927,7 +1031,7 @@ export function Calendar({
         : null}
       {limitMessage ? (
         <p className={styles.message} role="status">
-          {limitMessage}
+          {text(limitMessage)}
         </p>
       ) : null}
     </section>

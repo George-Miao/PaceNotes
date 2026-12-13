@@ -2812,7 +2812,34 @@ test("duration-only changes keep a flexible item untimed", async ({ page }, test
   }
 });
 
-test("changing calendar duration keeps itinerary order", async ({ page }) => {
+test("keyboard users can add a stay or select a time on an empty calendar day", async ({
+  page,
+}) => {
+  const id = await createEmptyTrip();
+  try {
+    await page.goto(`/trips/${id}?view=calendar`);
+    await joinTripAs(page, "Keyboard editor");
+    const lodging = page.getByRole("button", { name: /^Add lodging for / }).first();
+    const timed = page.getByRole("button", { name: /^Add calendar item for / }).first();
+    await lodging.focus();
+    await lodging.press("Shift+F10");
+    const menu = page.getByRole("menu", { name: "Add calendar item" });
+    await expect(menu.getByRole("menuitem", { name: "Add lodging" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await timed.focus();
+    await timed.press("ArrowDown");
+    await expect(timed).toHaveAccessibleName(/06:15$/);
+    await timed.press("Enter");
+    await menu.getByRole("menuitem", { name: "Add reservation" }).press("Enter");
+    await expect(page.locator(".place-search").getByLabel("Start time")).toHaveValue("06:15");
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("changing calendar duration keeps item order", async ({ page }) => {
   const dayId = "2027-04-10";
   const target = itemForCreate("place", dayId, {
     id: "duration-target",
@@ -2832,6 +2859,19 @@ test("changing calendar duration keeps itinerary order", async ({ page }) => {
     await joinTripAs(page, "Duration editor");
     const itineraryEntries = page.locator(`[data-day-id="${dayId}"] .entry-select`);
     await expect(itineraryEntries).toHaveText(["Duration target", "Same-time peer"]);
+    const entry = page.locator(".itinerary-entry").filter({
+      has: page.getByRole("button", { name: "Duration target", exact: true }),
+    });
+    const time = entry.locator("time");
+    await itineraryEntries.first().hover();
+    await expect(time).toHaveText("09:00");
+    await expect(time).toHaveCSS("opacity", "1");
+    await itineraryEntries.first().focus();
+    await expect(time).toBeVisible();
+    await itineraryEntries.first().press("Enter");
+    await expect(entry).toHaveClass(/is-selected/);
+    await expect(time).toHaveCSS("opacity", "1");
+    await page.getByRole("button", { name: "Close editor", exact: true }).click();
     await page.getByRole("button", { name: "Calendar", exact: true }).click();
     const targetBlock = page.locator('[data-calendar-item-id="duration-target"]').first();
     await targetBlock.click({ button: "right" });
