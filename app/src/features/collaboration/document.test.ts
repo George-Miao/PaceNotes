@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import type { Expense, Friend, Settlement } from "../expense/model";
+import { balances } from "../expense/money";
+import { prepareCurrencyChange } from "../expense/rebase.server";
+import { observeTripChanges } from "../external/changes.server";
 import { createInitialSnapshot, itemForCreate, lodgingForDates } from "../trip/model";
 import {
   addTripDay,
   addTripItem,
   applyCalendarItemChange,
   applyCalendarItemChanges,
+  createTripSnapshotStore,
+  createTripUndoManager,
   deleteTripDay,
   initializeTripDocument,
   moveTripItem,
@@ -16,7 +21,10 @@ import {
   removeExpense,
   removeSettlement,
   removeTripItem,
+  removeTripmate,
+  scheduleTripItem,
   setTripCurrency,
+  setTripOrder,
   setTripSettings,
   updateTripItem,
   upsertExpense,
@@ -99,6 +107,12 @@ function financialDocument(): Y.Doc {
   return document;
 }
 
+function copyOf(document: Y.Doc) {
+  const copy = new Y.Doc();
+  Y.applyUpdate(copy, Y.encodeStateAsUpdate(document));
+  return copy;
+}
+
 describe("collaboration document", () => {
   it("publishes itinerary notes and map stops without ledger, tripmate or booking records", () => {
     const document = financialDocument();
@@ -120,7 +134,6 @@ describe("collaboration document", () => {
     });
     // Extra properties from other Yjs clients must not leak through valid itinerary records.
     const days = document.getArray("days");
-    days.delete(0);
     days.insert(0, [{ id: day, date: day, wallet: "PRIVATE-WALLET-42" }]);
     updateTripItem(document, "lunch", { details: "Meet inside instead" });
     const result = readPublicItinerary(document);
@@ -335,11 +348,116 @@ describe("collaboration document", () => {
       dayId: "2027-01-01",
       startTime: "19:30",
     });
-    expect(() => deleteTripDay(document, "2027-01-01")).toThrow(
-      "Move or delete reservations before deleting this day",
-    );
-    expect(readTripDocument(document).days).toHaveLength(5);
+    deleteTripDay(document, "2027-01-01");
+    updateTripItem(document, reservation.id, { startTime: "19:45" });
+    expect(readTripDocument(document).items.reservation).toMatchObject({
+      dayId: null,
+      startTime: "19:45",
+      reservation: reservation.reservation,
+    });
+    expect(readTripDocument(document).days[0]?.date).toBe("2027-01-02");
     document.destroy();
+  });
+
+  it("keeps a stay in the inbox after check-in is deleted, even if the dates return", () => {
+    const document = seedDocument();
+    const stay = itemForCreate("lodging", "2027-01-01", {
+      place: destination,
+      lodging: lodgingForDates("2027-01-01", "2027-01-03"),
+    });
+    addTripItem(document, stay);
+    deleteTripDay(document, "2027-01-01");
+    setTripSettings(document, { ...readTripDocument(document), startDate: "2027-01-01" });
+    expect(readTripDocument(document).items[stay.id]).toMatchObject({
+      dayId: null,
+      lodging: stay.lodging,
+    });
+  });
+
+  it("merges independent item edits, resizes and date changes without duplicating rows", () => {
+    const first = seedDocument();
+    for (const id of ["a", "b", "c"]) {
+      addTripItem(first, itemForCreate("place", "2027-01-02", { id, startTime: "10:00" }));
+    }
+    const second = copyOf(first);
+    updateTripItem(first, "a", { title: "First edit" });
+    updateTripItem(second, "a", { details: "Second edit" });
+    for (const [doc, id, durationMinutes] of [
+      [first, "b", 60],
+      [second, "c", 120],
+    ] as const) {
+      applyCalendarItemChange(doc, {
+        id,
+        patch: { durationMinutes },
+        order: ["a", "b", "c"],
+        extendThrough: "2027-01-06",
+      });
+    }
+    Y.applyUpdate(first, Y.encodeStateAsUpdate(second));
+    Y.applyUpdate(second, Y.encodeStateAsUpdate(first));
+    expect(readTripDocument(first)).toMatchObject({
+      order: ["a", "b", "c"],
+      items: {
+        a: { title: "First edit", details: "Second edit" },
+        b: { durationMinutes: 60 },
+        c: { durationMinutes: 120 },
+      },
+    });
+    expect(readTripDocument(first).days).toHaveLength(6);
+    setTripOrder(first, ["c", "b", "a"]);
+    setTripOrder(second, ["b", "c", "a"]);
+    Y.applyUpdate(first, Y.encodeStateAsUpdate(second));
+    Y.applyUpdate(second, Y.encodeStateAsUpdate(first));
+    const merged = readTripDocument(first);
+    expect(merged.order).toEqual(readTripDocument(second).order);
+    expect(merged.order.slice().sort()).toEqual(["a", "b", "c"]);
+    expect(readPublicItinerary(first).items.map((item) => item.id)).toEqual(merged.order);
+    removeTripItem(first, "b");
+    setTripOrder(first, ["a", "c"]);
+    expect(readTripDocument(first).order).toEqual(["a", "c"]);
+  });
+
+  it("keeps a short late entry when only display settings change", () => {
+    const document = seedDocument();
+    const stop = itemForCreate("place", "2027-01-05", { startTime: "23:58", durationMinutes: 5 });
+    addTripItem(document, stop);
+    setTripSettings(document, { ...readTripDocument(document), distanceUnit: "imperial" });
+    expect(readTripDocument(document).items[stop.id]).toMatchObject({
+      startTime: "23:58",
+      durationMinutes: 5,
+    });
+  });
+
+  it("rejects missing local times and requires a choice on a repeated time before writing", () => {
+    const document = seedDocument();
+    setTripSettings(document, {
+      ...readTripDocument(document),
+      startDate: "2027-03-14",
+      endDate: "2027-03-15",
+      timeZone: "America/New_York",
+    });
+    const stop = itemForCreate("place", "2027-03-14", { startTime: "01:00" });
+    addTripItem(document, stop);
+    expect(() =>
+      applyCalendarItemChange(document, {
+        id: stop.id,
+        patch: { startTime: "02:30", timeChoice: "later" },
+        extendThrough: "2027-03-16",
+      }),
+    ).toThrow(/gap/);
+    expect(readTripDocument(document).endDate).toBe("2027-03-15");
+    expect(readTripDocument(document).items[stop.id]?.startTime).toBe("01:00");
+    setTripSettings(document, {
+      ...readTripDocument(document),
+      startDate: "2027-11-07",
+      endDate: "2027-11-08",
+    });
+    moveTripItem(document, stop.id, "2027-11-07", "00:30", [stop.id]);
+    expect(() => scheduleTripItem(document, stop.id, "01:30", [stop.id])).toThrow(/ambiguous/);
+    scheduleTripItem(document, stop.id, "01:30", [stop.id], "later");
+    expect(readPublicItinerary(document).items[0]?.timeChoice).toBe("later");
+    updateTripItem(document, stop.id, { startTime: "02:15" });
+    expect(readTripDocument(document).items[stop.id]?.timeChoice).toBeNull();
   });
 
   it("rejects deletion of a middle day", () => {
@@ -451,7 +569,7 @@ describe("collaboration document", () => {
     expect(clamped).toEqual({ endDate: "2027-01-30", clamped: true });
     expect(readTripDocument(document).items["calendar-item"]).toMatchObject({
       dayId: "2027-01-30",
-      startTime: "23:45",
+      startTime: "05:45",
       durationMinutes: 15,
     });
 
@@ -461,10 +579,18 @@ describe("collaboration document", () => {
       extendThrough: "2027-01-30",
     });
 
-    expect(lateStart).toEqual({ endDate: "2027-01-30", clamped: true });
+    expect(lateStart).toEqual({ endDate: "2027-01-30", clamped: false });
     expect(readTripDocument(document).items["calendar-item"]).toMatchObject({
       dayId: "2027-01-30",
-      startTime: "23:45",
+      startTime: "23:59",
+      durationMinutes: 60,
+    });
+    applyCalendarItemChange(document, {
+      id: "calendar-item",
+      patch: { startTime: "05:59", durationMinutes: 60 },
+    });
+    expect(readTripDocument(document).items["calendar-item"]).toMatchObject({
+      startTime: "05:45",
       durationMinutes: 15,
     });
     document.destroy();
@@ -724,6 +850,85 @@ describe("financial document records", () => {
     );
   });
 
+  it("keeps totals, quotes and exact shares together after competing edits", () => {
+    const first = financialDocument();
+    const meal = expenseFor(financeIds.meal);
+    upsertExpense(first, meal);
+    const second = copyOf(first);
+    upsertExpense(first, {
+      ...meal,
+      amountMinor: 1200,
+      conversion: { ...meal.conversion, amountMinor: 1200 },
+    });
+    upsertExpense(second, {
+      ...meal,
+      split: { kind: "exact", shares: { [financeIds.alice]: 600, [financeIds.bob]: 400 } },
+    });
+    Y.applyUpdate(first, Y.encodeStateAsUpdate(second));
+    Y.applyUpdate(second, Y.encodeStateAsUpdate(first));
+    const snapshot = readTripDocument(first);
+    const saved = snapshot.expenses[meal.id];
+    expect(saved).toEqual(readTripDocument(second).expenses[meal.id]);
+    expect(saved?.amountMinor).toBe(saved?.split.kind === "exact" ? 1000 : 1200);
+    expect(saved?.conversion.amountMinor).toBe(saved?.amountMinor);
+    expect(balances(snapshot)[financeIds.bob]).toBe(saved?.split.kind === "exact" ? -400 : -600);
+  });
+
+  it("restores an archived payer when an expense arrives after removal or returns on undo", () => {
+    const document = financialDocument();
+    const remote = copyOf(document);
+    const expense = expenseFor(financeIds.meal);
+    upsertExpense(remote, expense);
+    removeTripmate(document, financeIds.alice);
+    expect(readTripDocument(document).friends[financeIds.alice]).toBeUndefined();
+    Y.applyUpdate(document, Y.encodeStateAsUpdate(remote));
+    const restored = readTripDocument(document);
+    expect(restored.friends[financeIds.alice]).toMatchObject({ name: "Alice", archived: true });
+    expect(balances(restored)[financeIds.alice]).toBe(500);
+    const undo = createTripUndoManager(document);
+    removeExpense(document, expense.id);
+    expect(readTripDocument(document).friends[financeIds.alice]).toBeUndefined();
+    undo.undo();
+    expect(balances(readTripDocument(document))[financeIds.alice]).toBe(500);
+    undo.destroy();
+  });
+
+  it("rejects pending quotes for the old currency and invalidates late synchronized quotes", async () => {
+    const document = financialDocument();
+    const peer = copyOf(document);
+    const expense = expenseFor(financeIds.meal);
+    setTripCurrency(document, "USD");
+    expect(() => upsertExpense(document, expense, "EUR")).toThrow(/currency/);
+    upsertExpense(peer, expense, "EUR");
+    Y.applyUpdate(document, Y.encodeStateAsUpdate(peer));
+    const stale = readTripDocument(document);
+    expect(stale.expenses[expense.id]?.conversion.stale).toBe(true);
+    expect(() => balances(stale)).toThrow(/rates/);
+    const commit = await prepareCurrencyChange(stale, "EUR");
+    setTripSettings(document, { ...stale, distanceUnit: "imperial" });
+    expect(commit(document, readTripDocument(document))).toBe(false);
+    expect(readTripDocument(document).currency).toBe("USD");
+    const current = readTripDocument(document);
+    const retry = await prepareCurrencyChange(current, "EUR");
+    expect(retry(document, current)).toBe(true);
+    expect(balances(readTripDocument(document))[financeIds.bob]).toBe(-500);
+  });
+
+  it("notifies subscribers of an implicit detachment after a concurrent item deletion", () => {
+    const document = financialDocument();
+    addTripItem(document, itemForCreate("note", "2027-01-01", { id: "lunch" }));
+    const remote = copyOf(document);
+    removeTripItem(remote, "lunch");
+    upsertExpense(document, expenseFor(financeIds.meal, "lunch"));
+    const notices: string[][] = [];
+    const unsubscribe = observeTripChanges(document, (change) => notices.push(change.expenses));
+    Y.applyUpdate(document, Y.encodeStateAsUpdate(remote));
+    unsubscribe();
+    expect(readTripDocument(document).expenses[financeIds.meal]?.itemId).toBeNull();
+    removeExpense(document, financeIds.meal);
+    expect(notices).toEqual([[financeIds.meal]]);
+  });
+
   it("rejects an occupied item, follows item dates, and detaches on deletion", () => {
     const document = financialDocument();
     addTripItem(document, itemForCreate("note", "2027-01-01", { id: "visit" }));
@@ -853,13 +1058,10 @@ describe("financial document records", () => {
     const remote = new Y.Doc();
     Y.applyUpdate(local, seed);
     Y.applyUpdate(remote, seed);
-    const undo = new Y.UndoManager(local.getMap("expenses"), {
-      trackedOrigins: new Set(["upsert-expense"]),
-      captureTimeout: 0,
-    });
+    const undo = createTripUndoManager(local);
     upsertExpense(local, { ...expenseFor(financeIds.shared), description: "Local description" });
     upsertExpense(remote, { ...expenseFor(financeIds.shared), category: "transport" });
-    Y.applyUpdate(local, Y.encodeStateAsUpdate(remote));
+    Y.applyUpdate(local, Y.encodeStateAsUpdate(remote), "upsert-expense");
 
     undo.undo();
 
@@ -867,7 +1069,78 @@ describe("financial document records", () => {
       description: "Lunch",
       category: "transport",
     });
-    undo.destroy();
+    expect(undo.canUndo()).toBe(false);
+    undo.redo();
+    expect(readTripDocument(local).expenses[financeIds.shared]).toMatchObject({
+      description: "Local description",
+      category: "transport",
+    });
+    local.destroy();
+  });
+
+  it("does not restore a removed expense after a local currency change", () => {
+    const document = financialDocument();
+    upsertExpense(document, expenseFor(financeIds.meal));
+    const history = createTripUndoManager(document);
+    removeExpense(document, financeIds.meal);
+    expect(history.canUndo()).toBe(true);
+    setTripCurrency(document, "USD");
+    history.undo();
+    const saved = readTripDocument(document);
+    expect(saved.currency).toBe("USD");
+    expect(saved.expenses).toEqual({});
+    expect(history.canUndo()).toBe(false);
+    document.destroy();
+  });
+
+  it("discards undo and redo when another editor changes the trip currency", () => {
+    const local = financialDocument();
+    const history = createTripUndoManager(local);
+    upsertFriend(local, friendFor(financeIds.bob, "Robert"));
+    history.stopCapturing();
+    upsertExpense(local, expenseFor(financeIds.meal));
+    history.undo();
+    expect(history.canUndo()).toBe(true);
+    expect(history.canRedo()).toBe(true);
+
+    const remote = new Y.Doc();
+    Y.applyUpdate(remote, Y.encodeStateAsUpdate(local));
+    setTripCurrency(remote, "USD");
+    Y.applyUpdate(local, Y.encodeStateAsUpdate(remote));
+    expect(history.canUndo()).toBe(false);
+    expect(history.canRedo()).toBe(false);
+    history.redo();
+    expect(readTripDocument(local).expenses).toEqual({});
+    upsertFriend(local, friendFor(financeIds.bob, "Bob"));
+    history.undo();
+    expect(readTripDocument(local).friends[financeIds.bob]?.name).toBe("Robert");
+    local.destroy();
+  });
+
+  it("shares a typed snapshot until a local or remote transaction changes the trip", () => {
+    const local = financialDocument();
+    const store = createTripSnapshotStore(local);
+    const before = store.getSnapshot();
+    expect(store.getSnapshot()).toBe(before);
+    const remote = new Y.Doc();
+    Y.applyUpdate(remote, Y.encodeStateAsUpdate(local));
+    upsertExpense(remote, expenseFor(financeIds.meal));
+    let observed = before;
+    const unsubscribe = store.subscribe(() => {
+      observed = store.getSnapshot();
+    });
+    const update = Y.encodeStateAsUpdate(remote);
+    Y.applyUpdate(local, update);
+    expect(observed.expenses[financeIds.meal]?.description).toBe("Lunch");
+    expect(before.expenses).toEqual({});
+    const projected = observed;
+    Y.applyUpdate(local, update);
+    expect(store.getSnapshot()).toBe(projected);
+    unsubscribe();
+    removeExpense(local, financeIds.meal);
+    expect(store.getSnapshot().expenses).toEqual({});
+    expect(observed.expenses[financeIds.meal]?.description).toBe("Lunch");
+    store.destroy();
   });
 
   it("rejects invalid settlements and requires an empty ledger to change currency", () => {

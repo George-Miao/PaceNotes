@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { z } from "zod";
 import {
+  type Conversion,
   currencySchema,
   type Expense,
   expenseSchema,
@@ -11,6 +12,13 @@ import {
   settlementSchema,
 } from "../expense/model";
 import {
+  calendarDayMinutes,
+  calendarMinimumMinutes,
+  calendarMinuteForTime,
+  timeForCalendarMinute,
+} from "../trip/calendar-layout";
+import {
+  type CalendarStartHour,
   calendarStartHourSchema,
   defaultCalendarStartHour,
   distanceUnitSchema,
@@ -25,23 +33,170 @@ import {
   tripItemSchema,
   tripLanguageSchema,
   tripSettingsSchema,
+  validateItemTimes,
 } from "../trip/model";
 
+export function createTripSnapshotStore(document: Y.Doc) {
+  let snapshot: TripSnapshot | undefined;
+  const subscribers = new Set<() => void>();
+  const invalidate = ({ changed }: Y.Transaction) => {
+    if (!changed.size) return;
+    snapshot = undefined;
+    for (const notify of subscribers) notify();
+  };
+  document.on("afterTransaction", invalidate);
+  return {
+    getSnapshot() {
+      snapshot ??= readTripDocument(document);
+      return snapshot;
+    },
+    subscribe(notify: () => void) {
+      subscribers.add(notify);
+      return () => {
+        subscribers.delete(notify);
+      };
+    },
+    destroy() {
+      document.off("afterTransaction", invalidate);
+      subscribers.clear();
+    },
+  };
+}
+
+export function observeTripCurrency(document: Y.Doc, callback: () => void): () => void {
+  const metadata = document.getMap(metadataKey);
+  let currency = metadata.get("currency");
+  const observe = () => {
+    const next = metadata.get("currency");
+    if (next === currency) return;
+    currency = next;
+    callback();
+  };
+  document.on("afterTransaction", observe);
+  return () => document.off("afterTransaction", observe);
+}
+
+export function createTripUndoManager(document: Y.Doc): Y.UndoManager {
+  const metadata = document.getMap(metadataKey);
+  const history = new Y.UndoManager(
+    [
+      metadata,
+      document.getMap(itemsKey),
+      document.getArray(orderKey),
+      document.getMap(friendsKey),
+      document.getMap(expensesKey),
+      document.getMap(settlementsKey),
+    ],
+    {
+      captureTransaction: ({ local }) => local,
+      // Yjs adds this manager to the set. Do not share the set between sessions.
+      trackedOrigins: new Set([
+        "trip-field",
+        "upsert-friend",
+        "upsert-expense",
+        "remove-expense",
+        "upsert-settlement",
+        "remove-settlement",
+        "add-item",
+        "update-item",
+        "delete-item",
+        "reorder-item",
+        "delete-day",
+        "calendar-item",
+      ]),
+    },
+  );
+  // Run after the manager records the transaction, including any local edits
+  // in the same transaction as a currency change. Neither stack can cross it.
+  observeTripCurrency(document, () => history.clear());
+  return history;
+}
+
 const metadataKey = "metadata";
-const daysKey = "days";
 const orderKey = "order";
 const itemsKey = "items";
 const friendsKey = "friends";
 const expensesKey = "expenses";
 const settlementsKey = "settlements";
 
+const datesSchema = z.object({ startDate: z.iso.date(), endDate: z.iso.date() });
+
+// One register keeps a date range valid when two editors change opposite edges.
+function tripRange(metadata: Y.Map<unknown>) {
+  const dates = datesSchema.safeParse(
+    metadata.get("dates") ?? {
+      startDate: metadata.get("startDate"),
+      endDate: metadata.get("endDate"),
+    },
+  );
+  return dates.success ? dates.data : { startDate: "", endDate: "" };
+}
+
+function writeRange(metadata: Y.Map<unknown>, startDate: string, endDate: string) {
+  metadata.set("dates", { startDate, endDate });
+  metadata.delete("startDate");
+  metadata.delete("endDate");
+}
+
+function daysFor({ startDate, endDate }: ReturnType<typeof tripRange>) {
+  return tripDates(startDate, endDate).map((date) => ({ id: date, date }));
+}
+
+// Concurrent moves can insert the same ID twice. Never let a duplicate or
+// a stale position hide a record, including before the next local reorder.
+function orderedIds(document: Y.Doc, keys: Iterable<string>): string[] {
+  const remaining = new Set(keys);
+  const result: string[] = [];
+  for (const id of document.getArray<string>(orderKey).toArray()) {
+    if (remaining.delete(id)) result.push(id);
+  }
+  if (remaining.size) result.push(...Array.from(remaining).sort());
+  return result;
+}
+
+function writeOrder(document: Y.Doc, ids: readonly string[]) {
+  const order = document.getArray<string>(orderKey);
+  const previous = order.toArray();
+  let start = 0;
+  while (start < previous.length && previous[start] === ids[start]) start++;
+  let tail = 0;
+  while (
+    tail < previous.length - start &&
+    tail < ids.length - start &&
+    previous[previous.length - tail - 1] === ids[ids.length - tail - 1]
+  )
+    tail++;
+  const remove = previous.length - start - tail;
+  if (remove > 0) order.delete(start, remove);
+  if (ids.length - tail > start) order.insert(start, ids.slice(start, ids.length - tail));
+}
+
+export function encodeTripDocument(snapshot: TripSnapshot): Uint8Array {
+  const document = new Y.Doc();
+  try {
+    initializeTripDocument(document, snapshot);
+    return Y.encodeStateAsUpdate(document);
+  } finally {
+    document.destroy();
+  }
+}
+
+export function decodePublicItinerary(data: Uint8Array): PublicItinerary {
+  const document = new Y.Doc();
+  try {
+    Y.applyUpdate(document, data);
+    return readPublicItinerary(document);
+  } finally {
+    document.destroy();
+  }
+}
+
 export function initializeTripDocument(document: Y.Doc, snapshot: TripSnapshot): void {
   document.transact(() => {
     const metadata = document.getMap<unknown>(metadataKey);
     metadata.set("id", snapshot.id);
     metadata.set("title", snapshot.title);
-    metadata.set("startDate", snapshot.startDate);
-    metadata.set("endDate", snapshot.endDate);
+    writeRange(metadata, snapshot.startDate, snapshot.endDate);
     metadata.set("timeZone", snapshot.timeZone);
     metadata.set("destination", snapshot.destination);
     metadata.set("defaultTravelMode", snapshot.defaultTravelMode);
@@ -53,13 +208,7 @@ export function initializeTripDocument(document: Y.Doc, snapshot: TripSnapshot):
     metadata.set("currency", snapshot.currency ?? null);
     metadata.delete("calendarHours");
 
-    const days = document.getArray<{ id: string; date: string }>(daysKey);
-    if (days.length > 0) days.delete(0, days.length);
-    days.insert(0, snapshot.days);
-
-    const order = document.getArray<string>(orderKey);
-    if (order.length > 0) order.delete(0, order.length);
-    order.insert(0, snapshot.order);
+    writeOrder(document, snapshot.order);
 
     const items = document.getMap<Y.Map<unknown>>(itemsKey);
     for (const [id, item] of Object.entries(snapshot.items)) items.set(id, recordToMap(item));
@@ -67,22 +216,21 @@ export function initializeTripDocument(document: Y.Doc, snapshot: TripSnapshot):
     for (const [id, friend] of Object.entries(snapshot.friends ?? {}))
       friends.set(id, recordToMap(friend));
     const expenses = document.getMap<Y.Map<unknown>>(expensesKey);
-    for (const [id, expense] of Object.entries(snapshot.expenses ?? {}))
-      expenses.set(id, recordToMap(expense));
+    for (const expense of Object.values(snapshot.expenses))
+      saveExpense(expenses, expense, snapshot.currency);
     const settlements = document.getMap<Y.Map<unknown>>(settlementsKey);
-    for (const [id, settlement] of Object.entries(snapshot.settlements ?? {}))
-      settlements.set(id, recordToMap(settlement));
+    for (const payment of Object.values(snapshot.settlements))
+      upsertRecord(settlements, {
+        ...payment,
+        conversion: storedQuote(payment, snapshot.currency),
+      });
   }, "initialize");
 }
 
 export function readTripDocument(document: Y.Doc): TripSnapshot {
   const metadata = document.getMap<unknown>(metadataKey);
-  const itemsMap = document.getMap<Y.Map<unknown>>(itemsKey);
-  const items: Record<string, TripItem> = {};
-  itemsMap.forEach((value, key) => {
-    const parsed = tripItemSchema.safeParse(value.toJSON());
-    if (parsed.success) items[key] = parsed.data;
-  });
+  const range = tripRange(metadata);
+  const items = readItems(document, range);
   const destination = placeReferenceSchema.safeParse(metadata.get("destination"));
   const legacyLanguage = tripLanguageSchema.safeParse(metadata.get("language"));
   const tripLanguage = tripLanguageSchema.nullable().safeParse(metadata.get("tripLanguage"));
@@ -91,12 +239,18 @@ export function readTripDocument(document: Y.Doc): TripSnapshot {
   const calendarStartHour = calendarStartHourSchema.safeParse(metadata.get("calendarStartHour"));
 
   const storedCurrency = currencySchema.nullable().safeParse(metadata.get("currency"));
-  const { friends } = projectFriends(document.getMap<Y.Map<unknown>>(friendsKey));
+  const currency = storedCurrency.success ? storedCurrency.data : null;
+  const references = new Set<string>();
   const expenses: Record<string, Expense> = {};
   document.getMap<Y.Map<unknown>>(expensesKey).forEach((value, key) => {
     if (!(value instanceof Y.Map)) return;
-    const parsed = expenseSchema.safeParse(value.toJSON());
-    if (parsed.success && parsed.data.id === key) expenses[key] = parsed.data;
+    const parsed = readExpense(value);
+    if (!parsed.success || parsed.data.id !== key) return;
+    const expense = parsed.data;
+    checkQuote(value, expense, currency);
+    expenses[key] = expense;
+    references.add(expense.payerId);
+    for (const id of splitParticipants(expense)) references.add(id);
   });
   // A concurrent attachment race can leave two CRDT records pointing at one item.
   // Project the same lexical winner on every replica, even before normalization syncs.
@@ -122,13 +276,17 @@ export function readTripDocument(document: Y.Doc): TripSnapshot {
   document.getMap<Y.Map<unknown>>(settlementsKey).forEach((value, key) => {
     if (!(value instanceof Y.Map)) return;
     const parsed = settlementSchema.safeParse(value.toJSON());
-    if (parsed.success && parsed.data.id === key) settlements[key] = parsed.data;
+    if (!parsed.success || parsed.data.id !== key) return;
+    checkQuote(value, parsed.data, currency);
+    settlements[key] = parsed.data;
+    references.add(parsed.data.fromId);
+    references.add(parsed.data.toId);
   });
+  const { friends } = projectFriends(document.getMap<Y.Map<unknown>>(friendsKey), references);
   return {
     id: String(metadata.get("id") ?? ""),
     title: String(metadata.get("title") ?? "Untitled trip"),
-    startDate: String(metadata.get("startDate") ?? ""),
-    endDate: String(metadata.get("endDate") ?? ""),
+    ...range,
     timeZone: String(metadata.get("timeZone") ?? "UTC"),
     destination: destination.success ? destination.data : { placeId: "" },
     tripLanguage: tripLanguage.success
@@ -141,17 +299,30 @@ export function readTripDocument(document: Y.Doc): TripSnapshot {
     calendarStartHour: calendarStartHour.success
       ? calendarStartHour.data
       : defaultCalendarStartHour,
-    days: document.getArray<{ id: string; date: string }>(daysKey).toArray(),
-    order: document.getArray<string>(orderKey).toArray(),
+    days: daysFor(range),
+    order: orderedIds(document, Object.keys(items)),
     items,
-    currency: storedCurrency.success ? storedCurrency.data : null,
+    currency,
     friends,
     expenses,
     settlements,
   };
 }
 
-const publicDay = z.object({ id: z.string().max(32), date: z.iso.date() });
+function readItems(document: Y.Doc, range: ReturnType<typeof tripRange>) {
+  const items: Record<string, TripItem> = Object.create(null);
+  document.getMap<Y.Map<unknown>>(itemsKey).forEach((value, key) => {
+    if (!(value instanceof Y.Map)) return;
+    const parsed = tripItemSchema.safeParse(value.toJSON());
+    if (!parsed.success || parsed.data.id !== key) return;
+    const item = parsed.data;
+    if (item.dayId && (item.dayId < range.startDate || item.dayId > range.endDate)) {
+      item.dayId = null;
+    }
+    items[key] = item;
+  });
+  return items;
+}
 
 /** Only this allowlist crosses the public web boundary. Never return a Yjs update,
  * the snapshot, unparsed day objects, or private reservation/ledger data here. */
@@ -163,24 +334,13 @@ export function readPublicItinerary(document: Y.Doc): PublicItinerary {
     metadata.get("tripLanguage") ?? metadata.get("language"),
   );
   const destination = placeReferenceSchema.safeParse(metadata.get("destination"));
-  const days = document
-    .getArray<unknown>(daysKey)
-    .toArray()
-    .flatMap((value) => {
-      const day = publicDay.safeParse(value);
-      return day.success ? [day.data] : [];
-    });
+  const range = tripRange(metadata);
+  const records = readItems(document, range);
+  const startHour = calendarStartHourSchema.safeParse(metadata.get("calendarStartHour"));
   const items: PublicItinerary["items"] = [];
-  const records = document.getMap<unknown>(itemsKey);
-  const seen = new Set<string>();
-  for (const key of document.getArray<unknown>(orderKey).toArray()) {
-    if (typeof key !== "string" || seen.has(key)) continue;
-    seen.add(key);
-    const record = records.get(key);
-    if (!(record instanceof Y.Map)) continue;
-    const parsed = tripItemSchema.safeParse(record.toJSON());
-    if (!parsed.success || parsed.data.id !== key) continue;
-    const item = parsed.data;
+  for (const key of orderedIds(document, Object.keys(records))) {
+    const item = records[key];
+    if (!item) continue;
     items.push({
       id: item.id,
       type: item.type,
@@ -188,6 +348,7 @@ export function readPublicItinerary(document: Y.Doc): PublicItinerary {
       title: item.title,
       details: item.details,
       startTime: item.startTime,
+      timeChoice: item.timeChoice ?? null,
       durationMinutes: item.durationMinutes,
       travelMode: item.travelMode,
       place: item.place ? { placeId: item.place.placeId } : null,
@@ -209,7 +370,8 @@ export function readPublicItinerary(document: Y.Doc): PublicItinerary {
     timeZone: typeof timeZone === "string" ? timeZone : "UTC",
     destinationPlaceId: destination.success ? destination.data.placeId : "",
     tripLanguage: language.success ? language.data : null,
-    days,
+    calendarStartHour: startHour.success ? startHour.data : defaultCalendarStartHour,
+    days: daysFor(range),
     items,
   };
 }
@@ -219,6 +381,7 @@ export type PublicItinerary = {
   timeZone: string;
   destinationPlaceId: string;
   tripLanguage: TripSnapshot["tripLanguage"];
+  calendarStartHour: CalendarStartHour;
   days: TripSnapshot["days"];
   items: ItineraryItem[];
 };
@@ -271,7 +434,10 @@ function writeFriends(document: Y.Doc, updates: readonly Friend[], origin: strin
     throw new Error("A tripmate with this name already exists");
   }
   document.transact(() => {
-    for (const friend of parsed) upsertRecord(friends, friend);
+    for (const friend of parsed) {
+      upsertRecord(friends, friend);
+      friends.get(friend.id)?.delete("removed");
+    }
   }, origin);
 }
 
@@ -291,7 +457,7 @@ export function removeTripmate(document: Y.Doc, id: string): void {
   const parsed = financialIdSchema.parse(id);
   for (const record of document.getMap<Y.Map<unknown>>(expensesKey).values()) {
     if (!(record instanceof Y.Map)) continue;
-    const expense = expenseSchema.safeParse(record.toJSON());
+    const expense = readExpense(record);
     if (
       expense.success &&
       (expense.data.payerId === parsed || splitParticipants(expense.data).has(parsed))
@@ -306,17 +472,95 @@ export function removeTripmate(document: Y.Doc, id: string): void {
       throw new Error("Tripmate has financial records");
     }
   }
-  document.transact(() => document.getMap(friendsKey).delete(parsed), "remove-tripmate");
+  // Keep the identity for concurrent expenses and for local undo. Hide it
+  // until it is referenced, then show it as an archived tripmate.
+  const friend = document.getMap<Y.Map<unknown>>(friendsKey).get(parsed);
+  if (!friend) return;
+  document.transact(() => {
+    friend.set("archived", true);
+    friend.set("removed", true);
+  }, "remove-tripmate");
 }
 
-function writeExpense(document: Y.Doc, expense: Expense, origin: string): void {
-  const parsed = expenseSchema.parse(expense);
-  if (!currencySchema.safeParse(document.getMap(metadataKey).get("currency")).success) {
-    throw new Error("Choose a trip currency before adding expenses");
+function quoteCurrency(document: Y.Doc, expected: string | undefined): string {
+  const currency = currencySchema.safeParse(document.getMap(metadataKey).get("currency"));
+  if (!currency.success) throw new Error("Choose a trip currency first");
+  if (expected !== undefined && currency.data !== expected)
+    throw new Error("Trip currency changed while converting");
+  return currency.data;
+}
+
+function storedQuote(
+  record: Expense | Settlement,
+  target: string | null,
+  quote = record.conversion,
+) {
+  return {
+    ...quote,
+    sourceAmount: record.amountMinor,
+    sourceCurrency: record.currency,
+    targetCurrency: target,
+  };
+}
+
+// Quotes are independently refreshed. A concurrent change to either side of
+// the currency pair invalidates the quote, never the original amount.
+function checkQuote(map: Y.Map<unknown>, record: Expense | Settlement, currency: string | null) {
+  const quote = map.get("conversion");
+  if (!quote || typeof quote !== "object" || !("targetCurrency" in quote)) return;
+  if (
+    quote.targetCurrency !== currency ||
+    !("sourceAmount" in quote) ||
+    quote.sourceAmount !== record.amountMinor ||
+    !("sourceCurrency" in quote) ||
+    quote.sourceCurrency !== record.currency
+  ) {
+    record.conversion.stale = true;
   }
+}
+
+function readExpense(record: Y.Map<unknown>) {
+  const raw = record.toJSON();
+  // Older documents store the amount and split as independent fields.
+  const terms = raw.terms;
+  if (terms && typeof terms === "object") {
+    raw.amountMinor = terms.amountMinor;
+    raw.currency = terms.currency;
+    raw.split = terms.split;
+  }
+  return expenseSchema.safeParse(raw);
+}
+
+function saveExpense(root: Y.Map<Y.Map<unknown>>, expense: Expense, target: string | null) {
+  const { amountMinor, currency, split, ...fields } = expense;
+  const terms = { amountMinor, currency, split };
+  const record = root.get(expense.id);
+  const previous = record?.get("terms");
+  const conversion = storedQuote(expense, target);
+  upsertRecord(root, { ...fields, terms, conversion });
+  // A split-only edit and an amount edit must compete for the same keys,
+  // even if one editor reused the old quote.
+  if (record && record.get("terms") !== previous && record.get("conversion") !== conversion) {
+    record.set("conversion", conversion);
+  }
+  if (record?.has("amountMinor")) {
+    record.delete("amountMinor");
+    record.delete("currency");
+    record.delete("split");
+  }
+}
+
+function writeExpense(
+  document: Y.Doc,
+  expense: Expense,
+  origin: string,
+  expectedCurrency?: string,
+): void {
+  const parsed = expenseSchema.parse(expense);
+  const target = quoteCurrency(document, expectedCurrency);
   const expenses = document.getMap<Y.Map<unknown>>(expensesKey);
   const stored = expenses.get(parsed.id);
-  const previous = stored instanceof Y.Map ? expenseSchema.safeParse(stored.toJSON()) : null;
+  const previous = stored instanceof Y.Map ? readExpense(stored) : null;
   const prior = previous?.success ? previous.data : null;
   const friends = document.getMap<Y.Map<unknown>>(friendsKey);
   const oldSplit = prior ? splitParticipants(prior) : new Set<string>();
@@ -362,15 +606,19 @@ function writeExpense(document: Y.Doc, expense: Expense, origin: string): void {
   ) {
     next = { ...next, conversion: { ...next.conversion, stale: true } };
   }
-  document.transact(() => upsertRecord(expenses, next), origin);
+  document.transact(() => saveExpense(expenses, next, target), origin);
 }
 
-export function upsertExpense(document: Y.Doc, expense: Expense): void {
-  writeExpense(document, expense, "upsert-expense");
+export function upsertExpense(document: Y.Doc, expense: Expense, expectedCurrency?: string): void {
+  writeExpense(document, expense, "upsert-expense", expectedCurrency);
 }
 
-export function refreshExpenseConversion(document: Y.Doc, expense: Expense): void {
-  writeExpense(document, expense, "refresh-expense-conversion");
+export function refreshExpenseConversion(
+  document: Y.Doc,
+  expense: Expense,
+  expectedCurrency?: string,
+): void {
+  writeExpense(document, expense, "refresh-expense-conversion", expectedCurrency);
 }
 
 export function removeExpense(document: Y.Doc, id: string): void {
@@ -378,11 +626,14 @@ export function removeExpense(document: Y.Doc, id: string): void {
   document.transact(() => document.getMap(expensesKey).delete(parsed), "remove-expense");
 }
 
-function writeSettlement(document: Y.Doc, settlement: Settlement, origin: string): void {
+function writeSettlement(
+  document: Y.Doc,
+  settlement: Settlement,
+  origin: string,
+  expectedCurrency?: string,
+): void {
   const parsed = settlementSchema.parse(settlement);
-  if (!currencySchema.safeParse(document.getMap(metadataKey).get("currency")).success) {
-    throw new Error("Choose a trip currency before recording settlements");
-  }
+  const target = quoteCurrency(document, expectedCurrency);
   const friends = document.getMap<Y.Map<unknown>>(friendsKey);
   for (const id of [parsed.fromId, parsed.toId]) {
     const friend = friends.get(id);
@@ -391,17 +642,29 @@ function writeSettlement(document: Y.Doc, settlement: Settlement, origin: string
     }
   }
   document.transact(
-    () => upsertRecord(document.getMap<Y.Map<unknown>>(settlementsKey), parsed),
+    () =>
+      upsertRecord(document.getMap<Y.Map<unknown>>(settlementsKey), {
+        ...parsed,
+        conversion: storedQuote(parsed, target),
+      }),
     origin,
   );
 }
 
-export function upsertSettlement(document: Y.Doc, settlement: Settlement): void {
-  writeSettlement(document, settlement, "upsert-settlement");
+export function upsertSettlement(
+  document: Y.Doc,
+  settlement: Settlement,
+  expectedCurrency?: string,
+): void {
+  writeSettlement(document, settlement, "upsert-settlement", expectedCurrency);
 }
 
-export function refreshSettlementConversion(document: Y.Doc, settlement: Settlement): void {
-  writeSettlement(document, settlement, "refresh-settlement-conversion");
+export function refreshSettlementConversion(
+  document: Y.Doc,
+  settlement: Settlement,
+  expectedCurrency?: string,
+): void {
+  writeSettlement(document, settlement, "refresh-settlement-conversion", expectedCurrency);
 }
 
 export function removeSettlement(document: Y.Doc, id: string): void {
@@ -411,69 +674,119 @@ export function removeSettlement(document: Y.Doc, id: string): void {
 
 function prepareTripSettings(document: Y.Doc, settings: TripSettings) {
   const parsed = tripSettingsSchema.parse(settings);
-  const nextDays = tripDates(parsed.startDate, parsed.endDate).map((date) => ({
-    id: date,
-    date,
-  }));
-  const items = document.getMap<Y.Map<unknown>>(itemsKey);
-  const nextItems = Array.from(items.values()).map((item) => {
-    const current = tripItemSchema.parse(item.toJSON());
-    if (
-      current.type === "reservation" &&
-      current.dayId &&
-      (current.dayId < parsed.startDate || current.dayId > parsed.endDate)
-    ) {
-      throw new Error("Move or delete reservations before changing the trip dates");
+  const metadata = document.getMap(metadataKey);
+  const range = tripRange(metadata);
+  const resize = range.startDate !== parsed.startDate || range.endDate !== parsed.endDate;
+  const zone = parsed.timeZone;
+  const newZone = zone !== undefined && metadata.get("timeZone") !== zone;
+  const nextItems: TripItem[] = [];
+  if (resize || newZone) {
+    for (const item of document.getMap<Y.Map<unknown>>(itemsKey).values()) {
+      const current = tripItemSchema.parse(item.toJSON());
+      const next = resize
+        ? itemForTripRange(current, parsed, parsed.endDate < range.endDate)
+        : current;
+      if (newZone) validateItemTimes(next, zone);
+      if (next !== current) nextItems.push(next);
     }
-    return { item, next: itemForTripRange(current, parsed.startDate, parsed.endDate) };
-  });
-  return { parsed, nextDays, nextItems };
+  }
+  return { metadata, parsed, resize, nextItems };
 }
 
 export function validateTripSettings(document: Y.Doc, settings: TripSettings): void {
   prepareTripSettings(document, settings);
 }
 
-export function setTripSettings(document: Y.Doc, settings: TripSettings): void {
-  const { parsed, nextDays, nextItems } = prepareTripSettings(document, settings);
+type Revaluation = { id: string; conversion: Conversion };
+
+export function applyTripCurrencyChange(
+  document: Y.Doc,
+  snapshot: TripSnapshot,
+  currency: string,
+  expenses: Revaluation[],
+  payments: Revaluation[],
+  settings?: TripSettings,
+): void {
+  const change = settings && prepareTripSettings(document, settings);
+  const costs = document.getMap<Y.Map<unknown>>(expensesKey);
+  const settlements = document.getMap<Y.Map<unknown>>(settlementsKey);
   document.transact(() => {
-    const metadata = document.getMap(metadataKey);
-    metadata.set("startDate", parsed.startDate);
-    metadata.set("endDate", parsed.endDate);
-    metadata.set("tripLanguage", parsed.tripLanguage);
+    for (const { id, conversion } of expenses) {
+      const record = costs.get(id);
+      const expense = snapshot.expenses[id];
+      if (!record || !expense) continue;
+      writeAttachment(record, expense);
+      record.set("conversion", storedQuote(expense, currency, conversion));
+    }
+    for (const { id, conversion } of payments) {
+      const payment = snapshot.settlements[id];
+      if (payment)
+        settlements.get(id)?.set("conversion", storedQuote(payment, currency, conversion));
+    }
+    if (currency !== snapshot.currency) document.getMap(metadataKey).set("currency", currency);
+    if (change) saveSettings(document, change);
+  }, "rebase-trip-currency");
+}
+
+export function setTripSettings(document: Y.Doc, settings: TripSettings): void {
+  saveSettings(document, prepareTripSettings(document, settings));
+}
+
+function saveSettings(document: Y.Doc, change: ReturnType<typeof prepareTripSettings>) {
+  const { metadata, parsed, resize, nextItems } = change;
+  document.transact(() => {
+    const { startDate, endDate, ...fields } = parsed;
+    if (resize) writeRange(metadata, startDate, endDate);
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined && metadata.get(key) !== value) metadata.set(key, value);
+    }
     metadata.delete("language");
     metadata.delete("uiLanguage");
-    metadata.set("distanceUnit", parsed.distanceUnit);
-    metadata.set("defaultTravelMode", parsed.defaultTravelMode);
-    metadata.set("calendarStartHour", parsed.calendarStartHour);
     metadata.delete("calendarHours");
-    const days = document.getArray<{ id: string; date: string }>(daysKey);
-    if (days.length > 0) days.delete(0, days.length);
-    days.insert(0, nextDays);
-    for (const { item, next } of nextItems) {
-      if (item.get("dayId") !== next.dayId) syncExpenseDateForItem(document, next.id, next.dayId);
-      for (const [key, value] of Object.entries(next)) item.set(key, value);
-    }
+    for (const next of nextItems) saveItem(document, next);
   }, "trip-settings");
 }
 
 export function addTripDay(document: Y.Doc, edge: "before" | "after"): string | null {
   const metadata = document.getMap<unknown>(metadataKey);
-  const startDate = String(metadata.get("startDate") ?? "");
-  const endDate = String(metadata.get("endDate") ?? "");
+  const { startDate, endDate } = tripRange(metadata);
   if (tripDates(startDate, endDate).length >= 30) return null;
   const date = edge === "before" ? shiftDate(startDate, -1) : shiftDate(endDate, 1);
   document.transact(() => {
-    const days = document.getArray<{ id: string; date: string }>(daysKey);
-    if (edge === "before") {
-      metadata.set("startDate", date);
-      days.insert(0, [{ id: date, date }]);
-    } else {
-      metadata.set("endDate", date);
-      days.insert(days.length, [{ id: date, date }]);
-    }
+    writeRange(metadata, edge === "before" ? date : startDate, edge === "after" ? date : endDate);
   }, "add-day");
   return date;
+}
+
+function saveItem(document: Y.Doc, next: TripItem) {
+  const items = document.getMap<Y.Map<unknown>>(itemsKey);
+  if (items.get(next.id)?.get("dayId") !== next.dayId) {
+    syncExpenseDateForItem(document, next.id, next.dayId);
+  }
+  upsertRecord(items, next);
+}
+
+function checkedChange(document: Y.Doc, item: Y.Map<unknown>, patch: Partial<TripItem>) {
+  const current = tripItemSchema.parse(item.toJSON());
+  const changedTime =
+    (patch.dayId !== undefined && patch.dayId !== current.dayId) ||
+    (patch.startTime !== undefined && patch.startTime !== current.startTime) ||
+    (patch.lodging !== undefined &&
+      JSON.stringify(patch.lodging) !== JSON.stringify(current.lodging));
+  const next = tripItemSchema.parse({
+    ...current,
+    ...patch,
+    id: current.id,
+    timeChoice:
+      patch.timeChoice !== undefined ? patch.timeChoice : changedTime ? null : current.timeChoice,
+  });
+  if (current.type !== "reservation" || current.dayId || next.dayId || !next.startTime) {
+    requireReservationSchedule(next);
+  }
+  if (changedTime || patch.timeChoice !== undefined) {
+    validateItemTimes(next, String(document.getMap(metadataKey).get("timeZone")));
+  }
+  return next;
 }
 
 function requireReservationSchedule(item: TripItem): TripItem {
@@ -494,6 +807,18 @@ export function addTripItemWithNextTravelMode(
   destinationIndex?: number,
 ): void {
   const parsed = requireReservationSchedule(tripItemSchema.parse(item));
+  const metadata = document.getMap(metadataKey);
+  validateItemTimes(parsed, String(metadata.get("timeZone")));
+  if (parsed.type === "lodging" && parsed.lodging && parsed.dayId) {
+    const { startDate, endDate } = tripRange(metadata);
+    const stay = parsed.lodging;
+    parsed.dayId =
+      stay.startDate > endDate || stay.endDate < startDate
+        ? null
+        : stay.startDate < startDate
+          ? startDate
+          : stay.startDate;
+  }
   const items = document.getMap<Y.Map<unknown>>(itemsKey);
   const nextMap = next ? items.get(next.id) : undefined;
   const parsedNext =
@@ -518,12 +843,8 @@ export function updateTripItem(document: Y.Doc, id: string, patch: Partial<TripI
   const items = document.getMap<Y.Map<unknown>>(itemsKey);
   const item = items.get(id);
   if (!item) return;
-  const current = tripItemSchema.parse(item.toJSON());
-  const next = requireReservationSchedule(tripItemSchema.parse({ ...current, ...patch, id }));
-  document.transact(() => {
-    if (current.dayId !== next.dayId) syncExpenseDateForItem(document, id, next.dayId);
-    for (const [key, value] of Object.entries(next)) item.set(key, value);
-  }, "update-item");
+  const next = checkedChange(document, item, patch);
+  document.transact(() => saveItem(document, next), "update-item");
 }
 
 export function removeTripItem(document: Y.Doc, id: string): void {
@@ -531,17 +852,15 @@ export function removeTripItem(document: Y.Doc, id: string): void {
     detachExpensesForItem(document, id);
     document.getMap<Y.Map<unknown>>(itemsKey).delete(id);
     const order = document.getArray<string>(orderKey);
-    const index = order.toArray().indexOf(id);
-    if (index >= 0) order.delete(index, 1);
+    const positions = order.toArray();
+    for (let i = positions.length - 1; i >= 0; i--) {
+      if (positions[i] === id) order.delete(i, 1);
+    }
   }, "delete-item");
 }
 
 export function setTripOrder(document: Y.Doc, ids: string[]): void {
-  const order = document.getArray<string>(orderKey);
-  document.transact(() => {
-    if (order.length > 0) order.delete(0, order.length);
-    if (ids.length > 0) order.insert(0, ids);
-  }, "reorder-item");
+  document.transact(() => writeOrder(document, ids), "reorder-item");
 }
 
 export function moveTripItem(
@@ -555,25 +874,15 @@ export function moveTripItem(
 ): void {
   const item = document.getMap<Y.Map<unknown>>(itemsKey).get(id);
   if (!item) return;
-  const next = requireReservationSchedule(
-    tripItemSchema.parse({
-      ...item.toJSON(),
-      id,
-      dayId,
-      startTime,
-      ...(timeChoice !== undefined ? { timeChoice } : {}),
-      ...(travelMode ? { travelMode } : {}),
-    }),
-  );
-  const order = document.getArray<string>(orderKey);
+  const next = checkedChange(document, item, {
+    dayId,
+    startTime,
+    ...(timeChoice !== undefined ? { timeChoice } : {}),
+    ...(travelMode ? { travelMode } : {}),
+  });
   document.transact(() => {
-    if (item.get("dayId") !== next.dayId) syncExpenseDateForItem(document, id, next.dayId);
-    item.set("dayId", next.dayId);
-    item.set("startTime", next.startTime);
-    if (timeChoice !== undefined) item.set("timeChoice", next.timeChoice);
-    if (travelMode) item.set("travelMode", next.travelMode);
-    if (order.length > 0) order.delete(0, order.length);
-    if (ids.length > 0) order.insert(0, ids);
+    saveItem(document, next);
+    writeOrder(document, ids);
   }, "reorder-item");
 }
 
@@ -582,23 +891,25 @@ export function scheduleTripItem(
   id: string,
   startTime: string,
   ids: string[],
+  timeChoice?: TripItem["timeChoice"],
 ): void {
   const item = document.getMap<Y.Map<unknown>>(itemsKey).get(id);
   if (!item) return;
-  const next = requireReservationSchedule(
-    tripItemSchema.parse({ ...item.toJSON(), id, startTime }),
-  );
-  const order = document.getArray<string>(orderKey);
+  const next = checkedChange(document, item, {
+    startTime,
+    ...(timeChoice !== undefined ? { timeChoice } : {}),
+  });
   document.transact(() => {
-    item.set("startTime", next.startTime);
-    if (order.length > 0) order.delete(0, order.length);
-    if (ids.length > 0) order.insert(0, ids);
+    saveItem(document, next);
+    writeOrder(document, ids);
   }, "reorder-item");
 }
 
 export type CalendarItemChange = {
   id: string;
-  patch: Partial<Pick<TripItem, "dayId" | "startTime" | "durationMinutes" | "lodging">>;
+  patch: Partial<
+    Pick<TripItem, "dayId" | "startTime" | "durationMinutes" | "lodging" | "timeChoice">
+  >;
   order?: string[];
   extendThrough?: string;
 };
@@ -616,24 +927,24 @@ export function applyCalendarItemChanges(
   order?: readonly string[],
 ): { endDate: string; clamped: boolean } {
   const metadata = document.getMap<unknown>(metadataKey);
-  const currentEnd = String(metadata.get("endDate") ?? "");
-  const startDate = String(metadata.get("startDate") ?? "");
+  const { startDate, endDate: currentEnd } = tripRange(metadata);
+  const hour = calendarStartHourSchema.safeParse(metadata.get("calendarStartHour"));
+  const startHour = hour.success ? hour.data : defaultCalendarStartHour;
   const requestedEnd = changes.reduce(
     (end, change) =>
       change.extendThrough && change.extendThrough > end ? change.extendThrough : end,
     currentEnd,
   );
   const requestedDays = tripDates(startDate, requestedEnd);
-  const nextDays = requestedDays.slice(0, 30).map((date) => ({ id: date, date }));
-  const endDate = nextDays.at(-1)?.date ?? currentEnd;
+  const endDate = requestedDays[29] ?? requestedDays.at(-1) ?? currentEnd;
   const items = document.getMap<Y.Map<unknown>>(itemsKey);
   const prepared = changes.flatMap((change) => {
     const item = items.get(change.id);
     if (!item) return [];
-    const parsed = requireReservationSchedule(
-      tripItemSchema.parse({ ...item.toJSON(), ...change.patch, id: change.id }),
-    );
-    return [{ item, parsed, next: clampCalendarItem(parsed, endDate) }];
+    const parsed = checkedChange(document, item, change.patch);
+    const next = clampCalendarItem(parsed, endDate, startHour);
+    if (next !== parsed) validateItemTimes(next, String(metadata.get("timeZone")));
+    return [{ parsed, next }];
   });
   const clamped =
     requestedEnd > endDate ||
@@ -647,21 +958,9 @@ export function applyCalendarItemChanges(
     );
 
   document.transact(() => {
-    for (const { item, next } of prepared) {
-      if (item.get("dayId") !== next.dayId) syncExpenseDateForItem(document, next.id, next.dayId);
-      for (const [key, value] of Object.entries(next)) item.set(key, value);
-    }
-    if (endDate !== currentEnd) {
-      metadata.set("endDate", endDate);
-      const days = document.getArray<{ id: string; date: string }>(daysKey);
-      if (days.length > 0) days.delete(0, days.length);
-      days.insert(0, nextDays);
-    }
-    if (order) {
-      const currentOrder = document.getArray<string>(orderKey);
-      if (currentOrder.length > 0) currentOrder.delete(0, currentOrder.length);
-      if (order.length > 0) currentOrder.insert(0, [...order]);
-    }
+    for (const { next } of prepared) saveItem(document, next);
+    if (endDate !== currentEnd) writeRange(metadata, startDate, endDate);
+    if (order) writeOrder(document, order);
   }, "calendar-item");
   return { endDate, clamped };
 }
@@ -740,33 +1039,33 @@ export function normalizeTripDocument(document: Y.Doc): void {
     }
     for (const { item, lodging } of lodgings) item.set("lodging", lodging);
     for (const { record, name } of friendCorrections) record.set("name", name);
-    for (const { record, next } of corrections) {
-      for (const [key, value] of Object.entries(next)) {
-        const previous = record.get(key);
-        if (JSON.stringify(previous) !== JSON.stringify(value)) record.set(key, value);
-      }
-    }
+    for (const { record, next } of corrections) writeAttachment(record, next);
   }, "normalize-document");
 }
 
-function itemForTripRange(item: TripItem, startDate: string, endDate: string): TripItem {
+function itemForTripRange(item: TripItem, settings: TripSettings, shorten: boolean): TripItem {
+  if (!item.dayId) return item;
+  const { startDate, endDate } = settings;
+  if (item.dayId < startDate || item.dayId > endDate) return { ...item, dayId: null };
   if (item.type === "lodging" && item.lodging) {
     const lodgingStart = item.lodging.startDate < startDate ? startDate : item.lodging.startDate;
     const lodgingEnd = item.lodging.endDate > endDate ? endDate : item.lodging.endDate;
     if (lodgingStart >= lodgingEnd) return { ...item, dayId: null };
+    if (lodgingStart === item.lodging.startDate && lodgingEnd === item.lodging.endDate) return item;
     return {
       ...item,
       dayId: lodgingStart,
       lodging: lodgingForDates(lodgingStart, lodgingEnd, item.lodging.leaveTimes),
     };
   }
-  if (item.dayId && (item.dayId < startDate || item.dayId > endDate)) {
-    return { ...item, dayId: null };
-  }
-  return clampCalendarItem(item, endDate);
+  return shorten ? clampCalendarItem(item, endDate, settings.calendarStartHour) : item;
 }
 
-function clampCalendarItem(item: TripItem, endDate: string): TripItem {
+function clampCalendarItem(
+  item: TripItem,
+  endDate: string,
+  startHour: CalendarStartHour,
+): TripItem {
   if (item.type === "lodging" && item.lodging) {
     const lodgingEnd = item.lodging.endDate > endDate ? endDate : item.lodging.endDate;
     const lodgingStart =
@@ -779,45 +1078,46 @@ function clampCalendarItem(item: TripItem, endDate: string): TripItem {
   }
   if (!item.dayId || !item.startTime) return item;
   if (item.dayId > endDate) {
-    return { ...item, dayId: endDate, startTime: "23:45", durationMinutes: 15 };
+    return {
+      ...item,
+      dayId: endDate,
+      startTime: timeForCalendarMinute(calendarDayMinutes - calendarMinimumMinutes, startHour),
+      durationMinutes: calendarMinimumMinutes,
+    };
   }
-  const [hour = "0", minute = "0"] = item.startTime.split(":");
-  const startMinute = Number(hour) * 60 + Number(minute);
-  const available = tripDates(item.dayId, endDate).length * 1440 - startMinute;
-  if (available < 15) {
-    return { ...item, startTime: "23:45", durationMinutes: 15 };
+  const startMinute = calendarMinuteForTime(item.startTime, startHour);
+  const available = tripDates(item.dayId, endDate).length * calendarDayMinutes - startMinute;
+  if (item.durationMinutes <= available) return item;
+  if (available < calendarMinimumMinutes) {
+    return {
+      ...item,
+      startTime: timeForCalendarMinute(calendarDayMinutes - calendarMinimumMinutes, startHour),
+      durationMinutes: calendarMinimumMinutes,
+    };
   }
-  return { ...item, durationMinutes: Math.max(15, Math.min(item.durationMinutes, available)) };
+  return { ...item, durationMinutes: available };
 }
+
 export function deleteTripDay(document: Y.Doc, dayId: string): void {
+  const metadata = document.getMap(metadataKey);
+  const range = tripRange(metadata);
+  const current = daysFor(range);
+  const deletedIndex = current.findIndex((day) => day.id === dayId);
+  if (deletedIndex < 0 || current.length === 1) return;
+  if (deletedIndex !== 0 && deletedIndex !== current.length - 1) {
+    throw new Error("Only the first or last trip day can be deleted");
+  }
   document.transact(() => {
-    const days = document.getArray<{ id: string; date: string }>(daysKey);
-    const current = days.toArray();
-    const deletedIndex = current.findIndex((day) => day.id === dayId);
-    if (deletedIndex < 0 || current.length === 1) return;
-    if (deletedIndex !== 0 && deletedIndex !== current.length - 1) {
-      throw new Error("Only the first or last trip day can be deleted");
-    }
-    const items = document.getMap<Y.Map<unknown>>(itemsKey);
-    const containsReservation = Array.from(items.values()).some(
-      (item) => item.get("type") === "reservation" && item.get("dayId") === dayId,
-    );
-    if (containsReservation) {
-      throw new Error("Move or delete reservations before deleting this day");
-    }
-
-    days.delete(deletedIndex, 1);
-    const remaining = days.toArray();
-
-    items.forEach((item, id) => {
+    document.getMap<Y.Map<unknown>>(itemsKey).forEach((item, id) => {
       if (item.get("dayId") !== dayId) return;
       syncExpenseDateForItem(document, id, null);
       item.set("dayId", null);
     });
-
-    const metadata = document.getMap(metadataKey);
-    metadata.set("startDate", remaining[0]?.date ?? "");
-    metadata.set("endDate", remaining.at(-1)?.date ?? "");
+    writeRange(
+      metadata,
+      dayId === range.startDate ? shiftDate(dayId, 1) : range.startDate,
+      dayId === range.endDate ? shiftDate(dayId, -1) : range.endDate,
+    );
   }, "delete-day");
 }
 
@@ -849,15 +1149,20 @@ function upsertRecord<T extends { id: string }>(root: Y.Map<Y.Map<unknown>>, rec
   }
 }
 
-function projectFriends(root: Y.Map<Y.Map<unknown>>): {
+function projectFriends(
+  root: Y.Map<Y.Map<unknown>>,
+  references?: ReadonlySet<string>,
+): {
   friends: Record<string, Friend>;
   corrections: Array<{ record: Y.Map<unknown>; name: string }>;
 } {
   const entries: Array<{ id: string; record: Y.Map<unknown>; friend: Friend }> = [];
   for (const [id, record] of root) {
     if (!(record instanceof Y.Map)) continue;
+    if (record.get("removed") && !references?.has(id)) continue;
     const parsed = friendSchema.safeParse(record.toJSON());
     if (parsed.success && parsed.data.id === id) {
+      if (record.get("removed")) parsed.data.archived = true;
       entries.push({ id, record, friend: parsed.data });
     }
   }
@@ -916,14 +1221,30 @@ function validItemDate(value: unknown): value is string | null {
   return value === null || (typeof value === "string" && tripDates(value, value).length === 1);
 }
 
+function writeAttachment(record: Y.Map<unknown>, next: Expense) {
+  for (const key of ["itemId", "followsItemDate", "date"] as const) {
+    if (record.get(key) !== next[key]) record.set(key, next[key]);
+  }
+  const quote = record.get("conversion");
+  if (
+    next.conversion.stale &&
+    quote &&
+    typeof quote === "object" &&
+    "stale" in quote &&
+    !quote.stale
+  ) {
+    record.set("conversion", { ...quote, stale: true });
+  }
+}
+
 function syncExpenseDateForItem(document: Y.Doc, itemId: string, dayId: string | null): void {
   if (!validItemDate(dayId)) return;
   const expenses = document.getMap<Y.Map<unknown>>(expensesKey);
   for (const record of expenses.values()) {
     if (!(record instanceof Y.Map)) continue;
     if (record.get("itemId") !== itemId || record.get("followsItemDate") !== true) continue;
-    const parsed = expenseSchema.safeParse(record.toJSON());
-    if (parsed.success) upsertRecord(expenses, datedExpense(parsed.data, dayId));
+    const parsed = readExpense(record);
+    if (parsed.success) writeAttachment(record, datedExpense(parsed.data, dayId));
   }
 }
 
@@ -931,9 +1252,9 @@ function detachExpensesForItem(document: Y.Doc, itemId: string): void {
   const expenses = document.getMap<Y.Map<unknown>>(expensesKey);
   for (const record of expenses.values()) {
     if (!(record instanceof Y.Map) || record.get("itemId") !== itemId) continue;
-    const parsed = expenseSchema.safeParse(record.toJSON());
+    const parsed = readExpense(record);
     if (parsed.success) {
-      upsertRecord(expenses, detachedExpense(parsed.data));
+      writeAttachment(record, detachedExpense(parsed.data));
     } else {
       record.set("itemId", null);
       record.set("followsItemDate", false);
@@ -950,7 +1271,7 @@ function expenseCorrections(document: Y.Doc): Array<{ record: Y.Map<unknown>; ne
     a < b ? -1 : a > b ? 1 : 0,
   )) {
     if (!(record instanceof Y.Map)) continue;
-    const parsed = expenseSchema.safeParse(record.toJSON());
+    const parsed = readExpense(record);
     if (!parsed.success || parsed.data.id !== id) continue;
     const itemId = parsed.data.itemId;
     if (!itemId) {
