@@ -3,12 +3,17 @@ import { createInitialSnapshot } from "../trip/model";
 import { expenseSchema, settlementSchema } from "./model";
 import {
   balances,
+  categoryTotals,
+  dateOfPayment,
   expenseShares,
   exportExpensesCsv,
+  hasStaleConversions,
   isMoneyInput,
+  OverpaymentError,
   revalueAtRate,
   suggestSettlements,
   toMinor,
+  validatePayment,
 } from "./money";
 
 const ids = [
@@ -220,6 +225,87 @@ describe("trip expense arithmetic", () => {
       snapshot.settlements[settlement.id] = settlement;
     }
     expect(Object.values(balances(snapshot))).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it("checks the remaining debt again when another payment arrives, including archived tripmates", () => {
+    const snapshot = trip();
+    const first = settlementSchema.parse({
+      id: ids[2],
+      fromId: ids[0],
+      toId: ids[1],
+      amountMinor: 100,
+      currency: "EUR",
+      conversion: identity(100),
+      note: "",
+      paidAt: "2026-09-02T00:15:00Z",
+    });
+    snapshot.settlements[first.id] = first;
+    const payer = snapshot.friends[ids[1]];
+    if (!payer) throw new Error("Missing payer");
+    payer.archived = true;
+    const payment = { ...first, id: ids[3], fromId: ids[1], toId: ids[0] };
+    validatePayment(snapshot, payment, false);
+    snapshot.settlements[payment.id] = payment;
+    expect(balances(snapshot)[payment.fromId]).toBe(0);
+    validatePayment(snapshot, { ...payment, note: "Paid" }, false, payment.id);
+    expect(() => validatePayment(snapshot, { ...payment, id: ids[4] }, false)).toThrow(
+      OverpaymentError,
+    );
+    const extra = { ...payment, amountMinor: 101, conversion: identity(101) };
+    expect(() => validatePayment(snapshot, extra, false, payment.id)).toThrow(OverpaymentError);
+    validatePayment(snapshot, extra, true, payment.id);
+    snapshot.settlements[payment.id] = extra;
+    expect(balances(snapshot)[payment.fromId]).toBe(1);
+    delete snapshot.settlements[payment.id];
+    expect(() => validatePayment(snapshot, extra, true, payment.id)).toThrow(RangeError);
+  });
+
+  it("uses the trip date for a payment near midnight", () => {
+    expect(dateOfPayment("2026-09-02T00:15:00Z", "America/New_York")).toBe("2026-09-01");
+    expect(dateOfPayment("2026-09-01T23:15:00-04:00", "Asia/Tokyo")).toBe("2026-09-02");
+  });
+
+  it("excludes stale conversions from balances, suggestions, payments, and exported amounts", () => {
+    const snapshot = trip();
+    const payment = settlementSchema.parse({
+      id: ids[3],
+      fromId: ids[1],
+      toId: ids[0],
+      amountMinor: 100,
+      currency: "USD",
+      conversion: { ...identity(127), rate: 1.27, source: "rate", stale: true },
+      note: "",
+      paidAt: "2026-09-02T00:15:00Z",
+    });
+    snapshot.settlements[payment.id] = payment;
+    expect(hasStaleConversions(snapshot)).toBe(true);
+    expect(() => balances(snapshot)).toThrow(RangeError);
+    expect(() => suggestSettlements(snapshot)).toThrow(RangeError);
+    const fresh = { ...payment, conversion: { ...payment.conversion, stale: false } };
+    expect(() => validatePayment(snapshot, fresh, true, payment.id)).toThrow(RangeError);
+    const csv = exportExpensesCsv(snapshot);
+    expect(csv).toContain('"100","USD",,"EUR"');
+    expect(csv).not.toContain('"127"');
+    snapshot.settlements[payment.id] = fresh;
+    expect(hasStaleConversions(snapshot)).toBe(false);
+    const expense = expenseSchema.parse({
+      id: ids[4],
+      description: "Dinner",
+      category: "food",
+      amountMinor: payment.amountMinor,
+      currency: payment.currency,
+      payerId: ids[0],
+      split: { kind: "equal", friendIds: [ids[0], ids[1]] },
+      itemId: null,
+      date: null,
+      followsItemDate: false,
+      conversion: payment.conversion,
+    });
+    snapshot.expenses[expense.id] = expense;
+    expect(hasStaleConversions(snapshot)).toBe(true);
+    expect(() => validatePayment(snapshot, fresh, true, payment.id)).toThrow(RangeError);
+    expect(() => categoryTotals(snapshot)).toThrow(RangeError);
+    expect(exportExpensesCsv(snapshot)).toContain('"50","USD",,"EUR"');
   });
 
   it("exports payer, every share and settlement with names, dates, stale flags and safe CSV", () => {

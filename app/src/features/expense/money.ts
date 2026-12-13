@@ -1,6 +1,9 @@
+import * as Instant from "temporal-polyfill/fns/Instant";
+import * as PlainDate from "temporal-polyfill/fns/PlainDate";
+import * as ZonedDateTime from "temporal-polyfill/fns/ZonedDateTime";
 import type { TripSnapshot } from "../trip/model";
 import { countryCurrencies, currencyDigitOverrides, supportedCurrencies } from "./currency-data";
-import type { Expense, ExpenseCategory } from "./model";
+import type { Expense, ExpenseCategory, Settlement } from "./model";
 
 export { supportedCurrencies } from "./currency-data";
 
@@ -254,15 +257,32 @@ function convertedShares(
   );
 }
 
+export function dateOfPayment(paidAt: string, zone: string): string {
+  const local = Instant.toZonedDateTimeISO(Instant.fromString(paidAt), zone);
+  return PlainDate.toString(ZonedDateTime.toPlainDate(local));
+}
+
+export function hasStaleConversions(snapshot: TripSnapshot): boolean {
+  return (
+    Object.values(snapshot.expenses).some((expense) => expense.conversion.stale) ||
+    Object.values(snapshot.settlements).some((payment) => payment.conversion.stale)
+  );
+}
+
+function requireFresh(record: Expense | Settlement): void {
+  if (record.conversion.stale) throw new RangeError("Wait for exchange rates to refresh");
+}
+
 // Returned shares are in the trip currency; fixed and residual weights are in the original currency.
 export function expenseShares(_snapshot: TripSnapshot, expense: Expense): Record<string, number> {
+  requireFresh(expense);
   if (expense.split.kind === "payer") {
     return { [expense.payerId]: expense.conversion.amountMinor };
   }
   return convertedShares(expense, originalShares(expense));
 }
 
-export function balances(snapshot: TripSnapshot): Record<string, number> {
+export function balances(snapshot: TripSnapshot, withoutPayment?: string): Record<string, number> {
   const ledger = new Map<string, bigint>(Object.keys(snapshot.friends).map((id) => [id, 0n]));
   const add = (id: string, value: bigint): void => {
     const previous = ledger.get(id);
@@ -276,17 +296,62 @@ export function balances(snapshot: TripSnapshot): Record<string, number> {
     throw new RangeError("Financial records require a trip currency");
   }
   for (const expense of Object.values(snapshot.expenses)) {
+    const shares = expenseShares(snapshot, expense);
     add(expense.payerId, BigInt(expense.conversion.amountMinor));
-    for (const [id, amount] of Object.entries(expenseShares(snapshot, expense))) {
+    for (const [id, amount] of Object.entries(shares)) {
       add(id, -BigInt(amount));
     }
   }
   for (const settlement of Object.values(snapshot.settlements)) {
+    requireFresh(settlement);
+    if (settlement.id === withoutPayment) continue;
     const amount = BigInt(settlement.conversion.amountMinor);
     add(settlement.fromId, amount);
     add(settlement.toId, -amount);
   }
   return Object.fromEntries([...ledger].map(([id, amount]) => [id, safeAmount(amount)]));
+}
+
+export function outstandingDebt(
+  snapshot: TripSnapshot,
+  fromId: string,
+  toId: string,
+  previousId?: string,
+): number {
+  const net = balances(snapshot, previousId);
+  return Math.max(0, Math.min(-(net[fromId] ?? 0), net[toId] ?? 0));
+}
+
+export class OverpaymentError extends RangeError {
+  constructor(readonly outstanding: number) {
+    super("Acknowledge this overpayment before recording it");
+  }
+}
+
+export function validatePayment(
+  snapshot: TripSnapshot,
+  payment: Settlement,
+  acknowledge: boolean,
+  previousId?: string,
+): void {
+  if (!snapshot.currency) throw new RangeError("Choose a trip currency first");
+  if (
+    payment.fromId === payment.toId ||
+    !snapshot.friends[payment.fromId] ||
+    !snapshot.friends[payment.toId]
+  ) {
+    throw new RangeError("Choose two different tripmates on this trip");
+  }
+  if (
+    previousId === undefined
+      ? snapshot.settlements[payment.id] !== undefined
+      : previousId !== payment.id || !snapshot.settlements[previousId]
+  ) {
+    throw new RangeError("The payment changed");
+  }
+  requireFresh(payment);
+  const due = outstandingDebt(snapshot, payment.fromId, payment.toId, previousId);
+  if (payment.conversion.amountMinor > due && !acknowledge) throw new OverpaymentError(due);
 }
 
 export type SettlementSuggestion = { fromId: string; toId: string; amountMinor: number };
@@ -386,6 +451,7 @@ export function categoryTotals(snapshot: TripSnapshot): Record<ExpenseCategory, 
     other: 0n,
   };
   for (const expense of Object.values(snapshot.expenses)) {
+    requireFresh(expense);
     totals[expense.category] += BigInt(expense.conversion.amountMinor);
   }
   return {
@@ -431,7 +497,7 @@ const csvColumns = [
   "share_specified",
 ] as const;
 type CsvColumn = (typeof csvColumns)[number];
-type CsvRow = Partial<Record<CsvColumn, string | number | boolean>>;
+type CsvRow = Partial<Record<CsvColumn, string | number | boolean | undefined>>;
 
 function csvCell(value: string | number | boolean | undefined): string {
   if (value === undefined) return "";
@@ -461,7 +527,7 @@ export function exportExpensesCsv(snapshot: TripSnapshot): string {
       currency: expense.currency,
       trip_currency: snapshot.currency ?? "",
       expense_total_minor: expense.amountMinor,
-      fx_rate: expense.conversion.rate,
+      fx_rate: expense.conversion.stale ? undefined : expense.conversion.rate,
       fx_requested_date: expense.conversion.requestedDate ?? "",
       fx_observed_date: expense.conversion.observedDate,
       fx_source: expense.conversion.source,
@@ -473,22 +539,21 @@ export function exportExpensesCsv(snapshot: TripSnapshot): string {
         role: "payer",
         tripmate_name: friendName(expense.payerId),
         amount_minor: expense.amountMinor,
-        trip_amount_minor: expense.conversion.amountMinor,
+        trip_amount_minor: expense.conversion.stale ? undefined : expense.conversion.amountMinor,
       });
       continue;
     }
     const original = originalShares(expense);
-    for (const [id, share] of Object.entries(convertedShares(expense, original)).sort(([a], [b]) =>
+    const converted = expense.conversion.stale ? null : convertedShares(expense, original);
+    for (const [id, originalShare] of Object.entries(original).sort(([a], [b]) =>
       compareId(a, b),
     )) {
-      const originalShare = original[id];
-      if (originalShare === undefined) throw new RangeError("Missing original share");
       rows.push({
         ...common,
         role: "share",
         tripmate_name: friendName(id),
         amount_minor: originalShare,
-        trip_amount_minor: share,
+        trip_amount_minor: converted?.[id],
         share_weight: originalShare,
         share_weight_total: expense.amountMinor,
         share_specified:
@@ -504,15 +569,17 @@ export function exportExpensesCsv(snapshot: TripSnapshot): string {
     rows.push({
       record_type: "settlement",
       settlement_id: settlement.id,
-      date: settlement.paidAt.slice(0, 10),
+      date: dateOfPayment(settlement.paidAt, snapshot.timeZone),
       role: "payment",
       from_name: friendName(settlement.fromId),
       to_name: friendName(settlement.toId),
       amount_minor: settlement.amountMinor,
       currency: settlement.currency,
-      trip_amount_minor: settlement.conversion.amountMinor,
+      trip_amount_minor: settlement.conversion.stale
+        ? undefined
+        : settlement.conversion.amountMinor,
       trip_currency: snapshot.currency ?? "",
-      fx_rate: settlement.conversion.rate,
+      fx_rate: settlement.conversion.stale ? undefined : settlement.conversion.rate,
       fx_requested_date: settlement.conversion.requestedDate ?? "",
       fx_observed_date: settlement.conversion.observedDate,
       fx_source: settlement.conversion.source,

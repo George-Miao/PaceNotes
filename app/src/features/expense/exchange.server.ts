@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { type Conversion, currencySchema } from "./model";
-import { revalueAtRate } from "./money";
+import type { TripSnapshot } from "../trip/model";
+import { type Conversion, currencySchema, type Settlement, settlementSchema } from "./model";
+import { dateOfPayment, revalueAtRate } from "./money";
 
 const defaultBaseUrl = "https://api.frankfurter.dev";
 const freshForMs = 24 * 60 * 60 * 1_000 - 1;
@@ -108,4 +109,26 @@ export async function conversionFor(
     source: "Frankfurter v2 blended",
     stale: false,
   };
+}
+
+export async function paymentWithConversion(
+  snapshot: TripSnapshot,
+  input: Omit<Settlement, "conversion">,
+): Promise<Settlement> {
+  if (!snapshot.currency) throw new RangeError("Choose a trip currency first");
+  const previous = snapshot.settlements[input.id];
+  const conversion =
+    previous &&
+    !previous.conversion.stale &&
+    previous.amountMinor === input.amountMinor &&
+    previous.currency === input.currency &&
+    previous.paidAt === input.paidAt
+      ? previous.conversion
+      : await conversionFor(
+          input.amountMinor,
+          input.currency,
+          snapshot.currency,
+          dateOfPayment(input.paidAt, snapshot.timeZone),
+        );
+  return settlementSchema.parse({ ...input, conversion });
 }
