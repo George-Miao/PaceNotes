@@ -1,19 +1,30 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-const assetDirectory = new URL("../.output/public/assets/", import.meta.url);
-const assets = readdirSync(assetDirectory);
+const publicDirectory = new URL("../.output/public/", import.meta.url);
+const manifest = JSON.parse(readFileSync(new URL(".vite/manifest.json", publicDirectory), "utf8"));
+const route = "src/routes/trips.$tripId.tsx?tsr-split=component";
+const planner = "src/components/planner/Planner.tsx";
+const map = "src/components/places/TripMap.tsx";
 
-function largestGzipSize(pattern) {
-  const matches = assets.filter((file) => pattern.test(file));
-  if (matches.length === 0) throw new Error(`No built asset matches ${pattern}`);
-  return Math.max(
-    ...matches.map((file) => gzipSync(readFileSync(new URL(file, assetDirectory))).byteLength),
-  );
+function staticGraph(roots) {
+  const chunks = new Set(roots);
+  for (const key of chunks) {
+    if (!manifest[key]) throw new Error(`Missing client chunk: ${key}`);
+    for (const dependency of manifest[key].imports ?? []) chunks.add(dependency);
+  }
+  return chunks;
 }
 
-function check(label, pattern, maximumKiB) {
-  const bytes = largestGzipSize(pattern);
+function gzipBytes(chunks) {
+  let bytes = 0;
+  for (const key of chunks) {
+    bytes += gzipSync(readFileSync(new URL(manifest[key].file, publicDirectory))).byteLength;
+  }
+  return bytes;
+}
+
+function check(label, bytes, maximumKiB) {
   const kibibytes = bytes / 1024;
   if (kibibytes > maximumKiB) {
     throw new Error(
@@ -23,6 +34,16 @@ function check(label, pattern, maximumKiB) {
   console.log(`${label}: ${kibibytes.toFixed(1)} KiB compressed (limit ${maximumKiB} KiB)`);
 }
 
-check("Application shell", /^index-[^.]+\.js$/, 150);
-check("Planner route", /^trips\._tripId-[^.]+\.js$/, 250);
-check("Lazy map", /^TripMap-[^.]+\.js$/, 50);
+const entries = Object.keys(manifest).filter((key) => manifest[key].isEntry);
+if (!entries.length) throw new Error("Missing application entry");
+const shell = staticGraph(entries);
+const trip = staticGraph([route, planner]);
+if (trip.has(map)) throw new Error("The planner imports the map before its lazy boundary");
+const initialBytes = gzipBytes(shell);
+const routeBytes = gzipBytes(trip.difference(shell));
+check("Application shell", initialBytes, 150);
+check("Planner route (additional JS after shell)", routeBytes, 250);
+check("Lazy map (additional JS after planner)", gzipBytes(staticGraph([map]).difference(trip)), 50);
+console.log(
+  `Cold planner including shell: ${((initialBytes + routeBytes) / 1024).toFixed(1)} KiB compressed`,
+);

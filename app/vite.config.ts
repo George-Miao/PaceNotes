@@ -21,6 +21,7 @@ const manifest = {
 } satisfies Partial<ManifestOptions>;
 
 export default defineConfig({
+  environments: { client: { build: { manifest: true } } },
   server: {
     host: "0.0.0.0",
     port: 3000,
