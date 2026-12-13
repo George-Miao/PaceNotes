@@ -8,8 +8,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SiteFrame } from "../../components/pages/SiteFrame";
 import { AccountAction } from "../../components/ui/AccountAction";
 import appCss from "../../styles/app.css?url";
+import { requestLanguage } from "../trip/browser-language";
 import { createTripText, UiLanguageProvider } from "../trip/language";
-import { type TripLanguage, tripLanguages } from "../trip/model";
+import type { TripLanguage } from "../trip/model";
 import accountActions from "./account-actions.js?raw";
 import sheet from "./GrantPages.module.css?inline";
 import type { GrantEntry } from "./grants.server";
@@ -38,24 +39,6 @@ function accountNavigation(label: string) {
       </div>
     </>
   );
-}
-
-function language(request: Request): TripLanguage {
-  const candidates = (request.headers.get("accept-language") ?? "")
-    .split(",")
-    .map((part) => {
-      const [tag, weight] = part.trim().toLowerCase().split(";");
-      return { tag, quality: weight === undefined ? 1 : Number(weight.trim().replace(/^q=/, "")) };
-    })
-    .filter(({ quality }) => quality > 0 && quality <= 1)
-    .sort((a, b) => b.quality - a.quality);
-  for (const { tag } of candidates) {
-    if (!tag) continue;
-    if (/^zh(?:-|$)/.test(tag)) return /^zh-(?:hant|tw|hk|mo)(?:-|$)/.test(tag) ? "zh-TW" : "zh-CN";
-    const supported = tripLanguages.find((locale) => locale === tag.split("-", 1)[0]);
-    if (supported) return supported;
-  }
-  return "en";
 }
 
 function page(
@@ -130,7 +113,7 @@ export function rejectionPage(
   status: number,
   message: "grantRejected" | "grantInvalidKey" = "grantRejected",
 ): Response {
-  const lang = language(request);
+  const lang = requestLanguage(request);
   const text = createTripText(lang);
   return page(lang, text(message), <a href="/auth/account">{text("grantAccount")}</a>, { status });
 }
@@ -141,7 +124,7 @@ export function consentPage(
   client: string,
   redirectUri: string,
 ): Response {
-  const lang = language(request);
+  const lang = requestLanguage(request);
   const text = createTripText(lang);
   const callback = new URL(redirectUri);
   return page(
@@ -173,7 +156,7 @@ export function consentPage(
 }
 
 export function accountPage(request: Request, entries: GrantEntry[], enabled: boolean): Response {
-  const lang = language(request);
+  const lang = requestLanguage(request);
   const text = createTripText(lang);
   return page(
     lang,
@@ -293,7 +276,7 @@ function ExistingKeys({ lang, entries }: { lang: TripLanguage; entries: GrantEnt
 }
 
 export function keyResults(request: Request, entries: GrantEntry[], issued: string | null): string {
-  const lang = language(request);
+  const lang = requestLanguage(request);
   return renderToStaticMarkup(
     <>
       {keyReceipt(lang, issued)}

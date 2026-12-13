@@ -82,7 +82,8 @@
     --accent-soft: #eaf7ff;
     --accent-ink: #006eae;
     --on-accent: #fff;
-    --danger: #a23b48;
+    --danger-fill: #a23b48;
+    --danger: var(--danger-fill);
     --danger-strong: #8f303d;
     --danger-soft: #fce9eb;
     --warning: #88600e;
@@ -154,7 +155,6 @@
       --accent-soft: #245875;
       --accent-ink: #a8e8ff;
       --danger: #f3919a;
-      --danger-strong: #ffabb0;
       --danger-soft: #50353c;
       --warning: #efc178;
       --warning-soft: #51432d;
@@ -225,7 +225,7 @@
   .danger-button {
     border-color: var(--danger);
     color: #fff;
-    background: var(--danger);
+    background: var(--danger-fill);
   }
   .danger-button:hover {
     background: var(--danger-strong);
@@ -296,10 +296,10 @@
   .danger-icon {
     color: var(--danger);
   }
-  .danger-icon:hover:not(:disabled) {
+  .danger-icon:hover:not(:disabled):not([aria-disabled="true"]) {
     border-color: var(--danger);
     color: #fff;
-    background: var(--danger);
+    background: var(--danger-fill);
   }
   .text-button {
     min-height: auto;
@@ -1885,7 +1885,7 @@
     .planner-header-more-menu .danger-icon[data-highlighted] {
       border-color: var(--danger);
       color: #fff;
-      background: var(--danger);
+      background: var(--danger-fill);
     }
   }
 

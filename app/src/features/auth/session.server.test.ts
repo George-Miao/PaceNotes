@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { preferredUiLanguage } from "../trip/browser-language";
+import { createTripText } from "../trip/language";
 import { callback, getSession, login, logout } from "./session.server";
 
 const origin = "https://trips.example";
@@ -33,6 +35,31 @@ it.each([
   expect(response.headers.get("referrer-policy")).toBe("no-referrer");
   expect(await response.text()).not.toContain("private-trip");
 });
+
+it.each([
+  ["zh-Hant", "zh-TW"],
+  ["zh-Hant-HK", "zh-TW"],
+  ["zh-MO", "zh-TW"],
+  ["zh-Hans", "zh-CN"],
+  ["fr-CA", "fr"],
+] as const)(
+  "uses the same language for the browser and sign-in errors: %s",
+  async (tag, locale) => {
+    vi.stubGlobal("localStorage", { getItem: () => null });
+    vi.stubGlobal("navigator", { languages: ["nl", tag, "en"] });
+    try {
+      expect(preferredUiLanguage()).toBe(locale);
+      const response = await callback(
+        new Request(`${origin}/auth/callback`, {
+          headers: { "Accept-Language": `nl, en;q=0.3, ja;q=0, ${tag};q=0.9` },
+        }),
+      );
+      expect(await response.text()).toBe(createTripText(locale)("authSignInFailed"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it("does not finish a provider callback using state and code from a different browser", async () => {
   const response = await callback(

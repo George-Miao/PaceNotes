@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { sql } from "../../db/client";
+import { requestLanguage } from "../trip/browser-language";
 import { createTripText } from "../trip/language";
-import { tripLanguages } from "../trip/model";
 import { type AuthConfig, authConfig } from "./config.server";
 import { beginOidcLogin, finishOidcLogin, type OidcIdentity } from "./oidc.server";
 
@@ -63,12 +63,7 @@ function response(status: number, headers = new Headers(), body: string | null =
 }
 
 function failure(request: Request, status: number, headers?: Headers): Response {
-  const requested = request.headers.get("accept-language")?.split(/[,;]/, 1)[0]?.toLowerCase();
-  const lang =
-    tripLanguages.find((language) => language.toLowerCase() === requested) ??
-    tripLanguages.find((language) => language === requested?.split("-")[0]) ??
-    (requested?.startsWith("zh") ? "zh-CN" : "en");
-  return response(status, headers, createTripText(lang)("authSignInFailed"));
+  return response(status, headers, createTripText(requestLanguage(request))("authSignInFailed"));
 }
 
 async function authRoute(

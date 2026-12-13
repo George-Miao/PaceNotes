@@ -4,7 +4,7 @@ import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
 import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
 import type { PublicItinerary } from "~/features/collaboration/document";
 import { useGooglePlaceViews } from "~/features/google/use-place-views";
-import { preferredUiLanguage } from "~/features/trip/browser-language";
+import { usePreferredUiLanguage } from "~/features/trip/browser-language";
 import { buildDayPlans } from "~/features/trip/day-plan";
 import {
   TripLanguageProvider,
@@ -12,11 +12,7 @@ import {
   useTripLanguage,
   useTripText,
 } from "~/features/trip/language";
-import {
-  effectiveTripLanguage,
-  type ItineraryItem,
-  type TripLanguage,
-} from "~/features/trip/model";
+import { effectiveTripLanguage, type ItineraryItem } from "~/features/trip/model";
 import { getPublicItinerary } from "~/features/trip/trip.functions";
 import styles from "./PublicTrip.module.css";
 import { placeReferences, usePlannerRoutes } from "./planner-routes";
@@ -29,8 +25,7 @@ type View = PublicItinerary | "loading" | "private" | "unavailable";
 /** Public pages never create a collaboration provider, Y.Doc, awareness or editor. */
 export function PublicTrip({ tripId }: { tripId: string }) {
   const [view, setView] = useState<View>("loading");
-  const [uiLanguage, setUiLanguage] = useState<TripLanguage>("en");
-  useEffect(() => setUiLanguage(preferredUiLanguage()), []);
+  const uiLanguage = usePreferredUiLanguage();
   useEffect(() => {
     let controller: AbortController | undefined;
     let timer: number | undefined;
@@ -43,19 +38,20 @@ export function PublicTrip({ tripId }: { tripId: string }) {
           signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
         });
         if (signal.aborted) return;
-        if (!result) {
-          setView("private");
-          return;
-        }
-        revision = result.revision;
-        if (result.itinerary) setView(result.itinerary);
+        // Sharing can resume without an edit. Request the full projection after a denial.
+        revision = result?.revision;
+        if (!result) setView("private");
+        else if (result.itinerary) setView(result.itinerary);
       } catch {
         if (signal.aborted) return;
         // Never keep displaying a cached projection if access cannot be rechecked.
         revision = undefined;
         setView("unavailable");
       }
-      timer = window.setTimeout(() => void refresh(signal), document.hidden ? 5_000 : 1_500);
+      timer = window.setTimeout(
+        () => void refresh(signal),
+        document.hidden || !revision ? 5_000 : 1_500,
+      );
     }
     function pause() {
       controller?.abort();
@@ -136,7 +132,10 @@ function Itinerary({ view }: { view: PublicItinerary }) {
     [view],
   );
   const { places, error } = useGooglePlaceViews(placeIds, language);
-  const days = useMemo(() => buildDayPlans(view.items, view.days), [view]);
+  const days = useMemo(
+    () => buildDayPlans(view.items, view.days, view.calendarStartHour),
+    [view.items, view.days, view.calendarStartHour],
+  );
   const inbox = useMemo(() => view.items.filter((item) => item.dayId === null), [view]);
   // Only browser Google routes for public viewers: no anonymous MOTIS proxy access.
   const { stops, transports, routeData, routeLegs } = usePlannerRoutes(

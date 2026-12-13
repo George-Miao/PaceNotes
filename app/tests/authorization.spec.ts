@@ -258,10 +258,28 @@ test("credentials protect external reads, expire on revocation, and never replac
     await expect(
       page.getByRole("button", { name: "Itinerary day 14", exact: true }),
     ).toBeInViewport();
+    const home = await page.context().newPage();
+    await home.route(
+      (url) => url.origin !== origin,
+      (route) => route.abort(),
+    );
+    await home.goto(`${origin}/`);
+    const recent = home.getByRole("heading", { name: "Recent trips" });
+    const create = home.getByRole("button", { name: "Create trip", exact: true });
+    await expect(recent).toBeVisible();
+    await expect(create).toBeVisible();
+    await page.bringToFront();
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "API keys", exact: true })).toBeVisible();
     await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
     await expect(page.getByRole("link", { name: "Sign in", exact: true }).first()).toBeVisible();
+    await home.bringToFront();
+    // Headless Chromium can keep both tabs focused.
+    await home.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(home.getByRole("link", { name: "Sign in", exact: true }).first()).toBeVisible();
+    await expect(recent).toHaveCount(0);
+    await expect(create).toHaveCount(0);
+    await home.close();
     await page.goto(`${origin}/`);
     const navSignIn = page
       .getByRole("navigation", { name: "Main navigation" })
@@ -298,23 +316,26 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(
         visitor.getByRole("link", { name: "Sign in", exact: true }).first(),
       ).toBeVisible();
+      const privateMessage = visitor.getByText("Sign in to open this trip.", { exact: true });
+      const itinerary = visitor.getByText("Shared test itinerary", { exact: true });
+      await expect(privateMessage).toBeVisible();
       await visible.check();
       await expect(visible).toBeEnabled();
-      await visitor.reload();
-      await expect(
-        visitor.getByText("Shared test itinerary", { exact: true }).first(),
-      ).toBeVisible();
+      await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
       expect((await visitor.content()).includes("Private member record")).toBe(false);
       expect((await http.get(`/mcp/v1/trips/${trip}`)).status()).toBe(401);
       await visible.uncheck();
       await expect(visible).toBeEnabled();
-      await expect(visitor.getByText("Shared test itinerary", { exact: true })).toHaveCount(0, {
-        timeout: 20_000,
-      });
+      await expect(itinerary).toHaveCount(0, { timeout: 20_000 });
+      await expect(privateMessage).toBeVisible();
       await expect(
         visitor.getByRole("link", { name: "Sign in", exact: true }).first(),
       ).toBeVisible();
+      // No edit changed the document revision while this itinerary was private.
+      await visible.check();
+      await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
+      await expect(visitor.getByText("Private member record")).toHaveCount(0);
     } finally {
       await guest.close();
     }

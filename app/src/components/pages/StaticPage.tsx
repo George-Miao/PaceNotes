@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Brand } from "~/components/ui/Brand";
+import { useTripText } from "~/features/trip/language";
 
 export function StaticPage({
   title,
@@ -10,11 +11,12 @@ export function StaticPage({
   intro: string;
   children: ReactNode;
 }) {
+  const text = useTripText();
   return (
     <main className="static-page">
       <header className="site-header">
         <Brand />
-        <a href="/">Back to home</a>
+        <a href="/">{text("webBackHome")}</a>
       </header>
       <article>
         <span className="eyebrow">PaceNotes</span>
@@ -23,9 +25,9 @@ export function StaticPage({
         {children}
       </article>
       <footer className="site-footer">
-        <a href="/privacy">Privacy</a>
-        <a href="/terms">Terms</a>
-        <a href="/license">License</a>
+        <a href="/privacy">{text("sitePrivacy")}</a>
+        <a href="/terms">{text("siteTerms")}</a>
+        <a href="/license">{text("siteLicense")}</a>
       </footer>
     </main>
   );

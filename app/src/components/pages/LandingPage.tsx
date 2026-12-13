@@ -12,7 +12,8 @@ import { DestinationPicker } from "~/components/places/DestinationPicker";
 import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
 import type { GooglePlaceSelection } from "~/features/google/google";
 import { useTripTitle } from "~/features/google/use-trip-title";
-import { useTripText } from "~/features/trip/language";
+import { useTripText, useUiLanguage } from "~/features/trip/language";
+import { newTripSchema } from "~/features/trip/model";
 import { createTrip, deleteTrip, getExistingTripIds } from "~/features/trip/trip.functions";
 import type { WebAccess } from "~/features/trip/web-access.server";
 import styles from "./LandingPage.module.css";
@@ -36,7 +37,12 @@ export function LandingPage({ access }: { access: WebAccess }) {
   );
   const [destination, setDestination] = useState<GooglePlaceSelection | null>(null);
   const [recent, setRecent] = useState<RecentTrip[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<
+    "webInvalidDates" | "webCreateFailed" | "webCreateLimit" | null
+  >(null);
+  const [recentError, setRecentError] = useState<
+    "webDeleteFailed" | "webCopyFailed" | "webRecentFailed" | null
+  >(null);
   const [creating, setCreating] = useState(false);
   useEffect(() => {
     if (access === "anonymous") return;
@@ -52,7 +58,9 @@ export function LandingPage({ access }: { access: WebAccess }) {
         setRecent(next);
       })
       .catch(() => {
-        if (active) setRecent(access === "unconfigured" ? stored : []);
+        if (!active) return;
+        if (access === "unconfigured") setRecent(stored);
+        else setRecentError("webRecentFailed");
       });
     return () => {
       active = false;
@@ -66,20 +74,31 @@ export function LandingPage({ access }: { access: WebAccess }) {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!destination) return;
+    const input = newTripSchema.safeParse({
+      startDate,
+      endDate,
+      destination: destination.reference,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    });
+    if (!input.success) {
+      const dateError = input.error.issues.some(
+        ({ path }) => path[0] === "startDate" || path[0] === "endDate",
+      );
+      setError(dateError ? "webInvalidDates" : "webCreateFailed");
+      return;
+    }
     setCreating(true);
     setError(null);
     try {
-      const { id } = await createTrip({
-        data: {
-          startDate,
-          endDate,
-          destination: destination.reference,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-        },
-      });
-      await navigate({ to: "/trips/$tripId", params: { tripId: id } });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not create the trip");
+      const result = await createTrip({ data: input.data });
+      if ("error" in result) {
+        setError("webCreateLimit");
+        return;
+      }
+      await navigate({ to: "/trips/$tripId", params: { tripId: result.id } });
+    } catch {
+      setError("webCreateFailed");
+    } finally {
       setCreating(false);
     }
   };
@@ -88,10 +107,23 @@ export function LandingPage({ access }: { access: WebAccess }) {
     localStorage.setItem("pacenotes-recent-trips", JSON.stringify(next));
     setRecent(next);
   };
+  const copy = async (href: string) => {
+    setRecentError(null);
+    try {
+      await navigator.clipboard.writeText(href);
+    } catch {
+      setRecentError("webCopyFailed");
+    }
+  };
   const remove = async (trip: RecentTrip, displayTitle: string) => {
-    if (!confirm(`Delete ${displayTitle} for everyone?`)) return;
-    await deleteTrip({ data: { id: trip.id } });
-    forget(trip.id);
+    if (!confirm(text("webConfirmDelete", { title: displayTitle }))) return;
+    setRecentError(null);
+    try {
+      await deleteTrip({ data: { id: trip.id } });
+      forget(trip.id);
+    } catch {
+      setRecentError("webDeleteFailed");
+    }
   };
 
   return (
@@ -125,12 +157,12 @@ export function LandingPage({ access }: { access: WebAccess }) {
             <div className="hero-create">
               <form id="create" className="create-card" onSubmit={submit}>
                 <div className="section-heading">
-                  <h2>Create a trip</h2>
-                  {access === "unconfigured" ? <span>No account needed</span> : null}
+                  <h2>{text("webCreateTitle")}</h2>
+                  {access === "unconfigured" ? <span>{text("webNoAccount")}</span> : null}
                 </div>
                 <div className="date-field-row">
                   <label className="field">
-                    <span>Start date</span>
+                    <span>{text("webStartDate")}</span>
                     <input
                       required
                       type="date"
@@ -142,7 +174,7 @@ export function LandingPage({ access }: { access: WebAccess }) {
                     />
                   </label>
                   <label className="field">
-                    <span>End date</span>
+                    <span>{text("webEndDate")}</span>
                     <input
                       required
                       type="date"
@@ -152,20 +184,22 @@ export function LandingPage({ access }: { access: WebAccess }) {
                     />
                   </label>
                 </div>
-                <DestinationPicker label="Where does the trip go?" onSelect={selectDestination} />
-                {error ? <p className="field-error">{error}</p> : null}
+                <DestinationPicker label={text("webDestination")} onSelect={selectDestination} />
+                {error ? (
+                  <p className="field-error" role="alert">
+                    {text(error)}
+                  </p>
+                ) : null}
                 <button
                   type="submit"
                   className="primary-button large-button"
                   disabled={creating || !destination}
                 >
-                  {creating ? "Creating trip" : "Create trip"}
+                  {text(creating ? "webCreating" : "webCreate")}
                   <Icon icon={arrowIcon} />
                 </button>
                 <p className="form-note">
-                  {access === "signed-in"
-                    ? text("webEditors")
-                    : "Anyone with the random trip URL can view, edit, share, or delete the trip."}
+                  {text(access === "signed-in" ? "webEditors" : "webLinkEditors")}
                 </p>
               </form>
             </div>
@@ -197,20 +231,31 @@ export function LandingPage({ access }: { access: WebAccess }) {
         {access !== "anonymous" && (
           <section className="recent-section" aria-labelledby="recent-title">
             <div className="section-heading">
-              <h2 id="recent-title">Recent trips</h2>
-              <span>Stored in this browser</span>
+              <h2 id="recent-title">{text("webRecent")}</h2>
+              <span>{text("webStoredHere")}</span>
             </div>
+            {recentError ? (
+              <p className="field-error" role="alert">
+                {text(recentError)}
+              </p>
+            ) : null}
             {recent === null ? null : recent.length ? (
               <div className="recent-list">
                 {recent.map((trip) => (
-                  <RecentTripCard key={trip.id} trip={trip} onForget={forget} onDelete={remove} />
+                  <RecentTripCard
+                    key={trip.id}
+                    trip={trip}
+                    onCopy={copy}
+                    onForget={forget}
+                    onDelete={remove}
+                  />
                 ))}
               </div>
             ) : (
               <div className="empty-state">
                 <Icon icon={mapIcon} aria-hidden="true" />
-                <strong>No recent trips.</strong>
-                <p>Trips you open appear here. You can also open any shared trip URL directly.</p>
+                <strong>{text("webNoRecent")}</strong>
+                <p>{text("webRecentHint")}</p>
               </div>
             )}
           </section>
@@ -222,40 +267,43 @@ export function LandingPage({ access }: { access: WebAccess }) {
 
 function RecentTripCard({
   trip,
+  onCopy,
   onForget,
   onDelete,
 }: {
   trip: RecentTrip;
+  onCopy: (href: string) => Promise<void>;
   onForget: (id: string) => void;
   onDelete: (trip: RecentTrip, displayTitle: string) => Promise<void>;
 }) {
+  const text = useTripText();
+  const language = useUiLanguage();
   const title = useTripTitle(trip.title, trip.destinationPlaceId ?? "", "en");
   return (
     <article>
       <a href={trip.href}>
         <strong>{title}</strong>
         <span>
-          Opened{" "}
-          {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
-            new Date(trip.openedAt),
-          )}
+          {text("webOpened", {
+            date: new Date(trip.openedAt).toLocaleDateString(language, { dateStyle: "medium" }),
+          })}
         </span>
       </a>
       <button
         type="button"
         className="icon-button"
-        aria-label={`Copy ${title} link`}
-        onClick={() => navigator.clipboard.writeText(trip.href)}
+        aria-label={text("webCopyTrip", { title })}
+        onClick={() => onCopy(trip.href)}
       >
         <Icon icon={copyIcon} />
       </button>
       <button type="button" className="ghost-button" onClick={() => onForget(trip.id)}>
-        Forget
+        {text("webForget")}
       </button>
       <button
         type="button"
         className="icon-button danger-icon"
-        aria-label={`Delete ${title}`}
+        aria-label={text("deleteItem", { title })}
         onClick={() => onDelete(trip, title)}
       >
         <Icon icon={trashIcon} />
