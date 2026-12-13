@@ -16,7 +16,7 @@ Load the matching doc before changing its area:
 
 - `app/` is the only JavaScript package (React 19 + TanStack Start + Nitro).
 - `app/src/routes/` owns page routes, TanStack server routes, and loaders.
-- `app/server/routes/` owns Nitro endpoints (`/sync`, `/api/*`, `/mcp/*`, `/auth/*`, `/oauth/*`, `/.well-known/*`).
+- `app/server/routes/` owns Nitro endpoints (`/sync`, `/api/*`, `/mcp`, `/auth/*`, `/oauth/*`, `/.well-known/*`).
 - `app/src/components/` groups UI components by domain.
 - `app/src/features/trip/` owns trip models, validation, date/time rules, i18n (`language.tsx`), and server functions.
 - `app/src/features/collaboration/` owns the Yjs document interface (`document.ts`) and React sync hook (`use-trip-document.ts`).

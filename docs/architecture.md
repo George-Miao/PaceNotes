@@ -9,7 +9,7 @@ PaceNotes runs as a single Nitro and TanStack Start web process (`app/src/launch
 - TanStack Start page routes and request-response server functions (`app/src/routes/`).
 - The Hocuspocus collaborative WebSocket endpoint on `/sync` (`app/server/routes/sync.ts`, `app/src/sync/`).
 - Optional OIDC and OAuth/account routes on `/auth/*`, `/oauth/*`, and `/.well-known/*` when sign-in is configured.
-- Optional JSON-RPC v1, SSE, WebSocket, and MCP endpoints on `/api/v1/*` and `/mcp/v1/*` when `PACENOTES_EXTERNAL_ENABLED=true`.
+- Optional JSON-RPC v1, SSE, WebSocket, and MCP endpoints on `/api/v1/*` and `/mcp` when `PACENOTES_EXTERNAL_ENABLED=true`.
 
 ## Persistent storage (PostgreSQL 18)
 
@@ -36,7 +36,7 @@ PaceNotes supports two deployment access modes (`app/src/features/auth/`):
 
 ## Opt-in external interfaces
 
-All external interfaces stay disabled unless `PACENOTES_EXTERNAL_ENABLED=true`. When enabled, the Nitro process serves JSON-RPC v1 at `/api/v1/rpc`, SSE notices at `/api/v1/events`, JSON-RPC WebSocket at `/api/v1/ws`, the OpenRPC document at `/api/v1/openrpc.json`, and MCP at `/mcp/v1/*`.
+All external interfaces stay disabled unless `PACENOTES_EXTERNAL_ENABLED=true`. When enabled, the Nitro process serves JSON-RPC v1 at `/api/v1/rpc`, SSE notices at `/api/v1/events`, JSON-RPC WebSocket at `/api/v1/ws`, the OpenRPC document at `/api/v1/openrpc.json`, and MCP at `/mcp`.
 
 - JSON-RPC over HTTP or WebSocket and MCP use the same service, `app/src/features/external/service.server.ts`. It checks input with Zod, compares record versions, writes to the shared Hocuspocus document, and returns the saved data. There is no second live copy of the trip.
 - **Idempotency and events:** Record creation writes the record and its receipt in one Yjs transaction. The server marks the PostgreSQL claim complete only after it saves that document. An exact retry can recover the response from the receipt. Event listeners observe live changes, including browser edits, and send changed record IDs over SSE, WebSocket, and MCP without replay. A notice is not proof that PostgreSQL saved the change.

@@ -32,7 +32,7 @@ Do not store private, regulated, or safety-critical data in a trip. Anyone who r
 
 ### Credential modes and scopes
 
-- **External access on, sign-in off**: JSON-RPC uses the trip ID as the bearer credential.
+- **External access on, sign-in off**: JSON-RPC uses the trip ID as the bearer credential. MCP uses the trip ID in tool arguments and change resource URIs.
 - **External access on, sign-in on**: every external request needs a valid PaceNotes OAuth token or API key, even for a publicly viewable itinerary.
 
 An OAuth token or API key grants full external access to trips whose URLs the caller knows. It does not grant access to account settings, anonymous viewing controls, or hard deletion. In sign-in mode, those web actions require a signed-in browser session.
@@ -63,7 +63,7 @@ Server logs must not contain:
 
 Startup and health logs can contain an event name, process mode, port, and status.
 
-At the proxy and client layers, keep MCP trip request paths out of reverse-proxy and access logs, and do not publish raw SDK traces.
+Keep MCP request bodies, resource URIs, and the `Mcp-Name` header out of logs. They can contain trip IDs. Do not publish raw SDK traces.
 
 ## Protecting provider keys and Google content
 

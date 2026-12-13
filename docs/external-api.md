@@ -25,23 +25,35 @@ PaceNotes exposes a JSON-RPC v1 API, a Remote MCP server, a local MCP stdio prox
 
 ## Use clients safely
 
-- **Protect secrets and URLs.** Use HTTPS outside a local machine. Keep trip IDs, credentials, headers, and MCP URLs out of logs, query strings, and public issues.
+- **Protect secrets and URLs.** Use HTTPS outside a local machine. Keep trip IDs, credentials, headers, tool arguments, and resource URIs out of logs, query strings, and public issues.
 - **Check JSON-RPC error payloads, not HTTP status alone.** A JSON-RPC error can return a non-2xx HTTP status; always parse the JSON-RPC envelope.
 - **Send versions on writes and handle conflicts.** Pass the record's `expected` version on updates and removals, and `orderExpected` on `item.move`. On `CONFLICT` (`-32009`), inspect `data.current` and `data.version` (both `null` if removed) before deciding how to merge.
 - **Retry a creation with the same key.** Generate a new `idempotencyKey` for each creation. Use a cryptographically random UUID v4, for example `crypto.randomUUID()`. Keep this key secret. If you do not receive a response or the save fails, send the same key and input. Without sign-in, a retry of `trip.create` can recover the trip URL even after a network change.
 - **Handle daylight-saving ambiguities explicitly.** If an item time falls on a repeated clock time, the server returns `INVALID_PARAMS` (`-32602`) with both offsets in `data.offsets`. Retry with `timeChoice: "earlier"` or `"later"`.
 - **Acknowledge overpayments explicitly.** A payment above the outstanding balance requires `acknowledgeOverpayment: true`.
 - **Use authenticated transports for live notices.** In browsers, use `fetch` (not `EventSource` or browser `WebSocket`, which cannot send auth headers) against `GET /api/v1/events`. Native clients can use `GET /api/v1/events` or `/api/v1/ws` with the same headers as an RPC call.
-- **Subscribe before you read a snapshot.** Live streams and `pacenotes://trip/changes` do not replay missed notices. On each connection, start the listener first. Then call `trip.read` with `{"select":{"kind":"snapshot"}}`. Keep all notices that arrive during the read and process them after you apply the snapshot.
+- **Subscribe before you read a snapshot.** Live streams do not replay missed notices. On each connection, start the listener first. Then call `trip.read` with the `snapshot` selector. Keep all notices that arrive during the read and process them after you apply the snapshot.
 - **Revoke credentials at `/auth/account`.** Revoking an API key or OAuth grant immediately stops new requests and closes active streams. Signing out of the browser does not revoke independent API keys.
 
 ## Connect with Remote MCP or the local stdio proxy
 
 ### Remote MCP
 
-1. Point your MCP client to `/mcp/v1/bootstrap` (for `trip.create` and `place.search`) or `/mcp/v1/trips/<tripId>` (for one trip). Keep the trip MCP URL private.
-2. With sign-in enabled, supply an API key or complete browser OAuth (interactive clients discover the server from the `401` `WWW-Authenticate` resource metadata URL, register, and use authorization code + PKCE).
-3. For browser-based MCP clients, add the exact client origin to `PACENOTES_EXTERNAL_ALLOWED_ORIGINS`. Server clients without an `Origin` header do not need an allowlist entry.
+1. Connect to `https://YOUR-HOST/mcp` with Streamable HTTP. This single endpoint replaces the separate creation and trip URLs. Do not add a trip ID to the path or query string.
+2. If sign-in is enabled, supply an API key or use browser OAuth. The `401` response gives the resource metadata URL in `WWW-Authenticate`. Interactive clients register and use the authorization code flow with PKCE.
+3. For browser clients, add the exact client origin to `PACENOTES_EXTERNAL_ALLOWED_ORIGINS`. Server clients without an `Origin` header do not need an entry.
+
+`tools/list` returns all tools. Call `trip.create` or `place.search` without a trip ID. For every other tool, set `arguments.tripId` to the `id` from `trip.create` or the ID in a trip link. You can use different trips on the same connection. For example, use these `tools/call` parameters to read a trip:
+
+```json
+{
+  "name": "trip.read",
+  "arguments": {
+    "tripId": "AbCdEfGhIjKlMnOpQrStUvWx",
+    "select": { "kind": "snapshot" }
+  }
+}
+```
 
 For `tools/call`, check `result.isError` before you read `result.structuredContent`. If `isError` is `true`, parse `result.content[0].text` as JSON. It contains `code`, `message`, and optional `data`. For example, a version conflict has code `-32009` and includes the current record and version. Unknown tools and malformed requests return a JSON-RPC `error` instead.
 
@@ -50,11 +62,12 @@ For `tools/call`, check `result.isError` before you read `result.structuredConte
 1. Download the release executable for your platform (`SHA256SUMS` is attached to tagged releases) and verify its checksum before use.
 2. Configure your MCP host to run `pacenotes-mcp` with these environment variables:
    - `PACENOTES_MCP_BASE_URL`: your HTTPS server origin, **not** a trip URL (HTTP is supported only on loopback).
-   - `PACENOTES_MCP_TRIP_ID`: the ID from a known trip URL. For bootstrap (`trip.create` and `place.search`) instead, set `PACENOTES_MCP_BOOTSTRAP=1` (or pass `--bootstrap`) and omit `PACENOTES_MCP_TRIP_ID`.
    - `PACENOTES_API_KEY` (optional): an API key from `/auth/account` passed through your host's secret environment settings for unattended use. An invalid key does not fall back to browser login.
 3. Without `PACENOTES_API_KEY`, a server that requires OAuth opens sign-in and consent in your default browser. Keep the proxy running on the same machine as the browser so the loopback callback can reach it.
 4. **Only if you accept plaintext storage** when no OS credential store is available, set `PACENOTES_MCP_ALLOW_PLAINTEXT=1` to permit a private file fallback (`~/.pacenotes-mcp/` on Unix, `.pacenotes-mcp` in your Windows user profile) and protect backups of that directory.
 5. To forget local authorization, stop all proxies for that server and run `pacenotes-mcp --logout` with `PACENOTES_MCP_BASE_URL` set (no trip ID or plaintext opt-in is needed). If the OS store is locked, unlock it and repeat. Logout does not unset `PACENOTES_API_KEY` or revoke a server grant; revoke access at `/auth/account`.
+
+The proxy connects to `/mcp`. Set `tripId` in the tool arguments as for Remote MCP. If you upgrade, remove `--bootstrap`, `PACENOTES_MCP_BOOTSTRAP`, and `PACENOTES_MCP_TRIP_ID` from your host configuration.
 
 Run `pacenotes-mcp --help` for usage. To build locally:
 
@@ -101,12 +114,11 @@ Build any custom client against `app/openrpc.json`, not the browser's transient 
 | Live notices (SSE) | `GET /api/v1/events` | SSE (`trip.changed`), API v1 | Allows cross-origin fetch |
 | Live RPC & notices (WS) | `GET /api/v1/ws` | JSON-RPC 2.0 over WebSocket, API v1 | Enforces `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` |
 | Wire contract | `GET /api/v1/openrpc.json` | OpenRPC `1.3.2`, contract `1.0.0` (`app/openrpc.json`) | Allows cross-origin fetch |
-| Remote MCP (bootstrap) | `/mcp/v1/bootstrap` | MCP `2026-07-28` and `2025-11-25` | Enforces `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` |
-| Remote MCP (trip) | `/mcp/v1/trips/<tripId>` | MCP `2026-07-28` and `2025-11-25` | Enforces `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` |
+| Remote MCP | `/mcp` | MCP `2026-07-28` and `2025-11-25` | Enforces `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` |
 
 Python and Rust SDKs target API major version 1 and can release on separate schedules.
 
-### Authentication modes and headers
+### JSON-RPC authentication modes and headers
 
 | Server mode | Call scope | `Authorization` header | `X-PaceNotes-Trip-Id` header |
 | --- | --- | --- | --- |
@@ -163,17 +175,15 @@ Every field is defined in `app/openrpc.json`.
 
 ### MCP protocol and local proxy details
 
-- **MCP `2026-07-28`:** Supports `server/discover`, tools (same names and JSON fields as JSON-RPC v1), resources, and `subscriptions/listen`. Discovery, list, and resource read results have `ttlMs: 0` and `cacheScope: "private"`. Do not share these results between clients. Wait for `notifications/subscriptions/acknowledged` before you request the snapshot. The server sends `notifications/resources/updated` for changes.
+- **MCP `2026-07-28`:** Supports `server/discover`, tools, resources, and `subscriptions/listen`. Discovery, list, and resource read results have `ttlMs: 0` and `cacheScope: "private"`. Do not share these results between clients. Set `notifications.resourceSubscriptions` to the list of change URIs. Wait for `notifications/subscriptions/acknowledged` before you request the snapshot. The server sends `notifications/resources/updated` with the URI of the trip that changed.
 - **MCP `2025-11-25`:** Use `initialize` to get a session ID. Wait for both `resources/subscribe` and the GET event stream before you request the snapshot. The stdio proxy waits for the stream before it confirms the subscription. A session expires after 30 minutes without a request.
 - **Lost subscriptions:** The stdio proxy exits with status `1` if a notification stream ends unexpectedly or the server rejects an expired session. Restart the proxy, subscribe again, and read a new snapshot. To stop only the subscription, use `notifications/cancelled` for `2026-07-28` or `resources/unsubscribe` for `2025-11-25`.
-- **Change resource:** `pacenotes://trip/changes` holds the most recent changed IDs while a listener is active. Clients without subscriptions can read the resource and call `trip.read` again.
+- **Change resource:** `resources/templates/list` gives the template `pacenotes://trip/{tripId}/changes`. Replace `{tripId}` with the trip ID. Use this URI for reads and subscriptions. The resource holds the most recent changed IDs while a listener is active. Each stream or session supports up to 32 trips. `resources/list` is empty because PaceNotes does not list private trips.
 - **Release binaries (unsigned, with `SHA256SUMS`):** `pacenotes-mcp-linux-x64`, `pacenotes-mcp-macos-x64`, `pacenotes-mcp-macos-arm64`, `pacenotes-mcp-windows-x64.exe`.
 - **Proxy credential storage:** Access tokens stay in memory only. Refresh tokens are cached per server in macOS Keychain, Linux Secret Service, or Windows Credential Manager; if unavailable, they stay in memory unless `PACENOTES_MCP_ALLOW_PLAINTEXT=1` is set (which falls back to `~/.pacenotes-mcp/` or `%USERPROFILE%\.pacenotes-mcp`).
 
 | Proxy environment variable | Purpose |
 | --- | --- |
 | `PACENOTES_MCP_BASE_URL` | Required. HTTPS server origin (HTTP on loopback only), never a trip URL. |
-| `PACENOTES_MCP_TRIP_ID` | Trip ID for trip-scoped mode. Mutually exclusive with bootstrap mode. |
-| `PACENOTES_MCP_BOOTSTRAP` | Set to `1` (or pass `--bootstrap`) for `trip.create` and `place.search`. |
 | `PACENOTES_API_KEY` | Optional API key for unattended use. Does not fall back to browser login on failure. |
 | `PACENOTES_MCP_ALLOW_PLAINTEXT` | Optional `1` opt-in for private plaintext refresh-token fallback. |

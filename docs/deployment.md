@@ -179,13 +179,13 @@ Existing trips default to private in sign-in mode. A signed-in editor with the t
 
 ## Optional external API and MCP
 
-Set `PACENOTES_EXTERNAL_ENABLED=true` to enable `/api/v1/rpc`, `/api/v1/events`, `/api/v1/ws`, `/api/v1/openrpc.json`, and `/mcp/v1/*`. The default is `false`. Read [external API and MCP](external-api.md) before exposing these paths.
+Set `PACENOTES_EXTERNAL_ENABLED=true` to enable `/api/v1/rpc`, `/api/v1/events`, `/api/v1/ws`, `/api/v1/openrpc.json`, and `/mcp`. The default is `false`. Read [external API and MCP](external-api.md) before exposing these paths.
 
 - This switch does not enable browser sign-in.
 - With OpenID Connect configured, route `/.well-known/*`, `/oauth/*`, and `/auth/*` to the same public origin. Clients authenticate with browser OAuth or an API key from `/auth/account`.
-- Route HTTP requests and WebSocket upgrades for `/api/v1/ws` and `/sync`, along with `/api/v1/*` and `/mcp/v1/*`, to the same web process.
+- Route HTTP requests and WebSocket upgrades for `/api/v1/ws` and `/sync`, along with `/api/v1/*` and `/mcp`, to the same web process.
 - The external API and MCP cannot delete a trip.
-- Use HTTPS and keep request paths, headers, and query strings out of access logs.
+- Use HTTPS and keep request paths, headers, bodies, and query strings out of access logs.
 
 ### Server-side Places key
 
