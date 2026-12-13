@@ -14,6 +14,7 @@ import {
 } from "~/features/trip/language";
 import { effectiveTripLanguage, type ItineraryItem } from "~/features/trip/model";
 import { getPublicItinerary } from "~/features/trip/trip.functions";
+import { DayLabel } from "./DayLabel";
 import styles from "./PublicTrip.module.css";
 import { placeReferences, usePlannerRoutes } from "./planner-routes";
 
@@ -185,10 +186,10 @@ function Itinerary({ view }: { view: PublicItinerary }) {
         <p>
           {text("webReadOnly")} · {view.timeZone}
         </p>
-        {days.map(({ day, start, items, end }) => (
+        {days.map(({ day, start, items, end }, dayIndex) => (
           <section key={day.id}>
             <h2>
-              <time dateTime={day.date}>{day.date}</time>
+              <DayLabel date={day.date} index={dayIndex} />
             </h2>
             {!start.length && !items.length && !end.length ? (
               <p>{text("noItems")}</p>

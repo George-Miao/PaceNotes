@@ -84,6 +84,7 @@ import {
 import { addDateDays } from "~/features/trip/temporal";
 import { deleteTrip } from "~/features/trip/trip.functions";
 import { DayAddControl, type DayAddItemType } from "./DayAddControl";
+import { DayLabel } from "./DayLabel";
 import { ItemEditorSkeleton } from "./ItemEditorSkeleton";
 import { ItineraryDragArea, type ItineraryDrop, ItineraryList } from "./ItineraryList";
 import { PanelResizer, useSheetResize, type ViewMode } from "./PanelResizer";
@@ -1556,7 +1557,9 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                               >
                                 <header className="day-heading">
                                   <h2>
-                                    <span>{dateLabel}</span>
+                                    <DayLabel date={plan.day.date} index={dayIndex}>
+                                      {dateLabel}
+                                    </DayLabel>
                                     {dayIndex < dayPlans.length - 1 && plan.end.length === 0 ? (
                                       <small className="missing-lodging">
                                         <Icon

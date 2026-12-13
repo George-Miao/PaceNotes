@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { DayLabel } from "~/components/planner/DayLabel";
 import { iconForItem, iconForTravelMode } from "~/components/planner/item-icon";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
@@ -482,7 +483,9 @@ export function Calendar({
                   style={{ gridColumn: dayIndex + 2, gridRow: 1 }}
                 >
                   <span className={styles.dayHeading}>
-                    <time dateTime={day.date}>{dayLabels[dayIndex]}</time>
+                    <DayLabel date={day.date} index={dayIndex}>
+                      {dayLabels[dayIndex]}
+                    </DayLabel>
                     {lodgingLayout.missingDayIds.has(day.id) ? (
                       <small className={styles.missingLodging}>
                         <Icon icon={triangleAlertIcon} aria-hidden="true" />
