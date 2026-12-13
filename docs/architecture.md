@@ -1,29 +1,56 @@
 # Architecture
 
-## Runtime and storage
+System overview for PaceNotes. For security boundaries and credential rules, see [security.md](security.md); for environment setup, see [deployment.md](deployment.md); for wire contracts, see [external-api.md](external-api.md); for transit routing details, see [routes.md](routes.md).
 
-The TanStack Start process applies ordered Drizzle migrations before it serves server functions and the Hocuspocus `/sync` route.
+## Runtime and process topology
 
-PostgreSQL 18 stores trip metadata, durable Yjs documents, and recent trip-creation events.
+PaceNotes runs as a single Nitro and TanStack Start web process (`app/src/launch.mjs`). Before accepting traffic, startup runs ordered Drizzle migrations (`app/src/db/migrate.ts`). The same process and port then serve:
 
-## Trip document
+- TanStack Start page routes and request-response server functions (`app/src/routes/`).
+- The Hocuspocus collaborative WebSocket endpoint on `/sync` (`app/server/routes/sync.ts`, `app/src/sync/`).
+- Optional OIDC and OAuth/account routes on `/auth/*`, `/oauth/*`, and `/.well-known/*` when sign-in is configured.
+- Optional JSON-RPC v1, SSE, WebSocket, and MCP endpoints on `/api/v1/*` and `/mcp/v1/*` when `PACENOTES_EXTERNAL_ENABLED=true`.
 
-`features/trip/model.ts` defines trip validation. A trip has fixed dates, one IANA time zone, an ordered item collection, and a planning inbox. Items can be places, notes, reservations, lodging, or transport.
+## Persistent storage (PostgreSQL 18)
 
-`features/collaboration/document.ts` is the only interface to the Yjs document. Yjs is the source of truth for mutable trip content and resolves concurrent edits. PostgreSQL stores the document durably.
+PostgreSQL 18 is the durable store (`app/src/db/`):
 
-Each trip ID is one Hocuspocus document name. `/sync` accepts a connection only when the trip exists and is active. With sign-in configured, the connection also needs a valid browser session. Anonymous itinerary views do not receive the shared document.
+- **Core trip tables (`schema.ts`):** `trips` (trip metadata, `state`, `public_itinerary`), `documents` (durable binary Yjs state with cascading delete from `trips`), `creation_events` (hashed client creation rate-limit records), and `data_migrations`.
+- **External interface tables (`schema.ts`):** `external_idempotency` (24-hour creation receipts) and `external_rate_buckets`.
+- **Sign-in and external grant tables (`identity-schema.ts`, `grants-schema.ts`):** `auth_accounts` (keyed by OIDC issuer and subject), `auth_sessions`, `auth_login_attempts`, `auth_oauth_clients`, `auth_external_grants` (OAuth grants and API keys), `auth_oauth_codes`, and `auth_oauth_tokens`.
 
-A hard delete marks the trip as deleting, closes its live connections, and deletes its database records through a cascade.
+## Trip document and real-time collaboration
+
+- A trip has fixed dates, one IANA time zone, an ordered list of items, and a planning inbox. `app/src/features/trip/model.ts` validates trips and their items (`place`, `note`, `reservation`, `lodging`, `transport`). `app/src/features/expense/` handles tripmates, shared expenses, payments, and balances. The server gets exchange rates from `FRANKFURTER_URL`.
+- **Single Yjs boundary:** `app/src/features/collaboration/document.ts` is the sole interface to the Yjs document. Yjs is the source of truth for live mutable trip content and resolves concurrent edits; `use-trip-document.ts` synchronizes React views without copying trip state into a second client store. PostgreSQL persists the binary document durably.
+- **Sync lifecycle:** Each trip ID maps to one Hocuspocus document name. `/sync` accepts a connection only when the trip exists and is `active`; when sign-in is configured, the connection also requires a valid browser session. Anonymous itinerary views render read-only data without attaching to the shared Yjs document.
+- **Hard deletion:** Deleting a trip marks its row `deleting`, closes all live `/sync` connections for that document, and removes the trip and its durable document through a PostgreSQL cascade.
+
+## Access modes and authentication
+
+PaceNotes supports two deployment access modes (`app/src/features/auth/`):
+
+- **Link-only mode (default):** With `PACENOTES_AUTH_*` and `PACENOTES_OIDC_*` unset, the capability URL `/trips/<id>` grants view, edit, share, and delete access in the browser (and serves as the JSON-RPC bearer credential when external access is enabled).
+- **Sign-in mode (OIDC configured):** A confidential OpenID Connect web client authenticates users into browser sessions required for editing, `/sync`, account settings (`/auth/account`), anonymous-view toggles, and hard deletion. Trips default to private; an editor may enable read-only anonymous itinerary viewing (itinerary notes and map only, excluding tripmates, expenses, and the live Yjs document). External API/MCP callers must present a PaceNotes OAuth token or API key. Account and consent pages render native HTML (`grant-pages.server.tsx`), submit key mutations with `fetch`, and keep consent pages script-free.
 
 ## Opt-in external interfaces
 
-The same Nitro process serves JSON-RPC v1 at `/api/v1/rpc`, SSE notices at `/api/v1/events`, JSON-RPC WebSocket at `/api/v1/ws`, and MCP at `/mcp/v1/*`. All are off unless `PACENOTES_EXTERNAL_ENABLED=true`. The HTTP and MCP handlers call one server action module. It validates wire input, checks live record versions, applies changes to the shared Hocuspocus document, and returns saved data. No second client trip store exists.
+All external interfaces stay disabled unless `PACENOTES_EXTERNAL_ENABLED=true`. When enabled, the Nitro process serves JSON-RPC v1 at `/api/v1/rpc`, SSE notices at `/api/v1/events`, JSON-RPC WebSocket at `/api/v1/ws`, the OpenRPC document at `/api/v1/openrpc.json`, and MCP at `/mcp/v1/*`.
 
-PostgreSQL stores 24-hour creation idempotency rows and request rate buckets. A record creation writes its result and receipt in one Yjs transaction before it marks the PostgreSQL claim complete. Event listeners watch the shared document, including browser edits, and send changed record IDs. SSE, WebSocket, and MCP events have no replay. The OpenRPC contract in `app/openrpc.json` defines the HTTP method shapes. Source clients in TypeScript, Python, and Rust use that contract.
+- JSON-RPC over HTTP or WebSocket and MCP use the same service, `app/src/features/external/service.server.ts`. It checks input with Zod, compares record versions, writes to the shared Hocuspocus document, and returns the saved data. There is no second live copy of the trip.
+- **Idempotency and events:** Record creation writes the new record and its receipt in one Yjs transaction before marking the 24-hour PostgreSQL claim complete. Event listeners observe the shared Yjs document (including browser edits) and emit changed record IDs over SSE, WebSocket, and MCP without replay.
+- `app/openrpc.json` describes the API methods. The build runs `check:openrpc` to check that the contract still matches the server. See the clients for [TypeScript](../app/src/sdk/README.md), [Python](../sdk/python/README.md), and [Rust](../sdk/rust/README.md) for working examples.
 
-## Provider and time data
+## Providers, routing, and time zones
 
-PaceNotes stores only Google Place IDs. Google names, addresses, coordinates, reviews, photos, and route data remain transient.
+- **Google Maps Platform (`app/src/features/google/`):** Supplies place search, transient place fields, maps, and default route legs. PaceNotes persists only Google Place IDs; names, addresses, coordinates, reviews, photos, and route data remain transient.
+- **Public transport in Japan (`app/src/features/routing/`):** PaceNotes tries MOTIS when `MOTIS_URL` is set and both places have the country code `JP`. MOTIS receives the coordinates of each place, not its country code. The request also specifies transit mode, the stop search radius, and a departure time if one is available. PaceNotes uses Google if MOTIS is off or returns no usable route.
+- **Time zone rules (`app/src/features/trip/temporal.ts`):** Saved item times are evaluated in the trip's IANA time zone. Missing daylight-saving times (spring-forward gaps) are rejected, and duplicated times (fall-back overlaps) require an explicit earlier or later disambiguation.
 
-Saved item times use the trip IANA time zone. Missing daylight-saving times are rejected. Duplicated times require an explicit earlier or later choice.
+## Client delivery and bundle boundaries
+
+The client keeps the map behind a lazy boundary (`app/src/components/places/TripMap.tsx`) so the initial planner graph never statically imports it. Build-time checks (`app/scripts/check-bundle-size.mjs`) enforce compressed JavaScript budgets:
+
+- Initial application shell: `< 150 KiB`
+- Planner route after shell (both with native `Temporal` and with the conditional `temporal-polyfill` fallback): `< 250 KiB`
+- Lazy map chunk after planner: `< 50 KiB`

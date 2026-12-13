@@ -1,79 +1,92 @@
 # PaceNotes repository guide
 
-## Project structure
+Contributor and agent reference for PaceNotes. Follow every rule below unless a more specific doc linked under **Reference docs** governs the area.
 
-- `app/` is the only JavaScript package. It contains the React 19 and TanStack Start application.
-- `app/src/routes/` contains page routes, server routes, and route loaders.
-- `app/src/components/` groups related components in domain subdirectories.
-- `app/src/features/trip/` owns trip types, validation, date rules, and server functions.
-- `app/src/features/collaboration/` owns the Yjs document interface and React synchronization hook.
-- `app/src/sync/` and `app/server/routes/sync.ts` own Hocuspocus collaboration on the web port.
-- `app/src/db/` and `app/drizzle/` own the PostgreSQL schema and migrations.
-- `app/src/features/google/` owns Google place search, transient place fields, map display, and route computation.
-- `flake.nix` owns development dependencies, the reproducible application build, and the Linux image build.
-- `compose.yaml` runs published application and MOTIS images with PostgreSQL. `compose.dev.yaml` builds the application from local files and uses the published MOTIS image.
+## Reference docs
 
-## Product contract
+Load the matching doc before changing its area:
 
-- The MVP builds a fixed-date day itinerary for up to 30 days, 500 places, and 10 editors.
-- Without configured sign-in, the trip URL grants view, edit, share, and delete access. With sign-in configured, follow the web, anonymous itinerary, and external credential rules in `docs/security.md`.
-- There are no trip roles, memberships, discovery, offline editing contract, or public trip index.
-- Trip pages must use `noindex` and `no-referrer` policies.
-- Places to visit and unscheduled items stay in the planning inbox until an editor assigns a day.
-- Item times use the trip IANA time zone. Reject daylight-saving gaps. Ask the editor to resolve duplicated times.
-- Only the first or last day can be deleted. Its items move to the inbox. Items on other days keep their day assignments.
-- Local undo covers this editor's current session. It must not undo another editor's work or a hard trip deletion.
+- [docs/architecture.md](docs/architecture.md): runtime startup, PostgreSQL schema, Yjs/Hocuspocus sync, auth flow, external API/MCP internals, routing, and client bundle boundaries.
+- [docs/security.md](docs/security.md): link-only vs. OIDC sign-in access rules, anonymous itinerary views, external OAuth/API key scope, log redaction, and Google key restrictions.
+- [docs/deployment.md](docs/deployment.md): environment variables, OIDC provider setup, Google Maps setup, Docker/Nix packaging, and reverse-proxy routing.
+- [docs/external-api.md](docs/external-api.md): JSON-RPC v1, SSE/WebSocket events, MCP endpoints, `app/openrpc.json`, and source SDKs.
+- [docs/routes.md](docs/routes.md): MOTIS server-side transit routing and Google routing fallback.
 
-## Data and provider rules
+## Repository layout
 
-- Yjs is the source of truth for live trip content. Do not copy the trip into another client state store.
-- PostgreSQL is the durable store.
-- Hocuspocus runs inside the Nitro web process on `/sync`. TanStack server functions remain request-response interfaces.
-- Google Maps Platform supplies place search, transient place fields, the map, and default route legs.
-- When `MOTIS_URL` is configured, transient coordinates and country codes may be sent to MOTIS.
-- Restrict the Google browser key by exact origin and interface. Never commit a key.
-- Logs must not include full trip URLs, query text, coordinates, notes, provider parameters, or secret values.
+- `app/` is the only JavaScript package (React 19 + TanStack Start + Nitro).
+- `app/src/routes/` owns page routes, TanStack server routes, and loaders.
+- `app/server/routes/` owns Nitro endpoints (`/sync`, `/api/*`, `/mcp/*`, `/auth/*`, `/oauth/*`, `/.well-known/*`).
+- `app/src/components/` groups UI components by domain.
+- `app/src/features/trip/` owns trip models, validation, date/time rules, i18n (`language.tsx`), and server functions.
+- `app/src/features/collaboration/` owns the Yjs document interface (`document.ts`) and React sync hook (`use-trip-document.ts`).
+- `app/src/features/expense/` owns tripmates, shared expenses, payments, balances, and currency conversion.
+- `app/src/features/auth/` owns OIDC sign-in, sessions, OAuth grants, API keys, and account/consent pages.
+- `app/src/features/external/` owns the shared JSON-RPC/MCP server actions, idempotency, and event streams.
+- `app/src/features/google/` and `app/src/features/routing/` own Google place search, transient place fields, map display, and Google/MOTIS route computation.
+- `app/src/sync/` configures Hocuspocus inside the Nitro web process.
+- `app/src/db/` and `app/drizzle/` own the PostgreSQL 18 schema and migrations.
+- `flake.nix` owns the pinned dev shell, reproducible app build, and Linux Docker image build.
+- `compose.yaml` runs published app and MOTIS images with PostgreSQL; `compose.dev.yaml` builds the app from local files with the published MOTIS image.
 
-## Interface and design rules
+## Product and access contract
 
-- Use deep modules. Keep Yjs details behind `features/collaboration/document.ts`.
-- Split oversized component files at coherent state or behavior seams. Do not add thin wrappers only to reduce line count.
-- Use Base UI (`@base-ui/react`) for interactive React menus, selects, and dialogs. Reuse the shared controls and style them with project CSS. Use native HTML on account and consent pages. Submit key changes with fetch. Keep consent pages script-free.
-- Use small radii, crisp borders, dense neutral surfaces, quiet blue accents, and white text on primary blue controls.
-- Light and dark modes follow the system. Keep WCAG 2.2 AA contrast and visible keyboard focus.
-- Desktop uses a resizable itinerary and map split. Mobile uses a draggable bottom sheet. Keep Map, List, and Split modes.
-- Timed itinerary entries show time first, then a type icon, title, optional status, and details. Transport legs are grey and borderless between bordered entry cards.
-- Use Iconify Lucide icons for actions and item types. Give icon-only controls an accessible name.
-- Empty states use a centered icon and short text. Do not use long instructional copy.
-- All user-visible UI text, including labels, placeholders, errors, and accessible names, must use i18n through `useTripText()` or `createTripText()`. Add each key and its translations for all supported languages in `app/src/features/trip/language.tsx`. Do not hard-code UI text in components.
-- In forms, never put a border around a subsection or fieldset. Use spacing and a plain label or legend instead. Borders belong on controls and the outer dialog.
+- Build for fixed-date day itineraries up to 30 days, 500 places, and 10 editors, plus shared expense tracking.
+- **Link-only mode (default, sign-in unconfigured):** the trip URL grants view, edit, share, and delete access.
+- **Sign-in mode (OIDC configured):** editing, account management, anonymous-view toggles, and hard deletion require a signed-in browser session; trips default to private; editors may enable read-only anonymous itinerary views (itinerary notes and map only, excluding tripmates, expenses, and the live Yjs document); external API/MCP calls require a PaceNotes OAuth token or API key. Follow [docs/security.md](docs/security.md) for all credential and access rules.
+- Keep scope free of trip roles, memberships, discovery, an offline editing contract, or a public trip index.
+- Emit `noindex` and `no-referrer` policies on trip pages.
+- Keep unscheduled items and places to visit in the planning inbox until an editor assigns a day.
+- Evaluate item times in the trip's IANA time zone: reject daylight-saving gaps, and ask the editor to disambiguate duplicated times.
+- Allow deleting only the first or last day; move its items to the planning inbox and preserve day assignments on remaining days.
+- Scope local undo to this editor's current session so it only reverts local edits, never another editor's work or a hard trip deletion.
+
+## Data, sync, and provider invariants
+
+- Treat Yjs as the single source of truth for live trip content; route all Yjs access through `app/src/features/collaboration/document.ts` without copying trip state into another client store.
+- Treat PostgreSQL 18 as the durable store. Keep Hocuspocus on `/sync` inside the Nitro web process and use TanStack server functions for request-response interfaces.
+- Persist only Google Place IDs; keep Google names, addresses, coordinates, reviews, photos, and route data transient in memory and approved Google surfaces.
+- When `MOTIS_URL` is set, use MOTIS only for public transport between two places with the country code `JP`. Send MOTIS the coordinates of each place, not its country code. Do not store the coordinates.
+- Restrict the Google browser key by exact origin and interface; keep all keys and secrets out of the repository.
+- Keep logs free of full trip URLs, query text, coordinates, notes, provider parameters, and secret values.
+
+## UI, accessibility, and i18n
+
+- Favor deep modules. Split oversized components along coherent state or behavior seams instead of adding thin wrappers.
+- Use Base UI (`@base-ui/react`) for interactive React menus, selects, and dialogs, reusing shared controls styled with project CSS. Use native HTML on account and consent pages, submit key changes with `fetch`, and keep consent pages script-free.
+- Use CSS modules for new isolated surfaces; reserve global CSS for shared tokens, shared controls, and the approved layout.
+- Maintain the visual language: small radii, crisp borders, dense neutral surfaces, quiet blue accents, and white text on primary blue controls.
+- Separate form subsections and fieldsets with spacing and a plain label or legend; place borders on controls and the outer dialog rather than around subsections.
+- Follow system light and dark modes while preserving WCAG 2.2 AA contrast and visible keyboard focus.
+- Keep the desktop resizable itinerary/map split, the mobile draggable bottom sheet, and Map, List, and Split modes.
+- Format timed itinerary entries as time first, then type icon, title, optional status, and details. Render transport legs grey and borderless between bordered entry cards.
+- Use Iconify Lucide icons for actions and item types, and provide an accessible name on every icon-only control.
+- Keep empty states to a centered icon and short text.
+- Use `useTripText()` or `createTripText()` for all visible text, including labels, placeholders, errors, and accessible names. Add each key and its translations to `app/src/features/trip/language.tsx` for every supported language. Do not put UI text directly in components.
+
+## Engineering standards, budgets, and commits
+
+- Keep TypeScript strict mode enabled with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.
+- Validate every network and persistence boundary with Zod; return typed results and explicit error states.
+- Keep dependencies exact and minimal; prefer native browser capabilities before adding a package.
+- Respect compressed JavaScript size budgets (enforced by `pnpm --dir app build`): initial application shell below 150 KiB, planner route below 250 KiB before the lazy map chunk, and lazy map chunk below 50 KiB with the map kept behind its lazy boundary.
+- Add tests only for new observable contracts or plausible regressions. Run browser collaboration checks against real PostgreSQL and Hocuspocus rather than mocking the live data path, and keep external Google test services out of normal CI.
+- Use Conventional Commits with a subject line only (omit commit bodies and co-author lines).
 
 ## Development commands
 
-Run all commands from the repository root unless stated otherwise.
+Run all commands from the repository root:
 
-- `direnv allow` enters the pinned Nix shell.
-- `nix develop` opens the Node.js 24, pnpm 11, PostgreSQL 18, and Docker Compose shell.
-- `pnpm --dir app install` installs application dependencies.
-- `pnpm --dir app dev` starts the web development server.
-- `pnpm --dir app db:migrate` applies database migrations.
-- `pnpm --dir app typecheck` checks TypeScript.
-- `pnpm --dir app lint` checks formatting and lint rules.
-- `pnpm --dir app test` runs focused unit and CRDT tests.
-- `pnpm --dir app test:e2e` runs browser and accessibility checks against running services.
-- `pnpm --dir app build` builds the web, collaboration, migration, and PWA outputs.
-- `nix flake check` runs the release checks.
-- `nix build .#docker` builds the Linux image on Linux.
-- `docker compose -f compose.dev.yaml up --build` runs the complete local stack.
-
-## Change rules
-
-- Use TypeScript strict mode. Keep `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` enabled.
-- Use Zod at network and persistence seams. Use typed results and explicit error states.
-- Use CSS modules for new isolated surfaces. Global CSS contains only shared tokens, controls, and the approved application layout.
-- Add a test only for a new observable contract or a plausible regression.
-- Use real PostgreSQL and Hocuspocus for browser collaboration checks. Do not mock the live data path.
-- Do not call external Google test services in normal CI.
-- Keep dependencies exact and small. Use native browser behavior before adding a package.
-- Keep initial compressed JavaScript below 150 KiB and the planner route below 250 KiB before the lazy map chunk.
-- Use Conventional Commits. Do not add a commit description or co-author line.
+- `direnv allow`: let direnv load the pinned Nix shell.
+- `nix develop`: open a shell with Node.js 24, pnpm 11, PostgreSQL 18, and Docker Compose.
+- `pnpm --dir app install`: install application dependencies.
+- `pnpm --dir app db:migrate`: apply PostgreSQL migrations.
+- `pnpm --dir app dev`: start the web development server.
+- `pnpm --dir app typecheck`: check TypeScript.
+- `pnpm --dir app lint`: check formatting and lint rules with Biome.
+- `pnpm --dir app test`: run unit and CRDT tests.
+- `pnpm --dir app test:e2e`: run browser and accessibility checks against running services.
+- `pnpm --dir app build`: build the web app, collaboration service, migrations, and PWA. This also checks bundle sizes and the OpenRPC contract.
+- `nix flake check`: run the release checks.
+- `nix build .#docker`: build the container image on Linux.
+- `docker compose -f compose.dev.yaml up --build`: run the full stack from this checkout.

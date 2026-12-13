@@ -2,37 +2,62 @@
 
 ## Why PaceNotes uses MOTIS
 
-PaceNotes uses Google for all route modes by default. An operator can set `MOTIS_URL` to use MOTIS first for public transport routes when both Google place results have the country code `JP`. The browser sends one bounded batch to the PaceNotes server. The server sends transient coordinates to MOTIS. PaceNotes does not store these coordinates in Yjs or PostgreSQL. Google remains the fallback when MOTIS is disabled, unavailable, returns no itinerary, or returns invalid data.
+Consumer Google Maps can show a transit route that its routing API does not return to PaceNotes. In a 2026-09-16 [route check in Kanazawa](japan-transit-feeds.md#ishikawa-coverage), consumer Google Maps showed Hokutetsu buses 34 and 61 from Kanazawa Station toward Ono, while the Google routing API returned no route for the same places and departure times.
 
-The MOTIS service is API-only. It does not include the MOTIS web interface or map tiles. Its data covers the listed feeds. It does not claim complete public transport coverage for Japan.
+MOTIS lets PaceNotes find departures and transfers directly from published train and bus timetables. In the same 2026-09-16 check, it found a [rail and bus connection from Hiroshima Station to Hiroshima Airport](japan-transit-feeds.md#route-checks). It could not plan the Kanazawa trip either because the imported feeds did not include the Hokutetsu timetable for those buses.
 
-## Prebuilt MOTIS service
+Those checks are a dated test snapshot, not a coverage promise: the MOTIS image covers only the published feeds imported into that build, not all public transport in Japan.
 
-PaceNotes publishes the AMD64 container image `ghcr.io/george-miao/pacenotes-motis` for this service. It contains MOTIS 2.11.3, imported route data, and the OSR patch in `motis/patch/osr-32-way-nodes.patch`. The patch changes `osr::restriction` from four-bit way positions to five-bit way positions. It increases `kMaxWaysPerNode` from 16 to 32 and changes the serialized type hash from `restriction v1.1` to `restriction v1.2`. This lets the Japan OSM import represent higher-degree route nodes. Data made by an unpatched OSR build is not compatible with the patched restriction type.
+## Setup and operation
 
-The image build checks these source revisions:
+Google supplies all routes by default. To try MOTIS first for public transport when both places have the Google country code `JP`, set `MOTIS_URL` on the server. If MOTIS is unavailable, finds no route, or returns invalid data, PaceNotes falls back to Google.
 
-- MOTIS 2.11.3 at commit `b228a4519d196d9dd01b5ce80be46e642abc953e`.
-- OSR at commit `a7b2ec2728544304ef1d8397b3042abc8d10f7e7`.
+Set `MOTIS_TIMEOUT_MS` only if you need to change the default 5000 ms deadline shared across a route batch (maximum 60000 ms). Keep both settings on the server and do not expose them to the browser.
 
-The build verifies the Geofabrik MD5 file, checks each GTFS ZIP, checks required GTFS files, and writes SHA-256 values to `/data/input-sha256.txt`. It also writes source URLs, archive hashes, and agency identifiers to `/data/input-sources.tsv`. The image contains one imported data snapshot. It does not update that snapshot at run time.
+For the optional private Compose service, add:
 
-## Data sources
+```dotenv
+MOTIS_URL=http://motis:8080
+MOTIS_TIMEOUT_MS=5000
+```
 
-The image uses one Japan data set:
+Then start it with:
 
-- [Geofabrik Japan](https://download.geofabrik.de/asia/japan.html) supplies the OpenStreetMap extract.
-- [Transitous](https://api.transitous.org/gtfs/) supplies its indexed Japan GTFS archives.
-- [Transitland Atlas](https://github.com/transitland/transitland-atlas/blob/main/feeds/tshimada291.github.com.dmfr.json) supplies the OTTOP feed list.
-- [GTFS Data Repository](https://api.gtfs-data.jp/v2/feeds) supplies current repository feeds.
-- [Mobility Database](https://mobilitydatabase.org/) supplies additional current Japan feeds.
-- [Hokkaido Open Data Platform](https://ckan.hoda.jp/dataset/gtfs-data) supplies current Hokkaido feeds.
-- [Hiroshima Bus Association](https://www.bus-kyo.or.jp/gtfs-open-data) supplies current Hiroshima feeds.
-- [Tottori Prefecture Open Data Portal](https://odp-pref-tottori.tori-info.co.jp/) supplies current Tottori feeds.
-- [MLIT](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html) supplies railway geometry used to enrich rail shapes.
+```sh
+docker compose --profile motis up -d
+```
 
-The build validates each archive, removes exact duplicate archives, and records rejected feeds in `/data/input-failures.txt`. See [Japan public transit feed research](japan-transit-feeds.md).
-Build the image with:
+MOTIS serves the routing API, not a web interface or map tiles. Compose does not publish its port to the host. The browser sends route requests to PaceNotes in a batch of limited size. The PaceNotes server sends the coordinates to MOTIS but does not store them in Yjs or PostgreSQL.
+
+PaceNotes still starts when MOTIS is unavailable. `/health/ready` does not depend on MOTIS, and `/health/providers` reports MOTIS as `disabled`, `ready`, or `degraded`.
+
+## When a route is missing
+
+If a Japan transit route does not appear or differs from what you expect:
+
+- **Check provider status:** query `/health/providers` to confirm MOTIS is `ready` rather than `disabled` or `degraded`.
+- **Check eligibility and fallback:** MOTIS runs only for public transport when both places carry the Google country code `JP`; otherwise, or if MOTIS times out, errors, or returns no plan, PaceNotes falls back to Google.
+- **Check feed inclusion:** inspect `/data/input-sources.tsv` for accepted feeds and `/data/input-failures.txt` for rejected downloads in the running image, or review [Japan public transit feed research](japan-transit-feeds.md). Missing operator timetables (such as Hokutetsu in Kanazawa) or stops outside the 1,000 meter search radius will leave a corridor unrouted.
+- **Expect differences on export:** a Google Maps route export asks Google to plan the route again, so its itinerary can differ from the MOTIS route shown in PaceNotes.
+
+## Image build and OSR patch
+
+PaceNotes publishes the AMD64 container image `ghcr.io/george-miao/pacenotes-motis`. Each image contains MOTIS 2.11.3, one imported Japan data snapshot (not updated at run time), and the OSR patch in `motis/patch/osr-32-way-nodes.patch`.
+
+The image build pins and checks these source revisions:
+
+- MOTIS 2.11.3 at commit `b228a4519d196d9dd01b5ce80be46e642abc953e`
+- OSR at commit `a7b2ec2728544304ef1d8397b3042abc8d10f7e7`
+
+The OSR patch changes `osr::restriction` from four-bit to five-bit way positions, increases `kMaxWaysPerNode` from 16 to 32, and updates the serialized type hash from `restriction v1.1` to `restriction v1.2` so the Japan OSM import can represent higher-degree route nodes. Data built by an unpatched OSR build is not compatible with the patched restriction type.
+
+During the build, PaceNotes verifies the Geofabrik MD5 file, checks each GTFS ZIP and its required GTFS files, removes exact duplicate archives, and records:
+
+- `/data/input-sha256.txt`: SHA-256 hashes of accepted inputs
+- `/data/input-sources.tsv`: accepted source URLs, archive hashes, and agency identifiers
+- `/data/input-failures.txt`: rejected feeds
+
+To build the image locally:
 
 ```sh
 docker build \
@@ -41,28 +66,24 @@ docker build \
   .
 ```
 
+## Data sources
 
-## Image tags and updates
+The image combines one Japan OpenStreetMap extract, rail geometry, and seven GTFS catalogs (see [Japan public transit feed research](japan-transit-feeds.md) for feed counts and test results):
 
-The workflow runs once each week, on request, and when a GitHub release is published. A successful build publishes a UTC date tag in `YYYYMMDD` form and updates `latest`. A release build also publishes its `vMAJOR.MINOR.PATCH` tag. Old date tags remain available. A failed build does not change `latest`, so the last good image stays available.
+- [Geofabrik Japan](https://download.geofabrik.de/asia/japan.html): the OpenStreetMap extract
+- [Transitous](https://api.transitous.org/gtfs/): an index of Japan GTFS archives
+- [Transitland Atlas](https://github.com/transitland/transitland-atlas/blob/main/feeds/tshimada291.github.com.dmfr.json): the OTTOP feed list
+- [GTFS Data Repository](https://api.gtfs-data.jp/v2/feeds): current repository feeds
+- [Mobility Database](https://mobilitydatabase.org/): additional feeds for Japan
+- [Hokkaido Open Data Platform](https://ckan.hoda.jp/dataset/gtfs-data): feeds for Hokkaido
+- [Hiroshima Bus Association](https://www.bus-kyo.or.jp/gtfs-open-data): feeds for Hiroshima
+- [Tottori Prefecture Open Data Portal](https://odp-pref-tottori.tori-info.co.jp/): feeds for Tottori
+- [MLIT](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html): track geometry for railway routes
 
-## Operation
+## Release tags and updates
 
-Set the server-only `MOTIS_URL` value. Set `MOTIS_TIMEOUT_MS` only when the default shared batch deadline of 5000 ms is not suitable. The maximum accepted value is 60000 ms. Do not expose these values through public browser configuration.
+The image build workflow runs weekly, on manual request, and whenever a GitHub release is published:
 
-For the optional private Compose service, use:
-
-```dotenv
-MOTIS_URL=http://motis:8080
-MOTIS_TIMEOUT_MS=5000
-```
-
-Then run:
-
-```sh
-docker compose --profile motis up -d
-```
-
-Compose does not publish the MOTIS port to the host. PaceNotes still starts when MOTIS is unavailable. `/health/ready` does not depend on MOTIS. `/health/providers` reports MOTIS as `disabled`, `ready`, or `degraded`.
-
-A Google Maps route export asks Google to plan the route again. Its result can differ from the MOTIS route shown in PaceNotes.
+- Every successful build publishes a UTC date tag (`YYYYMMDD`) and updates `latest`.
+- A GitHub release build also publishes its `vMAJOR.MINOR.PATCH` tag.
+- Previous date tags remain available, and a failed build leaves `latest` pointing to the last good image.

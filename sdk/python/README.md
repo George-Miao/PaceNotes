@@ -1,81 +1,147 @@
 # PaceNotes Python SDK
 
-Install from this source tree with `python -m pip install ./sdk/python`. This package is not published to a registry. Python 3.11 or later is required. Set `PACENOTES_EXTERNAL_ENABLED=true` on the server. Use a trusted HTTPS origin (HTTP is allowed for `localhost`, `127.0.0.1` or `[::1]`). Do not log credentials, trip IDs, headers or full trip URLs.
+Source-only async Python SDK (`pacenotes-sdk`) for PaceNotes JSON-RPC v1. Requires Python 3.11 or later. This package is not published to a package registry.
 
-On a server with sign-in configured, pass `credential=` with a raw API key or OAuth access token, not a refresh token or a string prefixed with `Bearer `. The SDK sends `Authorization: Bearer <credential>` on every HTTP request and WebSocket upgrade. A known trip is selected separately with `X-PaceNotes-Trip-Id`. The SDK does not follow redirects.
+## Make your first call
 
-Instead of a fixed string, pass your application's sync or async zero-argument function, e.g. `PaceNotesClient(BASE_URL, TRIP_ID, credential=token_store.current_token)`. The SDK calls it afresh for every RPC, SSE connection, WebSocket call or event subscription, including new connections after disconnect. The application owns token acquisition, storage and refresh; a failed callback does not fall back to trip-link access.
+1. **Install from this source tree** and ensure `PACENOTES_EXTERNAL_ENABLED=true` is set on the PaceNotes server:
 
-In the examples below `PACENOTES_CREDENTIAL` is an application environment variable, not an SDK default. Omit it only for a server without sign-in: bootstrap then has no bearer, and a trip request sends the original `Authorization: Bearer <tripId>` with no selection header.
+   ```sh
+   python -m pip install ./sdk/python
+   ```
 
-```python
-import asyncio
-import os
-import secrets
+2. **Read and update a trip.** In the examples below, `PACENOTES_CREDENTIAL` is an application environment variable, not an SDK default. On a server with sign-in configured, pass a raw API key, an OAuth access token, or a sync/async zero-argument token function (for example `credential=token_store.current_token`).
 
-from pacenotes import ConflictError, PaceNotesClient, TransportError
+   ```python
+   import asyncio
+   import os
 
-BASE_URL = os.environ["PACENOTES_URL"]
-TRIP_ID = os.environ["PACENOTES_TRIP_ID"]
-CREDENTIAL = os.environ.get("PACENOTES_CREDENTIAL")
+   from pacenotes import ConflictError, PaceNotesClient
 
-async def main() -> None:
-    async with PaceNotesClient(BASE_URL, TRIP_ID, credential=CREDENTIAL) as client:
-        read = await client.trip_read({"select": {"kind": "snapshot"}})
-        assert read["kind"] == "snapshot"
-        version = read["versions"]["trip"]
-        try:
-            await client.trip_update({
-                "expected": version,
-                "patch": {"title": "Revised trip"},
-            })
-        except ConflictError as error:
-            # Decide how to merge using the current saved record and version.
-            current_record = error.current
-            current_version = error.version
-
-        # A native WebSocket JSON-RPC call uses the same method and params.
-        finance = await client.trip_read(
-            {"select": {"kind": "finance"}}, transport="websocket"
-        )
-        assert finance["kind"] == "finance"
+   BASE_URL = os.environ["PACENOTES_URL"]
+   TRIP_ID = os.environ["PACENOTES_TRIP_ID"]
+   CREDENTIAL = os.environ.get("PACENOTES_CREDENTIAL")
 
 
-asyncio.run(main())
-```
+   async def main() -> None:
+       async with PaceNotesClient(BASE_URL, TRIP_ID, credential=CREDENTIAL) as client:
+           read = await client.trip_read({"select": {"kind": "snapshot"}})
+           assert read["kind"] == "snapshot"
+           version = read["versions"]["trip"]
+           try:
+               await client.trip_update({
+                   "expected": version,
+                   "patch": {"title": "Revised trip"},
+               })
+           except ConflictError as error:
+               # Decide how to merge using the current saved record and version.
+               current_record = error.current
+               current_version = error.version
 
-Bootstrap methods need the credential on an authenticated server, but no trip ID:
+           # A native WebSocket JSON-RPC call uses the same method and params.
+           finance = await client.trip_read(
+               {"select": {"kind": "finance"}}, transport="websocket"
+           )
+           assert finance["kind"] == "finance"
 
-```python
-async with PaceNotesClient(BASE_URL, credential=CREDENTIAL) as client:
-    places = await client.place_search({"query": "Kyoto"})
-    result = await client.trip_create({
-        "idempotencyKey": secrets.token_urlsafe(24),
-        "startDate": "2026-11-01",
-        "endDate": "2026-11-03",
-        "destination": {"placeId": places["places"][0]["placeId"]},
-    })
-    # Store result["id"] securely and select it on a trip client.
-```
 
-Use `transport="sse"` or `transport="websocket"` for live changed-ID notices. A notice has only changed record IDs, not full records. A stream has no replay. If the stream disconnects, fetch a new snapshot before you subscribe again. Do not keep a local trip cache as an authority.
+   asyncio.run(main())
+   ```
 
-```python
-async def watch() -> None:
-    async with PaceNotesClient(BASE_URL, TRIP_ID, credential=CREDENTIAL) as client:
-        while True:
-            await client.trip_read({"select": {"kind": "snapshot"}})
-            try:
-                async for change in client.events(transport="sse"):
-                    print(change["items"])  # IDs; refetch the records you need.
-                    await client.trip_read({"select": {"kind": "snapshot"}})
-            except TransportError:
-                await asyncio.sleep(1)
-                # The next iteration refetches before opening a new stream.
+3. **Bootstrap a new trip (`place_search` and `trip_create`).** Omit `trip_id`, and keep `credential=` on a sign-in-enabled server:
 
-# To use native WebSocket notices instead, call client.events(transport="websocket").
-```
+   ```python
+   import secrets
 
-Each typed method takes a `TypedDict` from `pacenotes.types` and accepts `transport="http"` or `transport="websocket"`. All 20 methods in `app/openrpc.json` have named wrappers. `call(method, params, transport=...)` is also available for generic callers. Create methods reject absent or invalid idempotency keys before sending. The client does not retry writes or cache trip data. Server JSON-RPC errors raise `PaceNotesError`, with `code`, `name`, `message`, and `data`; `ConflictError.current` and `.version` expose the conflict payload.
+   async with PaceNotesClient(BASE_URL, credential=CREDENTIAL) as client:
+       places = await client.place_search({"query": "Kyoto"})
+       result = await client.trip_create({
+           "idempotencyKey": secrets.token_urlsafe(24),
+           "startDate": "2026-11-01",
+           "endDate": "2026-11-03",
+           "destination": {"placeId": places["places"][0]["placeId"]},
+       })
+       # Store result["id"] securely and select it on a trip client.
+   ```
 
-Run the SDK wire tests after installing the package: `python -m unittest discover -s sdk/python/tests`.
+4. **Watch live changed-ID notices.** Always fetch a fresh snapshot before subscribing and after every disconnect:
+
+   ```python
+   from pacenotes import TransportError
+
+
+   async def watch() -> None:
+       async with PaceNotesClient(BASE_URL, TRIP_ID, credential=CREDENTIAL) as client:
+           while True:
+               await client.trip_read({"select": {"kind": "snapshot"}})
+               try:
+                   async for change in client.events(transport="sse"):
+                       print(change["items"])  # IDs; refetch the records you need.
+                       await client.trip_read({"select": {"kind": "snapshot"}})
+               except TransportError:
+                   await asyncio.sleep(1)
+                   # The next iteration refetches before opening a new stream.
+
+   # To use native WebSocket notices instead, call client.events(transport="websocket").
+   ```
+
+## Use the client safely
+
+- **Protect credentials and URLs.** Use a trusted HTTPS origin (HTTP is allowed only for `localhost`, `127.0.0.1`, or `::1`). Never log credentials, trip IDs, headers, or full trip URLs.
+- **Pass a raw credential or a function that returns one.** Use an API key or an OAuth access token without the `Bearer ` prefix. Never pass a refresh token. Your application gets, stores, and refreshes tokens. Omit `credential` only if the server does not require sign-in.
+- **Do not cache trip state as an authority.** The SDK keeps no local trip cache. Refetch records after `trip.changed` notices and refetch a full snapshot after any stream disconnect.
+- **Retry writes yourself.** The client does not retry a write. For each new record, generate an `idempotencyKey` of 16 to 128 characters. Reuse it only when you retry the same input.
+- **Run SDK wire tests after installing:**
+
+  ```sh
+  python -m unittest discover -s sdk/python/tests
+  ```
+
+---
+
+## Reference
+
+### Package and API version
+
+- **Package:** `pacenotes-sdk` `1.0.0` (source-only, `requires-python = ">=3.11"`).
+- **API version and paths:** Targets JSON-RPC 2.0 / PaceNotes API v1 (`app/openrpc.json`). Fixed paths appended to `base_url`: `/api/v1/rpc`, `/api/v1/events`, and `/api/v1/ws`.
+- **Redirects:** Disabled on both HTTP (`follow_redirects=False`) and WebSocket handshakes.
+
+### Authentication modes and headers
+
+| Server mode | `credential=` | `trip_id` | `Authorization` header | `X-PaceNotes-Trip-Id` |
+| --- | --- | --- | --- | --- |
+| Sign-in enabled | Raw token or sync/async callable | Provided | `Bearer <token>` | `<trip_id>` |
+| Sign-in enabled | Raw token or sync/async callable | `None` (bootstrap) | `Bearer <token>` | Omitted |
+| Sign-in disabled | `None` | Provided | `Bearer <trip_id>` | Omitted |
+| Sign-in disabled | `None` | `None` (bootstrap) | Omitted | Omitted |
+
+- **Callable lifecycle:** When `credential` is a sync or async zero-argument callable, the SDK calls it afresh for every RPC, SSE connection, WebSocket call, and event stream (including new connections after disconnect). A failed callback aborts the call and does not fall back to trip-link access.
+
+### Methods and transports
+
+All 20 methods in [openrpc.json](../../app/openrpc.json) have typed async wrappers accepting `TypedDict` parameters from `pacenotes.types`, plus generic `call(method, params, *, transport="http")`:
+
+- **Bootstrap:** `trip_create`, `place_search`
+- **Trip:** `trip_read`, `trip_update`, `trip_set_dates`, `trip_change_currency`
+- **Items:** `item_create`, `item_update`, `item_move`, `item_reorder`, `item_remove`
+- **Tripmates:** `tripmate_create`, `tripmate_update`, `tripmate_remove`
+- **Expenses:** `expense_create`, `expense_update`, `expense_remove`
+- **Payments:** `payment_create`, `payment_update`, `payment_remove`
+
+- **Call transports:** Every method accepts `transport="http"` (default) or `transport="websocket"`. Each WebSocket RPC call opens its own connection.
+- **Client-side validation:** Create methods reject missing or invalid `idempotencyKey` values (must match `[A-Za-z0-9_-]{16,128}`) with `ValueError` before sending.
+
+### Reconnect and event stream rules
+
+- `client.events(transport="sse" | "websocket")` yields `TripChange` payloads containing only changed record IDs (never full records).
+- The stream does **not** reconnect automatically and has **no replay**. On disconnect, it raises `TransportError`; the caller must refetch `trip_read({"select": {"kind": "snapshot"}})` before opening a new stream.
+
+### Errors
+
+- **`PaceNotesError`:** Raised for server JSON-RPC errors. Exposes `code`, `name`, `message`, and `data`.
+- **`ConflictError(PaceNotesError)`:** Raised for `-32009` (`CONFLICT`). Exposes `.current` and `.version`.
+- **`TransportError`:** Raised on network failure, stream disconnect, refused HTTP redirect, HTTP error without JSON-RPC payload, or invalid JSON-RPC data.
+- **`ValueError` / `RuntimeError`:** Raised for invalid configuration, missing `trip_id` on trip methods, invalid `idempotencyKey`, invalid `transport`, or calls on a closed client.
+
+See [External API and MCP](../../docs/external-api.md) for full protocol, versioning, and error rules.

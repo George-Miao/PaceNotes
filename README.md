@@ -1,6 +1,11 @@
 # PaceNotes
 
-PaceNotes is an open source web itinerary planner. Several people can edit one fixed-date trip in real time. The Expenses tab tracks shared costs, balances, and payments. By default, the trip link grants edit access. Operators can [require sign-in](docs/deployment.md#optional-sign-in) for all edits and enable OAuth or API keys for external clients.
+PaceNotes is an open source web itinerary planner for real-time collaborative fixed-date trips. Editors can plan days, manage a planning inbox, view routes on a map, and track shared costs, balances, and payments in the Expenses tab.
+
+PaceNotes supports two access modes:
+
+- **Link-only mode (default):** The trip URL grants view, edit, share, and delete access with no sign-in required.
+- **Sign-in mode (optional):** Operators can [require OpenID Connect sign-in](docs/deployment.md#optional-sign-in) for all edits, keep trips private by default with optional read-only anonymous itinerary viewing, and issue OAuth tokens or API keys for external clients.
 
 ![PaceNotes trip planner showing a Maine itinerary and route map](assets/pacenotes-trip.webp)
 
@@ -9,11 +14,11 @@ PaceNotes is an open source web itinerary planner. Several people can edit one f
 1. Install Nix with flakes and direnv.
 2. Run `direnv allow`.
 3. Copy `.env.example` to `.env`.
-4. Add a restricted Google browser key and a Google map ID.
+4. Add a restricted Google browser key (`GOOGLE_MAPS_API_KEY`) and a Google map ID (`GOOGLE_MAP_ID`).
 5. Run `docker compose -f compose.dev.yaml up --build`.
 6. Open `http://localhost:3000`.
 
-For application development:
+For application development with PostgreSQL in Docker and the web app running locally:
 
 ```sh
 docker compose -f compose.dev.yaml up db
@@ -23,6 +28,8 @@ pnpm --dir app dev
 ```
 
 ## Checks
+
+Run checks from the repository root:
 
 ```sh
 pnpm --dir app typecheck
@@ -37,11 +44,11 @@ Run `pnpm --dir app test:e2e` after the web process and PostgreSQL are ready. Ru
 
 ## Deployment
 
-Copy `.env.example` to `.env` and set `GOOGLE_MAPS_API_KEY`, `GOOGLE_MAP_ID`, and a random `RATE_LIMIT_SALT`. The web process also needs PostgreSQL 18 through `DATABASE_URL`. See [deployment](docs/deployment.md) for key restrictions, TLS, backups, and optional settings.
+Copy `.env.example` to `.env` and set `GOOGLE_MAPS_API_KEY`, `GOOGLE_MAP_ID`, and a random `RATE_LIMIT_SALT`. The web process also requires PostgreSQL 18 via `DATABASE_URL`. See [deployment](docs/deployment.md) for key restrictions, TLS, backups, optional sign-in, and reverse-proxy configuration.
 
 ### Docker
 
-Pull the published GHCR image. Supply PostgreSQL 18 separately. Set `DATABASE_URL` in `.env` to an address that the container can reach, not `127.0.0.1` on the host. The image applies migrations before it serves requests.
+Pull the published GHCR image and supply PostgreSQL 18 separately. Set `DATABASE_URL` in `.env` to an address the container can reach (not `127.0.0.1` on the host). The container applies database migrations before serving requests.
 
 ```sh
 docker pull ghcr.io/george-miao/pacenotes:latest
@@ -50,23 +57,23 @@ docker run --env-file .env -p 3000:3000 ghcr.io/george-miao/pacenotes:latest
 
 ### Docker Compose
 
-Use the published application image with the included PostgreSQL service:
+Run the published application image with the included PostgreSQL service:
 
 ```sh
 docker compose up -d
 ```
 
-To build the application image from this checkout instead:
+Build the application image from this checkout instead:
 
 ```sh
 docker compose -f compose.dev.yaml up --build -d
 ```
 
-The optional `motis` profile adds the published MOTIS image. Both Compose files start PostgreSQL and apply migrations before the web service starts.
+Enable the optional `motis` profile to add the published MOTIS transit routing image. Both Compose files start PostgreSQL and apply migrations before starting the web service.
 
 ### Nix
 
-Build the application, then start it in the Nix development shell. Export the required environment values first; Nix does not load `.env` for you. PostgreSQL must run separately.
+Build the application and start it in the Nix development shell. Export required environment variables first (Nix does not load `.env`) and run PostgreSQL separately:
 
 ```sh
 nix build .#default
@@ -75,7 +82,7 @@ nix develop --command sh -c 'cd result/lib/pacenotes && node .output/start.mjs'
 
 ### Nix Docker
 
-On Linux, build and load the Nix image. Set `DATABASE_URL` in `.env` to a database address that the container can reach.
+On Linux, build and load the Nix container image. Set `DATABASE_URL` in `.env` to an address the container can reach:
 
 ```sh
 nix build .#docker
@@ -83,16 +90,23 @@ docker load -i result
 docker run --env-file .env -p 3000:3000 pacenotes:nix
 ```
 
-By default, all methods serve HTTP and `/sync` WebSocket traffic on port 3000. An ordinary push to `main` publishes `main-SHA` and `latest-unstable` container tags. A matching `chore(release): vMAJOR.MINOR.PATCH` commit and tag publish the version and `latest` tags. CI runs on pushes to `main` and on pull requests, not on tag pushes.
+### Runtime and releases
 
-Optional runtime values:
+All deployment methods serve HTTP and `/sync` WebSocket traffic on port `3000` by default.
 
-- `MOTIS_URL` and `MOTIS_TIMEOUT_MS` for server-side routing
-- `FRANKFURTER_URL` for the exchange-rate endpoint (defaults to `https://api.frankfurter.dev`)
-- `PACENOTES_EXTERNAL_ENABLED` for JSON-RPC v1 and MCP (defaults to `false`)
-- `GOOGLE_MAPS_SERVER_API_KEY` for external place search and inferred trip time zones
-- `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` for browser MCP and JSON-RPC WebSocket origins
-- `PACENOTES_EXTERNAL_CLIENT_RPM`, `PACENOTES_EXTERNAL_TRIP_RPM`, `PACENOTES_EXTERNAL_SEARCH_CLIENT_RPM`, and `PACENOTES_EXTERNAL_SEARCH_TRIP_RPM` for request limits
+- Pushes to `main` publish `main-SHA` and `latest-unstable` container tags.
+- A matching `chore(release): vMAJOR.MINOR.PATCH` commit and tag publish the version tag and `latest`.
+- CI runs on pushes to `main` and pull requests, not on tag pushes.
+
+### Optional runtime settings
+
+- **Sign-in:** `PACENOTES_AUTH_ORIGIN`, `PACENOTES_OIDC_ISSUER`, `PACENOTES_OIDC_CLIENT_ID`, `PACENOTES_OIDC_CLIENT_SECRET`, and optional `PACENOTES_OIDC_CLAIM` / `PACENOTES_OIDC_CLAIM_VALUE` (see [optional sign-in](docs/deployment.md#optional-sign-in)).
+- **Routing and currency:** `MOTIS_URL` and `MOTIS_TIMEOUT_MS` for server-side routing; `FRANKFURTER_URL` for the exchange-rate endpoint (defaults to `https://api.frankfurter.dev`).
+- **External API and MCP:** `PACENOTES_EXTERNAL_ENABLED` for JSON-RPC v1 and MCP (defaults to `false`); `GOOGLE_MAPS_SERVER_API_KEY` for external place search and inferred trip time zones; `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` for browser MCP and JSON-RPC WebSocket origins; `PACENOTES_EXTERNAL_CLIENT_RPM`, `PACENOTES_EXTERNAL_TRIP_RPM`, `PACENOTES_EXTERNAL_SEARCH_CLIENT_RPM`, and `PACENOTES_EXTERNAL_SEARCH_TRIP_RPM` for request limits.
+
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) before making changes. It documents the repository layout, product invariants, Base UI and native HTML requirements, i18n rules (`app/src/features/trip/language.tsx`), WCAG 2.2 AA accessibility rules, JavaScript bundle size budgets, and Conventional Commits rules.
 
 ## Documentation
 
@@ -101,4 +115,5 @@ Optional runtime values:
 - [Deployment](docs/deployment.md)
 - [Routing data and MOTIS](docs/routes.md)
 - [Security](docs/security.md)
+- [Contributor guide](AGENTS.md)
 - [License](LICENSE)

@@ -1,25 +1,116 @@
 # TypeScript SDK
 
-Import `createPaceNotesClient` from `app/src/sdk/index.ts`. The SDK talks to the fixed `/api/v1/` paths at `baseUrl`'s origin. Enable external access on the PaceNotes server first.
+Source-only TypeScript client for PaceNotes JSON-RPC v1. Import `createPaceNotesClient` from `app/src/sdk/index.ts` for browsers and Node, and `subscribeNodeWebSocket` from `app/src/sdk/node.ts` for Node WebSocket connections.
 
-On a server with sign-in configured, pass a raw API key or OAuth access token as `credential`. The SDK sends `Authorization: Bearer <credential>` for **every** call, including `trip.create` and `place.search`. For a known trip, pass its `tripId` separately; the SDK sends `X-PaceNotes-Trip-Id` without including the ID in the request URL. For bootstrap, omit `tripId`.
+## Make your first call
 
-```ts
-import { createPaceNotesClient } from "./index";
+1. **Enable external access on the server** by setting `PACENOTES_EXTERNAL_ENABLED=true`.
+2. **Create a client.** On a server with sign-in configured, pass a raw API key, an OAuth access token, or a sync/async function returning the current token as `credential`. Pass `tripId` for trip operations, or omit `tripId` for bootstrap (`trip.create` and `place.search`).
 
-export function search(baseUrl: string, apiKey: string, query: string) {
-  return createPaceNotesClient({ baseUrl, credential: apiKey }).place.search({ query });
-}
+   ```ts
+   import { createPaceNotesClient, PaceNotesConflictError } from "./index";
 
-export function tripClient(baseUrl: string, tripId: string, currentToken: () => Promise<string>) {
-  return createPaceNotesClient({ baseUrl, tripId, credential: currentToken });
-}
-```
+   export function search(baseUrl: string, apiKey: string, query: string) {
+     return createPaceNotesClient({ baseUrl, credential: apiKey }).place.search({ query });
+   }
 
-A credential function may return a string or a promise. The SDK asks for the current token before each HTTP request, SSE connection, WebSocket handshake and reconnect, including snapshot refetches. Your application obtains, refreshes and stores the token; do not pass a refresh token or include the `Bearer ` prefix. A failed callback does not fall back to trip-link access. Writes are not automatically replayed.
+   export function tripClient(baseUrl: string, tripId: string, currentToken: () => Promise<string>) {
+     return createPaceNotesClient({ baseUrl, tripId, credential: currentToken });
+   }
+   ```
 
-Browser clients use `client.trip.read({ select: { kind: "snapshot" } })` and `client.subscribeChanges({ onRefetch, onChange, onDisconnect })` (fetch-based SSE). Use a short-lived token held by the application, not a long-lived API key embedded in browser code. Browser `EventSource` and `WebSocket` cannot supply the required headers; do not put secrets in query strings or subprotocols. In Node, import `subscribeNodeWebSocket` from `./node` and pass the client and the same callbacks. Both subscriptions refetch the snapshot after connecting, reconnect on disconnect and stop when you call `close()`.
+3. **Read and update a trip:**
 
-Use a trusted HTTPS origin (HTTP is allowed for `localhost`, `127.0.0.1` or `[::1]`). The SDK does not follow redirects. If you supply `fetch`, it must be trusted and honor the request's redirect policy. Do not log credentials, trip IDs or headers.
+   ```ts
+   const client = tripClient("https://trips.example.com", tripId, getCurrentAccessToken);
+   const snapshot = await client.trip.read({ select: { kind: "snapshot" } });
 
-For a server **without** sign-in configured, omit `credential`. Bootstrap requests then have neither header, and selecting a trip sends only the original `Authorization: Bearer <tripId>`.
+   try {
+     await client.trip.update({
+       expected: snapshot.versions.trip,
+       patch: { title: "Revised trip" },
+     });
+   } catch (error) {
+     if (error instanceof PaceNotesConflictError) {
+       // Merge using error.current and error.version before retrying.
+     }
+     throw error;
+   }
+   ```
+
+4. **Subscribe to live changes:**
+   - **Browser (fetch SSE):**
+
+     ```ts
+     const subscription = client.subscribeChanges({
+       onRefetch(snapshot) {
+         // Replace local view state with the fresh snapshot.
+       },
+       onChange(change) {
+         // Refetch any changed records using the IDs in change.
+       },
+       onDisconnect(error) {
+         // Surface or record disconnect status; do not log secrets.
+       },
+     });
+
+     // Later:
+     subscription.close();
+     ```
+
+   - **Node (native WebSocket):** Import `subscribeNodeWebSocket` from `./node` and pass the same `client` and callbacks. After `onRefetch` fires, you can also make RPC calls on the socket with `socket.call(method, params)`.
+
+## Use the client safely
+
+- **Use short-lived tokens in the browser.** Never embed a long-lived API key in browser code or log credentials, trip IDs, or request headers.
+- **Pass raw tokens only.** Do not include a `Bearer ` prefix and do not pass a refresh token. Your application owns token acquisition, refresh, and storage.
+- **Avoid browser `EventSource` and `WebSocket`.** Neither browser API can send the required authorization headers. Do not put credentials or trip IDs in query strings or WebSocket subprotocols; use `subscribeChanges` (fetch SSE) in browsers.
+- **Use a trusted HTTPS origin and trusted `fetch`.** HTTP is permitted only for `localhost`, `127.0.0.1`, or `[::1]`. If you pass a custom `fetch`, it must be trusted and honor `redirect: "error"`.
+- **Handle write conflicts.** The SDK does not retry writes. Send `expected` for the record and `orderExpected` for an item move. Generate an `idempotencyKey` of 16 to 128 characters for each new record. Handle `PaceNotesConflictError` before you retry.
+- **Treat live notices as invalidation signals.** Do not keep a separate authoritative trip store. Stop subscriptions with `close()` when done.
+
+---
+
+## Reference
+
+### Entry points and API version
+
+- **Browser & Node entry:** `app/src/sdk/index.ts` (`createPaceNotesClient`, `PaceNotesClient`, `PaceNotesRpcError`, `PaceNotesConflictError`, `parseRpcResponse`, `parseTripChange`).
+- **Node WebSocket entry:** `app/src/sdk/node.ts` (`subscribeNodeWebSocket`, plus re-exports of the client and error classes). Requires the app's exact `ws` dependency (`ws` `8.21.3` in `app/package.json`).
+- **API version and paths:** Targets JSON-RPC 2.0 / PaceNotes API v1 (`app/openrpc.json`). Fixed paths relative to `baseUrl`'s origin: `/api/v1/rpc`, `/api/v1/events`, and `/api/v1/ws`. Redirects are rejected (`redirect: "error"` on fetch, `followRedirects: false` on `ws`).
+
+### Authentication modes and headers
+
+| Server mode | `credential` option | `tripId` option | `Authorization` header | `X-PaceNotes-Trip-Id` | Fetch request options |
+| --- | --- | --- | --- | --- | --- |
+| Sign-in enabled | Raw token or `() => string \| Promise<string>` | Provided | `Bearer <token>` | `<tripId>` | `redirect: "error"`, `credentials: "omit"`, `referrerPolicy: "no-referrer"` |
+| Sign-in enabled | Raw token or `() => string \| Promise<string>` | Omitted (bootstrap) | `Bearer <token>` | Omitted | `redirect: "error"`, `credentials: "omit"`, `referrerPolicy: "no-referrer"` |
+| Sign-in disabled | Omitted | Provided | `Bearer <tripId>` | Omitted | `redirect: "error"` |
+| Sign-in disabled | Omitted | Omitted (bootstrap) | Omitted | Omitted | `redirect: "error"` |
+
+- **Token callback lifecycle:** When `credential` is a function, the SDK invokes it before every HTTP RPC request, SSE connection, WebSocket handshake, reconnect, and snapshot refetch. A failed callback aborts the operation and does not fall back to trip-link access.
+
+### Methods
+
+All 20 JSON-RPC v1 methods in [openrpc.json](../../openrpc.json) are exposed as typed namespaces plus generic `client.call(method, params, signal?)`:
+
+- `client.trip`: `create`, `read`, `update`, `setDates`, `changeCurrency`
+- `client.place`: `search`
+- `client.item`: `create`, `update`, `move`, `reorder`, `remove`
+- `client.tripmate`: `create`, `update`, `remove`
+- `client.expense`: `create`, `update`, `remove`
+- `client.payment`: `create`, `update`, `remove`
+
+### Reconnect and subscription rules
+
+- **Snapshot refetch on connect:** Both `subscribeChanges` and `subscribeNodeWebSocket` fetch a full `trip.read` snapshot immediately after connecting (and after every reconnect) and pass it to `onRefetch` before delivering subsequent `onChange` notices.
+- **Backoff and no replay:** Streams have no replay. On disconnect, `onDisconnect(error)` is called and the client reconnects with exponential backoff from `1s` up to `30s`. Calling `close()` stops reconnecting and cancels active requests.
+- **Node WebSocket calls:** `socket.call(method, params)` is available only after `onRefetch`. In-flight calls reject on disconnect or `close()` and are not retried.
+
+### Errors
+
+- **`PaceNotesRpcError`:** Thrown for JSON-RPC error responses (even when HTTP status is non-2xx). Exposes `code`, `message`, `data`, and `kind` (`"INVALID_PARAMS" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMIT" | "PROVIDER_UNAVAILABLE" | undefined`).
+- **`PaceNotesConflictError`:** Subclass of `PaceNotesRpcError` for `-32009` (`CONFLICT`). Exposes `current` and `version` (both `null` if the record was removed).
+- **Authentication failure (`401`):** HTTP `401` throws `Error("PaceNotes authentication required (401)")` before parsing a JSON-RPC body.
+
+See [External API and MCP](../../../docs/external-api.md) for full protocol, versioning, and error rules.

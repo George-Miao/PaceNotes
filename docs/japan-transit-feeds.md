@@ -2,65 +2,58 @@
 
 Research date: 2026-09-16
 
-## Feed set
+The Japan MOTIS image imported **1,241 unique GTFS archives** from seven sources, 101 more than the previous build. It rejected two archives. It found routes for five test trips, including a train and bus connection to Hiroshima Airport. It found no route from Kanazawa Station to Ono because the source catalogs had no timetable for the Hokutetsu buses.
 
-PaceNotes uses one Japan MOTIS data set. The image builder always uses this set.
-
-The set combines seven GTFS sources:
-
-- The [Transitous GTFS output index](https://api.transitous.org/gtfs/) listed 542 `jp_*.gtfs.zip` files during this review.
-- The [Transitland Japan feed record](https://github.com/transitland/transitland-atlas/blob/main/feeds/tshimada291.github.com.dmfr.json) listed 51 current OTTOP URLs.
-- The [GTFS Data Repository API](https://api.gtfs-data.jp/v2/feeds) listed 603 feeds. The importer selected 551 current, non-discontinued entries.
-- [Mobility Database](https://mobilitydatabase.org/) supplied 44 additional Japan candidates outside the GTFS Data Repository.
-- [Hokkaido Open Data Platform](https://ckan.hoda.jp/dataset/gtfs-data) supplied 50 current Hokkaido feeds not present in the first four sources.
-- [Hiroshima Bus Association](https://www.bus-kyo.or.jp/gtfs-open-data) supplied 14 current Hiroshima feeds not present in the first four sources.
-- [Tottori Prefecture Open Data Portal](https://odp-pref-tottori.tori-info.co.jp/) supplied four current or next-month feeds not present in the other sources.
-
-The build validates required GTFS files, removes exact duplicate archives, and records each accepted URL, archive hash, and agency identifier in `/data/input-sources.tsv`. It records rejected downloads in `/data/input-failures.txt`.
-
-## Build result
-
-The 2026-09-16 image imported 1,241 unique archives. This is 101 more than the prior build:
-
-- 541 from Transitous
-- 50 from the Transitland OTTOP list
-- 549 from the GTFS Data Repository
-- 33 from Mobility Database
-- 50 from Hokkaido Open Data Platform
-- 14 from Hiroshima Bus Association
-- 4 from Tottori Prefecture Open Data Portal
-
-The catalog counts are feed files, not unique operators. The importer rejected two archives:
-
-- `shinonsentown/yumetsubame` has no service calendar.
-- `tsukubacity/TSUKUBUS` has no `stop_times.txt` or `trips.txt`.
+These results apply to the data and departure dates in this check. Operators can change their timetables.
 
 ## Route checks
 
-Checks for 2026-09-16 departures returned:
+We tested departures on 2026-09-16 with the image built that day:
 
-- Five plans from Tokyo Station to Shinjuku Station. The first plan took 14 minutes.
-- Six plans from Osaka Station to Kyoto Station. The first plan took 34 minutes.
-- Five plans from Sapporo Station to New Chitose Airport Station. The first plan took 37 minutes.
-- Five plans from Hiroshima Station to Hiroshima Airport. The first plan took 81 minutes and used rail and bus legs.
-- Five plans from Tottori Station to Tottori Airport. The first plan took 25 minutes and used a bus leg.
+| Origin | Destination | Plans returned | First plan duration | Notes |
+| --- | --- | ---: | ---: | --- |
+| Tokyo Station | Shinjuku Station | 5 | 14 min | |
+| Osaka Station | Kyoto Station | 6 | 34 min | |
+| Sapporo Station | New Chitose Airport Station | 5 | 37 min | |
+| Hiroshima Station | Hiroshima Airport | 5 | 81 min | Rail and bus legs |
+| Tottori Station | Tottori Airport | 5 | 25 min | Bus leg |
 
-The image found no plan from Kanazawa Station to Ono Karakuri Memorial Museum. It also found no plan from the museum to ANA Crowne Plaza Kanazawa.
+The same image returned no plan from Kanazawa Station to Ono Karakuri Memorial Museum, and no plan from the museum to ANA Crowne Plaza Kanazawa.
+
+## Feed sources and build results
+
+PaceNotes builds one Japan MOTIS data set from seven GTFS sources. The importer validates required GTFS files, removes exact duplicate archives, records accepted URLs, archive hashes, and agency identifiers in `/data/input-sources.tsv`, and logs rejected downloads in `/data/input-failures.txt`.
+
+| Source | Candidates reviewed | Imported unique archives | Selection notes |
+| --- | --- | ---: | --- |
+| [Transitous GTFS output index](https://api.transitous.org/gtfs/) | 542 `jp_*.gtfs.zip` files | 541 | Indexed Japan GTFS archives |
+| [Transitland Japan feed record](https://github.com/transitland/transitland-atlas/blob/main/feeds/tshimada291.github.com.dmfr.json) | 51 current OTTOP URLs | 50 | OTTOP feed list |
+| [GTFS Data Repository API](https://api.gtfs-data.jp/v2/feeds) | 603 listed (551 current, non-discontinued selected) | 549 | Discontinued entries excluded |
+| [Mobility Database](https://mobilitydatabase.org/) | 44 additional Japan candidates | 33 | Candidates outside the GTFS Data Repository |
+| [Hokkaido Open Data Platform](https://ckan.hoda.jp/dataset/gtfs-data) | 50 current Hokkaido feeds | 50 | Not present in the first four sources |
+| [Hiroshima Bus Association](https://www.bus-kyo.or.jp/gtfs-open-data) | 14 current Hiroshima feeds | 14 | Not present in the first four sources |
+| [Tottori Prefecture Open Data Portal](https://odp-pref-tottori.tori-info.co.jp/) | 4 current or next-month feeds | 4 | Not present in the other sources |
+| **Total** | | **1,241** | 101 more unique archives than the previous build |
+
+Catalog counts represent feed files rather than unique operators. Validation rejected two archives:
+
+- `shinonsentown/yumetsubame` had no service calendar.
+- `tsukubacity/TSUKUBUS` had neither `stop_times.txt` nor `trips.txt`.
 
 ## Ishikawa coverage
 
-| Service | Source | Current finding |
+To investigate the missing Kanazawa corridor, we checked public GTFS availability across Ishikawa Prefecture on 2026-09-16:
+
+| Service | Source | Finding on 2026-09-16 |
 | --- | --- | --- |
 | Kahoku city bus and welfare loop bus | [Kahoku open data page](https://www.city.kahoku.lg.jp/001/116/117/d000198.html) | Direct GTFS files cover 2026-04-01 through 2027-03-31. |
-| Nonoichi Notty and Nonkey | [Nonoichi open data page](https://www.city.nonoichi.lg.jp/soshiki/10/155.html) | The fixed `notty_current.zip` source was updated on 2026-04-01. |
-| Hakusan Meguru | [GTFS Data Repository Ishikawa API](https://api.gtfs-data.jp/v2/feeds?pref=17) | The listed service period ends on 2027-03-15. |
-| Komatsu Kibagata, north, and south routes | [GTFS Data Repository Ishikawa API](https://api.gtfs-data.jp/v2/feeds?pref=17) | Kibagata ends on 2026-09-30. The north and south feeds end on 2027-03-31. |
-| Uchinada service | [GTFS Data Repository Ishikawa API](https://api.gtfs-data.jp/v2/feeds?pref=17) | The listed service period ends on 2026-12-31. |
-| Kanazawa Flat Bus | [Kanazawa city data catalog](https://catalog-data.city.kanazawa.ishikawa.jp/api/3/action/package_show?id=172014-flatbus) | The city catalog provides a GTFS archive. |
-| Tsubata service | [Kanazawa area catalog search](https://catalog-data.city.kanazawa.ishikawa.jp/api/3/action/package_search?q=GTFS&rows=100) | The archive uses non-standard CSV names for required GTFS files. It is not MOTIS-ready. |
+| Nonoichi Notty and Nonkey | [Nonoichi open data page](https://www.city.nonoichi.lg.jp/soshiki/10/155.html) | Fixed `notty_current.zip` source updated on 2026-04-01. |
+| Hakusan Meguru | [GTFS Data Repository Ishikawa API](https://api.gtfs-data.jp/v2/feeds?pref=17) | Listed service period ends on 2027-03-15. |
+| Komatsu Kibagata, north, and south routes | [GTFS Data Repository Ishikawa API](https://api.gtfs-data.jp/v2/feeds?pref=17) | Kibagata ends on 2026-09-30; north and south feeds end on 2027-03-31. |
+| Uchinada service | [GTFS Data Repository Ishikawa API](https://api.gtfs-data.jp/v2/feeds?pref=17) | Listed service period ends on 2026-12-31. |
+| Kanazawa Flat Bus | [Kanazawa city data catalog](https://catalog-data.city.kanazawa.ishikawa.jp/api/3/action/package_show?id=172014-flatbus) | City catalog provides a GTFS archive. |
+| Tsubata service | [Kanazawa area catalog search](https://catalog-data.city.kanazawa.ishikawa.jp/api/3/action/package_search?q=GTFS&rows=100) | Uses non-standard CSV names for required GTFS files; not MOTIS-ready. |
 
-No public GTFS source was found for Hokutetsu, IR Ishikawa Railway, or Noto Railway. The route from Kanazawa Station to Ono Karakuri Memorial Museum needs Hokutetsu bus data that is not in these catalogs.
+No public GTFS source was found for Hokutetsu, IR Ishikawa Railway, or Noto Railway. Because the Kanazawa Station to Ono Karakuri Memorial Museum corridor relies on Hokutetsu buses, adding 101 archives from the expanded catalogs did not change that result.
 
-Google Maps for consumers shows Hokutetsu bus routes 34 and 61 for the Kanazawa Station to Ono corridor. The Google Maps JavaScript Routes API and Directions service returned no route for the same places and departure times. A wider MOTIS stop search found a different route through Uchinada with about 30 minutes of walking. PaceNotes keeps the 1,000 meter search radius so it reports this corridor as unavailable instead of showing that detour.
-
-The expanded catalogs added 101 unique archives. They contained no Hokutetsu bus feed, so they did not change the Kanazawa corridor result.
+During the same check, consumer Google Maps showed Hokutetsu bus routes 34 and 61 for the Kanazawa Station to Ono corridor, whereas the Google Maps JavaScript Routes API and Directions service returned no route for the same places and departure times. A wider MOTIS stop search found an alternate route through Uchinada requiring about 30 minutes of walking; PaceNotes keeps its 1,000 meter search radius so it reports the corridor as unavailable instead of returning that detour.

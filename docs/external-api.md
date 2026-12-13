@@ -1,73 +1,70 @@
 # External API and MCP
 
-External access is off by default. Set `PACENOTES_EXTERNAL_ENABLED=true` on the web process to enable JSON-RPC v1 and MCP. Use HTTPS outside a local machine. Keep trip IDs and credentials out of logs, query strings, and public issues. These interfaces do not offer hard trip deletion.
+PaceNotes exposes a JSON-RPC v1 API, a Remote MCP server, a local MCP stdio proxy, and source-only SDKs in TypeScript, Python, and Rust. External access is off by default. Read [deployment](deployment.md) for Google provider keys, reverse-proxy routing, and rate limits.
 
-The server keeps live content in Yjs and stores it in PostgreSQL. An API write is complete when the live document accepts it. It does not wait for a PostgreSQL flush. Limits are 30 days, 500 places, and 10 editors per trip. Read [deployment](deployment.md) for provider keys and rate limits.
+## Make your first call
 
-## JSON-RPC v1
+1. **Enable external access on the web process.** Set `PACENOTES_EXTERNAL_ENABLED=true`. If you plan to call `place.search` or `trip.create` without an explicit `timeZone`, also configure `GOOGLE_MAPS_SERVER_API_KEY`.
+2. **Choose your credentials.**
+   - **Sign-in enabled:** Sign in at `/auth/account` and create a named API key (copy the secret when it appears), or obtain an OAuth access token via browser PKCE.
+   - **Sign-in disabled:** Use the trip ID itself as the bearer token for trip calls, and omit `Authorization` for bootstrap calls (`trip.create` and `place.search`).
+3. **Read a trip snapshot.** Send a JSON-RPC 2.0 `POST` request to `/api/v1/rpc`.
 
-Send one JSON-RPC 2.0 request to `POST /api/v1/rpc`. With sign-in enabled, send an OAuth access token or API key in `Authorization: Bearer` and select a trip with `X-PaceNotes-Trip-Id`. `trip.create` and `place.search` need a credential but not a trip ID. With sign-in disabled, use the old format instead: send `Authorization: Bearer <tripId>` for trip calls and no credential for bootstrap calls. Read the contract at `GET /api/v1/openrpc.json`. Its source is `app/openrpc.json`.
+   With sign-in enabled:
+
+   ```sh
+   curl -sS "$PACENOTES_URL/api/v1/rpc" \
+     -H 'Content-Type: application/json' \
+     -H "Authorization: Bearer $PACENOTES_API_KEY" \
+     -H "X-PaceNotes-Trip-Id: $PACENOTES_TRIP_ID" \
+     --data '{"jsonrpc":"2.0","id":1,"method":"trip.read","params":{"select":{"kind":"snapshot"}}}'
+   ```
+
+   With sign-in disabled, send `-H "Authorization: Bearer $PACENOTES_TRIP_ID"` and omit `X-PaceNotes-Trip-Id`.
+4. **Search for a place or create a trip.** Neither `place.search` nor `trip.create` needs `X-PaceNotes-Trip-Id`. If sign-in is on, still send your bearer token. For `trip.create`, supply `idempotencyKey`, `startDate`, `endDate`, and `destination.placeId`. You can also supply an IANA `timeZone`.
+
+## Use clients safely
+
+- **Protect secrets and URLs.** Use HTTPS outside a local machine. Keep trip IDs, credentials, headers, and MCP URLs out of logs, query strings, and public issues.
+- **Check JSON-RPC error payloads, not HTTP status alone.** A JSON-RPC error can return a non-2xx HTTP status; always parse the JSON-RPC envelope.
+- **Send versions on writes and handle conflicts.** Pass the record's `expected` version on updates and removals, and `orderExpected` on `item.move`. On `CONFLICT` (`-32009`), inspect `data.current` and `data.version` (both `null` if removed) before deciding how to merge.
+- **Retry a creation with the same key.** Generate a new `idempotencyKey` for each new record. If you do not receive a response, send the same key and input rather than creating the record a second time.
+- **Handle daylight-saving ambiguities explicitly.** If an item time falls on a repeated clock time, the server returns `INVALID_PARAMS` (`-32602`) with both offsets in `data.offsets`. Retry with `timeChoice: "earlier"` or `"later"`.
+- **Acknowledge overpayments explicitly.** A payment above the outstanding balance requires `acknowledgeOverpayment: true`.
+- **Use authenticated transports for live notices.** In browsers, use `fetch` (not `EventSource` or browser `WebSocket`, which cannot send auth headers) against `GET /api/v1/events`. Native clients can use `GET /api/v1/events` or `/api/v1/ws` with the same headers as an RPC call.
+- **Refetch after every disconnect.** Live streams and `pacenotes://trip/changes` have no replay and are not a durable history. After any disconnect, call `trip.read` with `{"select":{"kind":"snapshot"}}` and then listen again.
+- **Revoke credentials at `/auth/account`.** Revoking an API key or OAuth grant immediately stops new requests and closes active streams. Signing out of the browser does not revoke independent API keys.
+
+## Connect with Remote MCP or the local stdio proxy
+
+### Remote MCP
+
+1. Point your MCP client to `/mcp/v1/bootstrap` (for `trip.create` and `place.search`) or `/mcp/v1/trips/<tripId>` (for one trip). Keep the trip MCP URL private.
+2. With sign-in enabled, supply an API key or complete browser OAuth (interactive clients discover the server from the `401` `WWW-Authenticate` resource metadata URL, register, and use authorization code + PKCE).
+3. For browser-based MCP clients, add the exact client origin to `PACENOTES_EXTERNAL_ALLOWED_ORIGINS`. Server clients without an `Origin` header do not need an allowlist entry.
+
+### Local stdio proxy (`pacenotes-mcp`)
+
+1. Download the release executable for your platform (`SHA256SUMS` is attached to tagged releases) and verify its checksum before use.
+2. Configure your MCP host to run `pacenotes-mcp` with these environment variables:
+   - `PACENOTES_MCP_BASE_URL`: your HTTPS server origin, **not** a trip URL (HTTP is supported only on loopback).
+   - `PACENOTES_MCP_TRIP_ID`: the ID from a known trip URL. For bootstrap (`trip.create` and `place.search`) instead, set `PACENOTES_MCP_BOOTSTRAP=1` (or pass `--bootstrap`) and omit `PACENOTES_MCP_TRIP_ID`.
+   - `PACENOTES_API_KEY` (optional): an API key from `/auth/account` passed through your host's secret environment settings for unattended use. An invalid key does not fall back to browser login.
+3. Without `PACENOTES_API_KEY`, a server that requires OAuth opens sign-in and consent in your default browser. Keep the proxy running on the same machine as the browser so the loopback callback can reach it.
+4. **Only if you accept plaintext storage** when no OS credential store is available, set `PACENOTES_MCP_ALLOW_PLAINTEXT=1` to permit a private file fallback (`~/.pacenotes-mcp/` on Unix, `.pacenotes-mcp` in your Windows user profile) and protect backups of that directory.
+5. To forget local authorization, stop all proxies for that server and run `pacenotes-mcp --logout` with `PACENOTES_MCP_BASE_URL` set (no trip ID or plaintext opt-in is needed). If the OS store is locked, unlock it and repeat. Logout does not unset `PACENOTES_API_KEY` or revoke a server grant; revoke access at `/auth/account`.
+
+Run `pacenotes-mcp --help` for usage. To build locally:
 
 ```sh
-curl -sS "$PACENOTES_URL/api/v1/rpc" \
-  -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer $PACENOTES_API_KEY" \
-  -H "X-PaceNotes-Trip-Id: $PACENOTES_TRIP_ID" \
-  --data '{"jsonrpc":"2.0","id":1,"method":"trip.read","params":{"select":{"kind":"snapshot"}}}'
+pnpm --dir app build:mcp-cli --target=bun-linux-x64 --outfile=dist/pacenotes-mcp-linux-x64
 ```
 
-`trip.create` needs `idempotencyKey`, `startDate`, `endDate`, and `destination.placeId`. An optional `timeZone` overrides the time zone from Google Place Details. Without it, the server reads `timeZone.id` with the server-only Places API (New) key. A server key is also needed for `place.search`. Google Place Details time zone data can incur a paid Pro SKU charge. Set Google project quotas and billing alerts. The server returns only saved Place IDs in trip reads, not transient Google names or coordinates.
+## Choose a source SDK
 
-A snapshot contains `days`, `order`, `items`, `friends`, `expenses`, and `settlements`, plus trip settings. These are saved records, not a derived day view. `trip.read` also accepts `items`, `item`, `tripmates`, `tripmate`, `expenses`, `expense`, `payments`, `payment`, and `finance` selectors. List selectors accept `limit` up to 100 and an opaque `cursor`; the result has `records` and `nextCursor`. `finance` returns balances and suggested payments, not a money transfer.
+No SDK is published to a package registry. Each client speaks JSON-RPC v1, keeps no second trip state store, and does not open a browser or store refresh tokens. Pass a raw API key, an OAuth access token, or a function that returns the current token.
 
-Named changes are `trip.update`, `trip.setDates`, `trip.changeCurrency`, `item.create`, `item.update`, `item.move`, `item.reorder`, `item.remove`, `tripmate.create`, `tripmate.update`, `tripmate.remove`, `expense.create`, `expense.update`, `expense.remove`, `payment.create`, `payment.update`, and `payment.remove`. The OpenRPC contract defines every field. Creates need a caller-generated 16-128 character `idempotencyKey`. The server retains the result for 24 hours and returns it on a retry with the same input. A different input with the same key returns a conflict. A tripmate can be removed only if no financial record uses it. Item removal keeps an attached expense and clears its item link. A payment above the outstanding amount needs `acknowledgeOverpayment: true`.
-
-Each edited record has a `version`. Send its `expected` version on a change. An item move also needs `orderExpected`. A stale write returns `CONFLICT` with `data.current` and `data.version`; a removed record returns null for both. Unrelated record changes do not make an item version stale. Times use the trip IANA time zone. A daylight-saving gap is invalid. An ambiguous time returns `INVALID_PARAMS` with both values in `data.offsets`; retry with `timeChoice: "earlier"` or `"later"`. This choice stays with the item. A time-zone change keeps local clock times and checks them again.
-
-Errors use JSON-RPC codes `-32602` for invalid parameters, `-32003` for forbidden access, `-32004` for a missing trip or record, `-32009` for a conflict, `-32029` for a rate limit, and `-32052` for an unavailable provider. A malformed JSON request uses `-32700`. Do not use an HTTP status alone to identify a JSON-RPC error.
-
-### Live notices
-
-`GET /api/v1/events` sends SSE `trip.changed` events. Use `fetch`, not `EventSource`, to send the same headers as a trip RPC call. Native clients can set those headers on `/api/v1/ws` for JSON-RPC calls and notifications. Browser WebSocket cannot set them. Use HTTP and SSE in a browser. WebSocket checks the configured Origin allowlist; SSE allows cross-origin fetch. Do not put credentials or trip IDs in query strings.
-
-A notice has `trip` and `order` flags and changed IDs in `items`, `tripmates`, `expenses`, and `payments`. It does not contain full records. There is no replay. After any disconnect, read a fresh snapshot and then listen again.
-
-## Remote MCP
-
-For creation and place search use `/mcp/v1/bootstrap`. For one trip use `/mcp/v1/trips/<tripId>`. With sign-in enabled, both require an API key or an OAuth access token. A `401` contains a `WWW-Authenticate` header with the server's resource metadata URL. Interactive clients discover the server, register, and use authorization code with PKCE in the browser. The OAuth resource is the server origin, not the trip URL. Keep the MCP URL private. Browser clients need an exact Origin in `PACENOTES_EXTERNAL_ALLOWED_ORIGINS`; server clients without an Origin do not.
-
-For unattended access, sign in to `/auth/account` and create a named key. Copy the secret when it appears. Keys expire (90 days by default). Keys and grants permit all external operations on known trip URLs, not only read access. OAuth access tokens last 15 minutes. Refresh tokens rotate and expire after 30 days without use. Revoke a key or an OAuth grant from the account page to stop new requests and close its active streams. Signing out of the browser does not revoke independent keys.
-
-The remote server supports MCP `2026-07-28` with `server/discover`, tools, resources, and `subscriptions/listen`. It also supports `2025-11-25` with `initialize`, a session ID, resource subscription, and GET SSE. Trip tools use the same names and JSON fields as JSON-RPC. The `pacenotes://trip/changes` resource holds the most recent changed IDs while a listener is active. Modern listeners first receive `notifications/subscriptions/acknowledged`, then `notifications/resources/updated`. Older clients use `resources/subscribe` and a session GET stream. A client without subscriptions can read the resource and call `trip.read` again. Do not use the change resource as a durable history.
-
-### Local stdio client
-
-Tagged releases attach unsigned standalone executables and `SHA256SUMS`:
-
-- `pacenotes-mcp-linux-x64`
-- `pacenotes-mcp-macos-x64`
-- `pacenotes-mcp-macos-arm64`
-- `pacenotes-mcp-windows-x64.exe`
-
-Check the checksum before use. The executable bridges stdin/stdout JSON-RPC to a running PaceNotes server. It forwards both supported MCP versions and resource notices. Give your MCP host these environment variables for the proxy command:
-
-- `PACENOTES_MCP_BASE_URL`: your HTTPS server origin, **not** a trip URL. HTTP is supported only on loopback.
-- `PACENOTES_MCP_TRIP_ID`: the ID from a known trip URL. For trip creation and place search instead, set `PACENOTES_MCP_BOOTSTRAP=1` (or pass `--bootstrap`) and omit the trip ID.
-- `PACENOTES_API_KEY`: optional. Supply a key from `/auth/account` through your host's secret environment settings for unattended use. An invalid key does not fall back to browser login.
-
-Without a key, a server that requires OAuth opens sign-in and consent in your default browser. Keep the proxy running on the same machine as the browser so the loopback callback can reach it. The proxy discovers the server, registers a public client, and uses authorization code + PKCE. The browser sees the server origin, not the trip URL. A server that does not challenge the request needs no login.
-
-Refresh tokens are cached per server in macOS Keychain, Linux Secret Service, or Windows Credential Manager. If unavailable, the proxy keeps the token in memory; the next process may need browser consent again. **Only if you accept plaintext storage**, set `PACENOTES_MCP_ALLOW_PLAINTEXT=1` to permit a fallback in your private `~/.pacenotes-mcp/` directory (`.pacenotes-mcp` in your Windows user profile). Protect backups of that directory. Access tokens stay in memory.
-
-To forget local authorization, stop proxies for the server and run `pacenotes-mcp --logout` with `PACENOTES_MCP_BASE_URL` set. No trip ID or plaintext opt-in is needed to remove the cache. If the OS store is locked, unlock it and repeat. Logout does not unset an environment API key or revoke a server grant; use `/auth/account` to revoke access immediately.
-
-Run `pacenotes-mcp --help` for usage. Example local build: `pnpm --dir app build:mcp-cli --target=bun-linux-x64 --outfile=dist/pacenotes-mcp-linux-x64`.
-
-## Source SDKs
-
-No SDK is published to a package registry. Each client uses JSON-RPC v1 methods and keeps no second trip state store.
-
-Pass a raw API key, an access token, or a function that returns the current token. The SDK does not open the browser or store refresh tokens. For example, in Node:
+Example in Node:
 
 ```ts
 const client = createPaceNotesClient({
@@ -77,8 +74,102 @@ const client = createPaceNotesClient({
 });
 ```
 
-- TypeScript: import `createPaceNotesClient` from `app/src/sdk/index.ts`. Browser code uses HTTP calls and `subscribeChanges` with authenticated fetch SSE. Node code can import `subscribeNodeWebSocket` from `app/src/sdk/node.ts`; it has authenticated WebSocket calls and notices. Both refetch a full snapshot after reconnect. The Node entry needs the app's exact `ws` dependency.
-- Python 3.11 or later: install `./sdk/python` from source. Use `async with PaceNotesClient(base_url, trip_id)` and named async methods, `events(transport="sse")`, or `events(transport="websocket")`. See [Python SDK](../sdk/python/README.md). It does not retry a write on its own.
-- Rust: add `sdk/rust` as a path dependency. Enable `reqwest` for Tokio or `cyper` for Compio. The Cyper feature selects Compio's polling driver; the application supplies a Compio runtime. Both clients have named async methods, authenticated SSE, and native WebSocket calls and notices. See [Rust SDK](../sdk/rust/README.md).
+- **TypeScript:** Import `createPaceNotesClient` from `app/src/sdk/index.ts` (HTTP RPC + fetch SSE via `subscribeChanges`). Node callers can also import `subscribeNodeWebSocket` from `app/src/sdk/node.ts` (requires the app's exact `ws` dependency). Both refetch a full snapshot after reconnect. See [TypeScript SDK](../app/src/sdk/README.md).
+- **Python (3.11+):** Install `./sdk/python` from source. Use `async with PaceNotesClient(base_url, trip_id)` with named async methods and `events(transport="sse")` or `events(transport="websocket")`. Does not retry writes automatically. See [Python SDK](../sdk/python/README.md).
+- **Rust:** Add `sdk/rust` as a path dependency and enable `reqwest` (Tokio) or `cyper` (Compio, polling driver; application supplies the Compio runtime). Both clients provide named async methods, authenticated SSE, and native WebSocket calls and notices. See [Rust SDK](../sdk/rust/README.md).
 
-Python and Rust use API major version 1 and can release on separate schedules. The OpenRPC document is the wire contract. Build a client against that contract, not the browser's transient map data.
+Build any custom client against `app/openrpc.json`, not the browser's transient map data.
+
+---
+
+## Reference
+
+### Runtime model and limits
+
+- **Storage and durability:** Live trip content lives in Yjs and persists to PostgreSQL. An API write completes when the live Yjs document accepts it; it does not wait for a PostgreSQL flush.
+- **No hard deletion:** External API and MCP interfaces do not offer hard trip deletion.
+- **Trip limits:** 30 days, 500 places, and 10 editors per trip.
+- **Google Places data:** Trip reads return only saved Google Place IDs, never transient Google names or coordinates. `trip.create` without an explicit `timeZone` reads `timeZone.id` via Google Place Details (New) using the server-only key, which can incur a paid Pro SKU charge; set Google project quotas and billing alerts. `place.search` also requires the server-only Places key.
+
+### Endpoints and API versions
+
+| Interface | Path | Protocol / Version | Browser Origin policy |
+| --- | --- | --- | --- |
+| JSON-RPC HTTP | `POST /api/v1/rpc` | JSON-RPC 2.0, API v1 (`1.0.0`) | Allows cross-origin fetch |
+| Live notices (SSE) | `GET /api/v1/events` | SSE (`trip.changed`), API v1 | Allows cross-origin fetch |
+| Live RPC & notices (WS) | `GET /api/v1/ws` | JSON-RPC 2.0 over WebSocket, API v1 | Enforces `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` |
+| Wire contract | `GET /api/v1/openrpc.json` | OpenRPC `1.3.2`, contract `1.0.0` (`app/openrpc.json`) | Allows cross-origin fetch |
+| Remote MCP (bootstrap) | `/mcp/v1/bootstrap` | MCP `2026-07-28` and `2025-11-25` | Enforces `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` |
+| Remote MCP (trip) | `/mcp/v1/trips/<tripId>` | MCP `2026-07-28` and `2025-11-25` | Enforces `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` |
+
+Python and Rust SDKs target API major version 1 and can release on separate schedules.
+
+### Authentication modes and headers
+
+| Server mode | Call scope | `Authorization` header | `X-PaceNotes-Trip-Id` header |
+| --- | --- | --- | --- |
+| Sign-in enabled | Trip calls & streams | `Bearer <OAuth access token or API key>` | `<tripId>` |
+| Sign-in enabled | Bootstrap (`trip.create`, `place.search`) | `Bearer <OAuth access token or API key>` | Omit |
+| Sign-in disabled | Trip calls & streams | `Bearer <tripId>` | Omit |
+| Sign-in disabled | Bootstrap (`trip.create`, `place.search`) | Omit | Omit |
+
+- **OAuth discovery:** On sign-in-enabled servers, an unauthenticated `401` response includes a `WWW-Authenticate` header pointing to the server's resource metadata URL. The OAuth resource is the server origin, not the trip URL.
+- **Credential scope:** API keys and OAuth grants permit all external operations on any trip whose URL/ID the caller knows, not only read access.
+- **Credential lifetimes:** API keys expire after 90 days by default. OAuth access tokens expire after 15 minutes. OAuth refresh tokens rotate and expire after 30 days without use.
+
+### JSON-RPC v1 methods and selectors
+
+Every field is defined in `app/openrpc.json`.
+
+- **Bootstrap methods** (no trip ID): `trip.create`, `place.search`.
+- **Read method:** `trip.read`
+  - Selectors: `snapshot`, `items`, `item`, `tripmates`, `tripmate`, `expenses`, `expense`, `payments`, `payment`, `finance`.
+  - `snapshot` returns saved records (`days`, `order`, `items`, `friends`, `expenses`, `settlements`) plus trip settings, not a derived day view.
+  - List selectors accept `limit` (up to `100`) and an opaque `cursor`, returning `records` and `nextCursor`.
+  - `finance` returns computed balances and suggested payments, not a money transfer.
+- **Mutation methods:**
+  - Trip: `trip.update`, `trip.setDates`, `trip.changeCurrency`
+  - Items: `item.create`, `item.update`, `item.move`, `item.reorder`, `item.remove`
+  - Tripmates: `tripmate.create`, `tripmate.update`, `tripmate.remove`
+  - Expenses: `expense.create`, `expense.update`, `expense.remove`
+  - Payments: `payment.create`, `payment.update`, `payment.remove`
+
+### Write, concurrency, and time rules
+
+- **Idempotency:** Each create method needs an `idempotencyKey` of 16 to 128 characters. For 24 hours, a retry with the same key and input returns the original result. A retry with different input returns `CONFLICT` (`-32009`).
+- **Optimistic concurrency:** Each editable record carries a `version`. Mutations require `expected`; `item.move` also requires `orderExpected`. Unrelated record changes do not make an item version stale. A stale write returns `CONFLICT` (`-32009`) with `data.current` and `data.version` (both `null` if the record was removed).
+- **Domain constraints:** A tripmate can be removed only if no financial record references it. Removing an item keeps any attached expense and clears its item link. A payment above the outstanding amount requires `acknowledgeOverpayment: true`.
+- **Time zones:** Item times use the trip's IANA time zone. Daylight-saving gaps are invalid. Ambiguous repeated times return `INVALID_PARAMS` (`-32602`) with both offsets in `data.offsets`; supplying `timeChoice: "earlier"` or `"later"` persists that choice with the item. Changing the trip time zone preserves local clock times and revalidates them.
+
+### JSON-RPC error codes
+
+| Code | Name | Meaning |
+| ---: | --- | --- |
+| `-32700` | Parse error | Malformed JSON request |
+| `-32602` | `INVALID_PARAMS` | Invalid parameters, DST gap, or ambiguous time (`data.offsets`) |
+| `-32003` | `FORBIDDEN` | Forbidden access |
+| `-32004` | `NOT_FOUND` | Missing trip or record |
+| `-32009` | `CONFLICT` | Stale version (`data.current`, `data.version`) or mismatched idempotency reuse |
+| `-32029` | `RATE_LIMIT` | Rate limit exceeded |
+| `-32052` | `PROVIDER_UNAVAILABLE` | Upstream provider unavailable |
+
+### Live notice payload and reconnect rules
+
+- **Notice shape (`trip.changed`):** Boolean flags `trip` and `order`, plus arrays of changed IDs in `items`, `tripmates`, `expenses`, and `payments`. Full records are not included.
+- **No replay:** Disconnected SSE or WebSocket streams do not replay missed notices. Clients must refetch a full snapshot (`trip.read`) after reconnecting.
+
+### MCP protocol and local proxy details
+
+- **MCP `2026-07-28`:** Supports `server/discover`, tools (same names and JSON fields as JSON-RPC v1), resources, and `subscriptions/listen`. Listeners receive `notifications/subscriptions/acknowledged`, followed by `notifications/resources/updated`.
+- **MCP `2025-11-25`:** Supports `initialize`, session IDs, `resources/subscribe`, and GET SSE.
+- **Change resource:** `pacenotes://trip/changes` holds the most recent changed IDs while a listener is active. Clients without subscriptions can read the resource and call `trip.read` again.
+- **Release binaries (unsigned, with `SHA256SUMS`):** `pacenotes-mcp-linux-x64`, `pacenotes-mcp-macos-x64`, `pacenotes-mcp-macos-arm64`, `pacenotes-mcp-windows-x64.exe`.
+- **Proxy credential storage:** Access tokens stay in memory only. Refresh tokens are cached per server in macOS Keychain, Linux Secret Service, or Windows Credential Manager; if unavailable, they stay in memory unless `PACENOTES_MCP_ALLOW_PLAINTEXT=1` is set (which falls back to `~/.pacenotes-mcp/` or `%USERPROFILE%\.pacenotes-mcp`).
+
+| Proxy environment variable | Purpose |
+| --- | --- |
+| `PACENOTES_MCP_BASE_URL` | Required. HTTPS server origin (HTTP on loopback only), never a trip URL. |
+| `PACENOTES_MCP_TRIP_ID` | Trip ID for trip-scoped mode. Mutually exclusive with bootstrap mode. |
+| `PACENOTES_MCP_BOOTSTRAP` | Set to `1` (or pass `--bootstrap`) for `trip.create` and `place.search`. |
+| `PACENOTES_API_KEY` | Optional API key for unattended use. Does not fall back to browser login on failure. |
+| `PACENOTES_MCP_ALLOW_PLAINTEXT` | Optional `1` opt-in for private plaintext refresh-token fallback. |
