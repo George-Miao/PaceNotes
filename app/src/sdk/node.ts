@@ -1,5 +1,5 @@
 import type WebSocket from "ws";
-import type { ExternalMethod } from "../features/external/contract";
+import type { ExternalMethod, TripChange } from "../features/external/contract";
 import {
   type ChangeCallbacks,
   type MethodParams,
@@ -23,11 +23,6 @@ export interface NodeSocketSubscription {
   close(): void;
 }
 
-interface PendingCall {
-  resolve(value: unknown): void;
-  reject(error: Error): void;
-}
-
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -44,10 +39,27 @@ export function subscribeNodeWebSocket(
   let timer: NodeJS.Timeout | undefined;
   let attempts = 0;
   let nextId = 0;
-  const pending = new Map<number, PendingCall>();
-  const notices: unknown[] = [];
+  const pending = new Map<number, PromiseWithResolvers<unknown>>();
+  const notices: TripChange[] = [];
 
-  const disconnect = (error: Error, instance: WebSocket) => {
+  async function send<M extends ExternalMethod>(
+    connection: WebSocket,
+    method: M,
+    params: MethodParams<M>,
+  ): Promise<MethodResult<M>> {
+    const id = ++nextId;
+    const request = JSON.stringify({ jsonrpc: "2.0", id, method, params });
+    const call = Promise.withResolvers<unknown>();
+    pending.set(id, call);
+    connection.send(request, (error) => {
+      if (!error) return;
+      pending.delete(id);
+      call.reject(error);
+    });
+    return parseRpcResponse(await call.promise, id, method, params);
+  }
+
+  const disconnect = (error: Error, instance?: WebSocket) => {
     if (socket !== instance) return;
     socket = undefined;
     ready = false;
@@ -77,6 +89,7 @@ export function subscribeNodeWebSocket(
       const instance = new WebSocketClient(url, { headers, followRedirects: false });
       socket = instance;
       instance.on("message", (data, binary) => {
+        if (socket !== instance) return;
         if (binary) {
           instance.close();
           return;
@@ -93,11 +106,7 @@ export function subscribeNodeWebSocket(
             const call = pending.get(message.id);
             if (!call) return;
             pending.delete(message.id);
-            try {
-              call.resolve(parseRpcResponse(message, message.id));
-            } catch (error) {
-              call.reject(error instanceof Error ? error : new Error("Invalid JSON-RPC response"));
-            }
+            call.resolve(message);
           }
         } catch {
           instance.close();
@@ -109,15 +118,16 @@ export function subscribeNodeWebSocket(
       });
       instance.once("close", () => disconnect(new Error("WebSocket disconnected"), instance));
       instance.once("open", () => {
-        // The socket is subscribed now. Read a snapshot before delivering queued notices.
-        void client.trip
-          .read({ select: { kind: "snapshot" } })
+        if (socket !== instance) return;
+        // Only RPC on this socket waits for the server to attach its change listener.
+        void send(instance, "trip.read", { select: { kind: "snapshot" } })
           .then((snapshot) => {
-            if (closed || socket !== instance) return;
+            if (socket !== instance) return;
+            if (snapshot.kind !== "snapshot") throw new Error("Invalid trip snapshot");
             attempts = 0;
             ready = true;
             callbacks.onRefetch(snapshot);
-            for (const notice of notices) callbacks.onChange(parseTripChange(notice));
+            for (const notice of notices) callbacks.onChange(notice);
             notices.length = 0;
           })
           .catch((error: unknown) => {
@@ -126,17 +136,7 @@ export function subscribeNodeWebSocket(
           });
       });
     } catch (error) {
-      if (closed) return;
-      callbacks.onDisconnect(
-        error instanceof Error ? error : new Error("WebSocket connection failed"),
-      );
-      if (closed) return;
-      timer = setTimeout(
-        () => {
-          void connect();
-        },
-        Math.min(30_000, 1_000 * 2 ** Math.min(attempts++, 5)),
-      );
+      disconnect(error instanceof Error ? error : new Error("WebSocket connection failed"));
     }
   };
   void connect();
@@ -146,20 +146,12 @@ export function subscribeNodeWebSocket(
       if (!ready || !socket || socket.readyState !== socket.OPEN) {
         return Promise.reject(new Error("WebSocket is not connected; wait for onRefetch"));
       }
-      const id = ++nextId;
-      const connection = socket;
-      return new Promise<MethodResult<M>>((resolve, reject) => {
-        pending.set(id, { resolve: (value) => resolve(value as MethodResult<M>), reject });
-        connection.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }), (error) => {
-          if (!error) return;
-          pending.delete(id);
-          reject(error);
-        });
-      });
+      return send(socket, method, params);
     },
     close() {
       closed = true;
       ready = false;
+      notices.length = 0;
       clearTimeout(timer);
       socket?.close();
       socket = undefined;

@@ -1,5 +1,6 @@
 //! Typed PaceNotes v1 JSON-RPC clients. Enable `reqwest` for Tokio or `cyper` for Compio.
-//! Clients do not retry writes or retain a trip snapshot. After reconnect, call `trip.read`.
+//! Clients do not retry writes or retain a trip snapshot. For live updates, use
+//! `subscribe_with_snapshot` or call `trip.read` on the new WebSocket.
 
 // Both clients expose the same named methods and a generic call::<Method> entry point.
 // Each named method accepts its complete by-name JSON-RPC params object.
@@ -11,6 +12,33 @@ macro_rules! client_methods {
             self.endpoints.require_secure()?;
             self.auth.set_token(token.as_ref())?;
             Ok(self)
+        }
+
+        /// Receive SSE notices without an initial read. There is no replay.
+        /// Use `subscribe_with_snapshot` to initialize or refresh a trip view.
+        pub async fn subscribe(&self, on_change: impl FnMut(TripChange)) -> Result<(), Error> {
+            let events = self.open_events().await?;
+            crate::sse::consume(events.bytes_stream(), on_change).await
+        }
+
+        /// Subscribe first, then read a snapshot. The open response buffers notices
+        /// until `on_snapshot` returns. Repeat this sequence after each disconnect.
+        pub async fn subscribe_with_snapshot(
+            &self,
+            on_snapshot: impl FnOnce(Snapshot, RecordVersions),
+            on_change: impl FnMut(TripChange),
+        ) -> Result<(), Error> {
+            let events = self.open_events().await?;
+            let read = self
+                .trip_read(TripReadParams {
+                    select: ReadSelector::Snapshot,
+                })
+                .await?;
+            let ReadResult::Snapshot { snapshot, versions } = read else {
+                return Err(Error::Protocol("expected a trip snapshot"));
+            };
+            on_snapshot(snapshot, versions);
+            crate::sse::consume(events.bytes_stream(), on_change).await
         }
 
         pub async fn trip_create(
@@ -124,6 +152,9 @@ pub use domain::*;
 pub use rpc::*;
 pub use wire::{Conflict, Error, RpcCode, RpcError};
 
+#[cfg(any(feature = "reqwest", feature = "cyper"))]
+#[macro_use]
+mod socket;
 #[cfg(feature = "cyper")]
 pub mod cyper_client;
 #[cfg(feature = "reqwest")]

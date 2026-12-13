@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from inspect import isawaitable
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
-from websockets.asyncio.client import connect
+from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
 from . import types as wire
@@ -19,6 +20,7 @@ from . import types as wire
 CallTransport = Literal["http", "websocket"]
 EventTransport = Literal["sse", "websocket"]
 Credential = str | Callable[[], str | Awaitable[str]]
+_SnapshotCallback = Callable[[wire.SnapshotRead], None | Awaitable[None]]
 
 _ERROR_NAMES = {
     -32602: "INVALID_PARAMS",
@@ -69,8 +71,8 @@ class ConflictError(PaceNotesError):
 class TransportError(Exception):
     """The network stream ended or the remote side sent invalid JSON-RPC data.
 
-    An event stream cannot replay missed changes. Refetch with ``trip_read``
-    after a disconnect, before starting a new event stream.
+    Streams do not replay changes. After a disconnect, start a new stream
+    with ``events(on_snapshot=...)`` to get a fresh snapshot first.
     """
 
 
@@ -103,6 +105,43 @@ def _change(value: object) -> wire.TripChange:
         if not isinstance(ids, list) or any(not isinstance(item, str) for item in ids):
             raise TransportError("Invalid trip.changed notification")
     return cast(wire.TripChange, value)
+
+
+def _request(method: wire.Method, params: Mapping[str, Any]) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": uuid.uuid4().hex, "method": method, "params": dict(params)}
+
+
+def _notice(message: object) -> wire.TripChange | None:
+    if (
+        isinstance(message, dict) and message.get("jsonrpc") == "2.0"
+        and message.get("method") == "trip.changed" and "id" not in message
+    ):
+        return _change(message.get("params"))
+    return None
+
+
+async def _socket_call(
+    socket: ClientConnection, request: dict[str, Any], pending: deque[wire.TripChange] | None = None,
+) -> object:
+    await socket.send(json.dumps(request))
+    while True:
+        message = _json(await socket.recv())
+        change = _notice(message)
+        if change is None:
+            return _result(message, request["id"])
+        if pending is not None:
+            pending.append(change)
+
+
+async def _deliver_snapshot(value: object, callback: _SnapshotCallback) -> None:
+    if (
+        not isinstance(value, dict) or value.get("kind") != "snapshot"
+        or not isinstance(value.get("snapshot"), dict) or not isinstance(value.get("versions"), dict)
+    ):
+        raise TransportError("Invalid trip.read snapshot")
+    result = callback(cast(wire.SnapshotRead, value))
+    if isawaitable(result):
+        await result
 
 
 class PaceNotesClient:
@@ -176,8 +215,7 @@ class PaceNotesClient:
             isinstance(params.get("idempotencyKey"), str) and _KEY.fullmatch(params["idempotencyKey"])
         ):
             raise ValueError("Create actions require a 16-128 character idempotencyKey")
-        request_id = uuid.uuid4().hex
-        request = {"jsonrpc": "2.0", "id": request_id, "method": method, "params": dict(params)}
+        request = _request(method, params)
         if transport == "http":
             headers = await self._headers()
             try:
@@ -189,7 +227,7 @@ class PaceNotesClient:
             if not response.content:
                 raise TransportError(f"PaceNotes HTTP returned {response.status_code} without JSON-RPC")
             value = _json(response.content)
-            result = _result(value, request_id)
+            result = _result(value, request["id"])
             if response.is_error:
                 raise TransportError(f"PaceNotes HTTP returned {response.status_code}")
             return result
@@ -197,22 +235,19 @@ class PaceNotesClient:
             headers = await self._headers()
             try:
                 async with _DirectConnect(self._ws_url(), additional_headers=headers) as socket:
-                    await socket.send(json.dumps(request))
-                    while True:
-                        message = _json(await socket.recv())
-                        # A notification can arrive while waiting for a call result.
-                        if isinstance(message, dict) and message.get("method") == "trip.changed" and "id" not in message:
-                            continue
-                        return _result(message, request_id)
+                    return await _socket_call(socket, request)
             except (OSError, TimeoutError, WebSocketException) as exc:
                 raise TransportError("PaceNotes WebSocket disconnected") from exc
         raise ValueError("transport must be 'http' or 'websocket'")
 
-    async def events(self, *, transport: EventTransport = "sse") -> AsyncIterator[wire.TripChange]:
-        """Yield changed record IDs. On any disconnect, refetch trip.read.
+    async def events(
+        self, *, transport: EventTransport = "sse", on_snapshot: _SnapshotCallback | None = None,
+    ) -> AsyncIterator[wire.TripChange]:
+        """Yield changed record IDs. Streams do not reconnect or replay changes.
 
-        This stream does not reconnect or replay changes. A new ``events`` call
-        opens a fresh stream after the caller has refetched its trip data.
+        Set ``on_snapshot`` to read a snapshot after the server subscribes.
+        The stream buffers notices until the sync or async callback completes.
+        After a disconnect, call ``events`` again with the same callback.
         """
         if self._closed:
             raise RuntimeError("PaceNotesClient is closed")
@@ -227,8 +262,14 @@ class PaceNotesClient:
                     headers=headers,
                     timeout=None,
                 ) as response:
-                    if not response.is_success:
+                    if response.status_code != 200:
                         raise TransportError(f"PaceNotes SSE returned {response.status_code}")
+                    if on_snapshot is not None:
+                        # The server sends headers after it subscribes. The open
+                        # response buffers notices during the separate HTTP read.
+                        await _deliver_snapshot(
+                            await self.trip_read({"select": {"kind": "snapshot"}}), on_snapshot,
+                        )
                     event = ""
                     data: list[str] = []
                     async for line in response.aiter_lines():
@@ -240,23 +281,29 @@ class PaceNotesClient:
                             event = line[6:].lstrip(" ")
                         elif line.startswith("data:"):
                             data.append(line[5:].lstrip(" "))
-                    raise TransportError("PaceNotes SSE stream disconnected; refetch trip.read")
+                    raise TransportError("PaceNotes SSE stream disconnected")
             except httpx.HTTPError as exc:
-                raise TransportError("PaceNotes SSE stream disconnected; refetch trip.read") from exc
+                raise TransportError("PaceNotes SSE stream disconnected") from exc
         elif transport == "websocket":
             headers = await self._headers()
             try:
                 async with _DirectConnect(self._ws_url(), additional_headers=headers) as socket:
+                    if on_snapshot is not None:
+                        # The server waits for the subscription before it handles
+                        # RPCs on this socket. The handshake alone is not enough.
+                        pending: deque[wire.TripChange] = deque()
+                        request = _request("trip.read", {"select": {"kind": "snapshot"}})
+                        await _deliver_snapshot(await _socket_call(socket, request, pending), on_snapshot)
+                        while pending:
+                            yield pending.popleft()
                     async for raw in socket:
-                        message = _json(raw)
-                        if (
-                            isinstance(message, dict) and message.get("jsonrpc") == "2.0"
-                            and message.get("method") == "trip.changed" and "id" not in message
-                        ):
-                            yield _change(message.get("params"))
-                    raise TransportError("PaceNotes WebSocket disconnected; refetch trip.read")
+                        change = _notice(_json(raw))
+                        if change is None:
+                            raise TransportError("Unexpected WebSocket response")
+                        yield change
+                    raise TransportError("PaceNotes WebSocket disconnected")
             except (OSError, TimeoutError, WebSocketException) as exc:
-                raise TransportError("PaceNotes WebSocket disconnected; refetch trip.read") from exc
+                raise TransportError("PaceNotes WebSocket disconnected") from exc
         else:
             raise ValueError("transport must be 'sse' or 'websocket'")
 

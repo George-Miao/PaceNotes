@@ -10,6 +10,7 @@ Use the `pacenotes` crate from source to call PaceNotes JSON-RPC v1. Choose `Req
 
    ```toml
    pacenotes = { path = "../sdk/rust", default-features = false, features = ["reqwest"] }
+   tokio = { version = "1", features = ["net", "rt"] }
    ```
 
    For Compio (`cyper`), enable `features = ["cyper"]` instead and add `compio-runtime = "0.12.6"` to your application. Select only one backend feature to keep the dependency graph small.
@@ -21,11 +22,20 @@ Use the `pacenotes` crate from source to call PaceNotes JSON-RPC v1. Choose `Req
    ```rust
    use pacenotes::{ReadResult, ReadSelector, ReqwestClient, TripReadParams};
 
+   fn main() -> Result<(), Box<dyn std::error::Error>> {
+       tokio::runtime::Builder::new_current_thread()
+           .enable_all()
+           .build()?
+           .block_on(read_trip())
+   }
+
    async fn read_trip() -> Result<(), Box<dyn std::error::Error>> {
        let base = std::env::var("PACENOTES_URL")?;
        let trip_id = std::env::var("PACENOTES_TRIP_ID")?;
-       let client = ReqwestClient::new(&base, Some(trip_id))?
-           .with_credential(std::env::var("PACENOTES_CREDENTIAL")?)?;
+       let mut client = ReqwestClient::new(&base, Some(trip_id))?;
+       if let Ok(token) = std::env::var("PACENOTES_CREDENTIAL") {
+           client = client.with_credential(token)?;
+       }
        let read = client
            .trip_read(TripReadParams { select: ReadSelector::Snapshot })
            .await?;
@@ -45,8 +55,10 @@ Use the `pacenotes` crate from source to call PaceNotes JSON-RPC v1. Choose `Req
        let base = std::env::var("PACENOTES_URL")?;
        let trip_id = std::env::var("PACENOTES_TRIP_ID")?;
        compio_runtime::Runtime::new()?.block_on(async {
-           let client = CyperClient::new(&base, Some(trip_id))?
-               .with_credential(std::env::var("PACENOTES_CREDENTIAL")?)?;
+           let mut client = CyperClient::new(&base, Some(trip_id))?;
+           if let Ok(token) = std::env::var("PACENOTES_CREDENTIAL") {
+               client = client.with_credential(token)?;
+           }
            let read = client
                .trip_read(TripReadParams { select: ReadSelector::Snapshot })
                .await?;
@@ -60,16 +72,42 @@ Use the `pacenotes` crate from source to call PaceNotes JSON-RPC v1. Choose `Req
    ```
 
 3. **Bootstrap without a trip ID.** Construct a client with `None` as `trip_id` to call `trip_create` or `place_search`.
-4. **Subscribe to live notices or open a native WebSocket.**
-   - **SSE:** Call `client.subscribe(|change| { ... }).await`.
-   - **WebSocket:** Call `let mut socket = client.websocket().await?;`, then make typed calls with `socket.call::<TripRead>(params).await?` and read changed-ID notices with `socket.next_notice().await?`.
-   - After any disconnect, call `client.trip_read(TripReadParams { select: ReadSelector::Snapshot }).await?` before listening again.
+4. **Subscribe before you read the live snapshot.** There is no replay. Use one of these functions with the client above. For Compio, replace `ReqwestClient` with `CyperClient`.
+
+   ```rust
+   use pacenotes::{Error, ReadResult, ReadSelector, ReqwestClient, TripRead, TripReadParams};
+
+   async fn watch_sse(client: &ReqwestClient) -> Result<(), Error> {
+       client.subscribe_with_snapshot(
+           |snapshot, _versions| println!("Trip has {} days", snapshot.days.len()),
+           |change| println!("Changed items: {}", change.items.len()),
+       ).await
+   }
+
+   async fn watch_socket(client: &ReqwestClient) -> Result<(), Error> {
+       let mut socket = client.websocket().await?;
+       let read = socket.call::<TripRead>(TripReadParams {
+           select: ReadSelector::Snapshot,
+       }).await?;
+       let ReadResult::Snapshot { snapshot, .. } = read else {
+           return Err(Error::Protocol("expected a trip snapshot"));
+       };
+       println!("Trip has {} days", snapshot.days.len());
+       loop {
+           let change = socket.next_notice().await?;
+           println!("Changed items: {}", change.items.len());
+       }
+   }
+   ```
+
+   After each disconnect, call the watch function again. Use the notices to read the records that changed.
 
 ## Use the client safely
 
 - **Protect secrets and origins.** Use a trusted HTTPS origin (HTTP is allowed only for `localhost`, `127.0.0.1`, or `[::1]`). Never log credentials, trip IDs, or full trip URLs.
 - **Pass raw tokens or a credential provider.** Use `.with_credential(token)?` or `.with_credential_provider(provider)?` on servers with sign-in configured. Do not include a `Bearer ` prefix or pass a refresh token. A synchronous token store can return `std::future::ready(result)`. Omit both credential methods only for legacy servers without sign-in.
-- **Handle write conflicts.** Neither client retries writes or stores a trip snapshot. For each new record, generate an `idempotency_key` of 16 to 128 characters. Reuse it only for an exact retry. If `Error::Rpc(err)` has `err.kind() == RpcCode::Conflict`, use `err.conflict::<T>()` to read the current record.
+- **Protect retries.** For `trip_create` without sign-in, generate a random UUID v4 or a random base64url `idempotency_key` of 32 to 128 characters. For signed-in calls and records in a trip, use 16 to 128 characters. Use a new key for each creation. Reuse it only for an exact retry.
+- **Handle write conflicts.** Neither client retries writes or stores a trip snapshot. If `Error::Rpc(err)` has `err.kind() == RpcCode::Conflict`, use `err.conflict::<T>()` to read the current record.
 - **Run isolated backend tests:**
 
   ```sh
@@ -113,11 +151,13 @@ Both `ReqwestClient` and `CyperClient` expose all 20 JSON-RPC v1 methods from [o
 - **Payments:** `payment_create`, `payment_update`, `payment_remove`
 
 - **WebSocket multiplexing:** `socket.call::<M>(params)` allows a single in-flight request per socket; `trip.changed` notices arriving during a call are queued and returned by `socket.next_notice()`. Call `socket.close().await` to close the socket cleanly.
+- **Cancellation:** If you cancel a WebSocket call in progress, the SDK drops the connection. Further calls and `next_notice()` return `Error::Disconnected`. Open a new socket. The server can still apply a write even if you did not receive the reply.
 
 ### Reconnect and stream rules
 
-- Neither `subscribe` (SSE) nor `websocket` reconnects automatically or replays missed notices.
-- When the remote peer closes a stream or socket, the client returns `Err(Error::Disconnected)`. Refetch a full snapshot with `trip_read` before subscribing or listening again.
+- Neither transport reconnects or replays notices. On a disconnect, open a new subscription and get a new snapshot. Do not read the snapshot before you subscribe.
+- **SSE:** `subscribe_with_snapshot` waits for the server to accept the subscription before it requests a snapshot. It delivers buffered notices after the snapshot callback returns. Use `subscribe` only if you need notices without a snapshot.
+- **WebSocket:** The handshake does not confirm that the subscription is ready. Request the snapshot on the **same socket**. The server waits for the subscription before it processes the call. The SDK queues notices until you call `next_notice()`.
 
 ### Errors
 

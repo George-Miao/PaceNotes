@@ -2,9 +2,20 @@ import { once } from "node:events";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { expect, it, onTestFinished } from "vitest";
 import { WebSocketServer } from "ws";
+import { versions } from "../features/external/state.server";
+import { createInitialSnapshot } from "../features/trip/model";
+import type { ChangeCallbacks } from "./index";
 import { createPaceNotesClient, subscribeNodeWebSocket } from "./node";
 
 const tripId = "known-trip-0123456789";
+const snapshot = createInitialSnapshot(tripId, {
+  startDate: "2027-01-01",
+  endDate: "2027-01-02",
+  destination: { placeId: "destination" },
+  timeZone: "UTC",
+});
+const result = { kind: "snapshot", snapshot, versions: versions(snapshot) };
+const change = { trip: true, order: false, items: [], tripmates: [], expenses: [], payments: [] };
 
 async function listen(server: Server) {
   server.listen(0, "127.0.0.1");
@@ -56,10 +67,34 @@ it("does not fall back to a trip bearer when a token provider has no current tok
   );
 });
 
+it.each([
+  { kind: "snapshot", snapshot, versions: { ...result.versions, trip: "invalid" } },
+  { kind: "items", records: [], nextCursor: null },
+])("rejects an invalid or mismatched $kind result for a snapshot read", async (invalid) => {
+  const client = createPaceNotesClient({
+    baseUrl: "https://planner.example/",
+    tripId,
+    fetch: async (input, init) => {
+      const { id } = await new Request(input, init).json();
+      return Response.json({ jsonrpc: "2.0", id, result: invalid });
+    },
+  });
+  await expect(client.trip.read({ select: { kind: "snapshot" } })).rejects.toThrow(
+    "Invalid JSON-RPC result",
+  );
+});
+
 it.each(["sse", "websocket"] as const)(
-  "gets the current token for each %s connection and snapshot, including reconnect",
+  "subscribes before the snapshot, queues notices, and refreshes the token on %s reconnect",
   async (transport) => {
     const seen: unknown[] = [];
+    const reads: unknown[] = [];
+    const delivered: unknown[] = [];
+    const answer = (body: string) => {
+      const { id, method, params } = JSON.parse(body);
+      reads.push({ method, params });
+      return JSON.stringify({ jsonrpc: "2.0", id, result });
+    };
     const record = (request: IncomingMessage) => {
       seen.push([
         request.url,
@@ -72,19 +107,21 @@ it.each(["sse", "websocket"] as const)(
       record(request);
       if (request.url === "/api/v1/events") {
         response.writeHead(200, { "Content-Type": "text/event-stream" });
-        response.flushHeaders();
+        response.write(`event: trip.changed\ndata: ${JSON.stringify(change)}\n\n`);
         disconnect = () => response.end();
         return;
       }
       let body = "";
       for await (const chunk of request) body += chunk;
-      response.end(
-        JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(body).id, result: { kind: "snapshot" } }),
-      );
+      response.end(answer(body));
     });
     const sockets = new WebSocketServer({ server, path: "/api/v1/ws" });
     sockets.on("connection", (socket, request) => {
       record(request);
+      socket.on("message", (data) => {
+        socket.send(JSON.stringify({ jsonrpc: "2.0", method: "trip.changed", params: change }));
+        socket.send(answer(data.toString()));
+      });
       disconnect = () => socket.close();
     });
     const baseUrl = await listen(server);
@@ -96,17 +133,18 @@ it.each(["sse", "websocket"] as const)(
     });
     const reconnected = Promise.withResolvers<void>();
     let reconnecting = false;
-    const callbacks = {
-      onChange() {},
-      onDisconnect(error: Error) {
-        if (!reconnecting) reconnected.reject(error);
-      },
-      onRefetch() {
+    const callbacks: ChangeCallbacks = {
+      onChange(notice) {
+        delivered.push(notice);
         if (reconnecting) reconnected.resolve();
-        else {
-          reconnecting = true;
-          disconnect?.();
-        }
+        else disconnect?.();
+      },
+      onDisconnect(error) {
+        if (reconnecting || !delivered.length) reconnected.reject(error);
+        reconnecting = true;
+      },
+      onRefetch(snapshot) {
+        delivered.push(snapshot);
       },
     };
     const subscription =
@@ -120,15 +158,54 @@ it.each(["sse", "websocket"] as const)(
       await stop(server);
     });
     await reconnected.promise;
-    const path = transport === "sse" ? "/api/v1/events" : "/api/v1/ws";
-    expect(seen).toEqual([
-      [path, "Bearer token-1", tripId],
-      ["/api/v1/rpc", "Bearer token-2", tripId],
-      [path, "Bearer token-3", tripId],
-      ["/api/v1/rpc", "Bearer token-4", tripId],
-    ]);
+    const read = { method: "trip.read", params: { select: { kind: "snapshot" } } };
+    expect(reads).toEqual([read, read]);
+    expect(delivered).toEqual([result, change, result, change]);
+    const paths =
+      transport === "sse"
+        ? ["/api/v1/events", "/api/v1/rpc", "/api/v1/events", "/api/v1/rpc"]
+        : ["/api/v1/ws", "/api/v1/ws"];
+    expect(seen).toEqual(paths.map((path, i) => [path, `Bearer token-${i + 1}`, tripId]));
   },
 );
+
+it("validates each WebSocket result against its pending call, even out of order", async () => {
+  const server = createServer();
+  const sockets = new WebSocketServer({ server });
+  sockets.on("connection", (socket) => {
+    let removeId: number | undefined;
+    socket.on("message", (data) => {
+      const { id, method } = JSON.parse(data.toString());
+      if (method === "item.remove") {
+        removeId = id;
+        return;
+      }
+      socket.send(JSON.stringify({ jsonrpc: "2.0", id, result }));
+      if (removeId !== undefined)
+        socket.send(JSON.stringify({ jsonrpc: "2.0", id: removeId, result: { removed: true } }));
+    });
+  });
+  const client = createPaceNotesClient({ baseUrl: await listen(server), tripId });
+  const ready = Promise.withResolvers<void>();
+  const subscription = subscribeNodeWebSocket(client, {
+    onChange() {},
+    onRefetch: () => ready.resolve(),
+    onDisconnect: ready.reject,
+  });
+  onTestFinished(async () => {
+    subscription.close();
+    for (const socket of sockets.clients) socket.terminate();
+    sockets.close();
+    await stop(server);
+  });
+  await ready.promise;
+  const remove = subscription.call("item.remove", { id: "item", expected: "0".repeat(64) });
+  const read = subscription.call("trip.read", { select: { kind: "snapshot" } });
+  await Promise.all([
+    expect(remove).rejects.toThrow("Invalid JSON-RPC result"),
+    expect(read).resolves.toEqual(result),
+  ]);
+});
 
 it.each(["rpc", "sse", "websocket"] as const)(
   "does not follow a %s redirect to another origin",

@@ -8,7 +8,7 @@ use std::{
 use compio_ws::tungstenite::{Message, client::IntoClientRequest};
 use futures_util::{StreamExt, future::LocalBoxFuture};
 
-use crate::{auth::Auth, sse::Decoder, wire, *};
+use crate::{auth::Auth, wire, *};
 
 type Provider = Box<dyn Fn() -> LocalBoxFuture<'static, Result<String, Error>>>;
 
@@ -82,9 +82,7 @@ impl Client {
 
     client_methods!();
 
-    /// Consume Cyper's SSE byte stream until it closes or the caller cancels this future.
-    /// After reconnect, call `trip.read`; notices do not carry full records or replay.
-    pub async fn subscribe(&self, mut on_change: impl FnMut(TripChange)) -> Result<(), Error> {
+    async fn open_events(&self) -> Result<cyper::Response, Error> {
         self.auth.require_trip()?;
         let send = self
             .http
@@ -93,21 +91,14 @@ impl Client {
             .header("accept", "text/event-stream")
             .map_err(|_| Error::Configuration("request header is invalid"))?;
         let reply = self.send(send).await?;
-        if !reply.status().is_success() {
+        if reply.status() != http::StatusCode::OK {
             return Err(Error::HttpStatus(reply.status().as_u16()));
         }
-        let mut decoder = Decoder::default();
-        let mut stream = reply.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            decoder.push(
-                &chunk.map_err(|_| Error::Transport("SSE stream failed"))?,
-                &mut on_change,
-            )?;
-        }
-        Err(Error::Disconnected)
+        Ok(reply)
     }
 
     /// Connect a native JSON-RPC WebSocket with the same trip identity as HTTP calls.
+    /// For live updates, request a snapshot on this socket before `next_notice`.
     pub async fn websocket(&self) -> Result<Socket, Error> {
         let mut request = self
             .endpoints
@@ -119,70 +110,8 @@ impl Client {
         let (stream, _) = compio_ws::connect_async(request)
             .await
             .map_err(|_| Error::Transport("WebSocket connection failed"))?;
-        Ok(Socket {
-            stream,
-            next_id: 1,
-            notices: VecDeque::new(),
-        })
+        Ok(Socket::new(stream))
     }
 }
 
-pub struct Socket {
-    stream: compio_ws::WebSocketStream<compio_net::TcpStream>,
-    next_id: u64,
-    notices: VecDeque<TripChange>,
-}
-
-impl Socket {
-    /// Calls use a single in-flight request per socket. Notices received during a call are queued.
-    pub async fn call<M: Method>(&mut self, params: M::Params) -> Result<M::Result, Error> {
-        let id = self.next_id;
-        self.next_id += 1;
-        let text = String::from_utf8(wire::request::<M>(id, &params)?)
-            .map_err(|_| Error::Protocol("outgoing JSON is not UTF-8"))?;
-        self.stream
-            .send(Message::Text(text.into()))
-            .await
-            .map_err(|_| Error::Transport("WebSocket send failed"))?;
-        loop {
-            let frame = self.next_frame().await?.into_data();
-            if wire::is_notice(&frame)? {
-                self.notices.push_back(wire::notice(&frame)?);
-            } else {
-                return wire::response(id, &frame);
-            }
-        }
-    }
-
-    pub async fn next_notice(&mut self) -> Result<TripChange, Error> {
-        if let Some(change) = self.notices.pop_front() {
-            return Ok(change);
-        }
-        let frame = self.next_frame().await?.into_data();
-        if wire::is_notice(&frame)? {
-            wire::notice(&frame)
-        } else {
-            Err(Error::Protocol(
-                "unexpected WebSocket response without a pending call",
-            ))
-        }
-    }
-
-    async fn next_frame(&mut self) -> Result<Message, Error> {
-        loop {
-            match self.stream.read().await {
-                Ok(frame @ (Message::Text(_) | Message::Binary(_))) => return Ok(frame),
-                Ok(Message::Close(_)) => return Err(Error::Disconnected),
-                Ok(_) => continue,
-                Err(_) => return Err(Error::Transport("WebSocket receive failed")),
-            }
-        }
-    }
-
-    pub async fn close(mut self) -> Result<(), Error> {
-        self.stream
-            .close(None)
-            .await
-            .map_err(|_| Error::Transport("WebSocket close failed"))
-    }
-}
+socket!(compio_ws::WebSocketStream<compio_net::TcpStream>);

@@ -66,7 +66,7 @@ Source-only TypeScript client for PaceNotes JSON-RPC v1. Import `createPaceNotes
 - **Pass raw tokens only.** Do not include a `Bearer ` prefix and do not pass a refresh token. Your application owns token acquisition, refresh, and storage.
 - **Avoid browser `EventSource` and `WebSocket`.** Neither browser API can send the required authorization headers. Do not put credentials or trip IDs in query strings or WebSocket subprotocols; use `subscribeChanges` (fetch SSE) in browsers.
 - **Use a trusted HTTPS origin and trusted `fetch`.** HTTP is permitted only for `localhost`, `127.0.0.1`, or `[::1]`. If you pass a custom `fetch`, it must be trusted and honor `redirect: "error"`.
-- **Handle write conflicts.** The SDK does not retry writes. Send `expected` for the record and `orderExpected` for an item move. Generate an `idempotencyKey` of 16 to 128 characters for each new record. Handle `PaceNotesConflictError` before you retry.
+- **Handle write conflicts.** The SDK does not retry writes. Send `expected` for the record and `orderExpected` for an item move. Generate a new `idempotencyKey` with `crypto.randomUUID()` for each new record. Use the same key and input if you retry a creation. Handle `PaceNotesConflictError` before you retry.
 - **Treat live notices as invalidation signals.** Do not keep a separate authoritative trip store. Stop subscriptions with `close()` when done.
 
 ---
@@ -88,7 +88,7 @@ Source-only TypeScript client for PaceNotes JSON-RPC v1. Import `createPaceNotes
 | Sign-in disabled | Omitted | Provided | `Bearer <tripId>` | Omitted | `redirect: "error"` |
 | Sign-in disabled | Omitted | Omitted (bootstrap) | Omitted | Omitted | `redirect: "error"` |
 
-- **Token callback lifecycle:** When `credential` is a function, the SDK invokes it before every HTTP RPC request, SSE connection, WebSocket handshake, reconnect, and snapshot refetch. A failed callback aborts the operation and does not fall back to trip-link access.
+- **Token callback lifecycle:** The SDK calls the `credential` function before each HTTP request and each WebSocket handshake. This includes each new connection. A WebSocket snapshot uses the credential from that handshake. If the function fails, the SDK stops the operation. It does not use the trip link instead.
 
 ### Methods
 
@@ -103,12 +103,13 @@ All 20 JSON-RPC v1 methods in [openrpc.json](../../openrpc.json) are exposed as 
 
 ### Reconnect and subscription rules
 
-- **Snapshot refetch on connect:** Both `subscribeChanges` and `subscribeNodeWebSocket` fetch a full `trip.read` snapshot immediately after connecting (and after every reconnect) and pass it to `onRefetch` before delivering subsequent `onChange` notices.
+- **Snapshot on each connection:** The SDK waits for the server to attach the listener before it reads a full snapshot. `subscribeChanges` waits for the SSE response headers. `subscribeNodeWebSocket` sends `trip.read` on the same socket. The SDK calls `onRefetch` before it delivers any queued notices to `onChange`.
 - **Backoff and no replay:** Streams have no replay. On disconnect, `onDisconnect(error)` is called and the client reconnects with exponential backoff from `1s` up to `30s`. Calling `close()` stops reconnecting and cancels active requests.
 - **Node WebSocket calls:** `socket.call(method, params)` is available only after `onRefetch`. In-flight calls reject on disconnect or `close()` and are not retried.
 
 ### Errors
 
+- **Invalid results:** HTTP and WebSocket calls reject results that do not match the method or the requested `trip.read` selector. To check a response yourself, call `parseRpcResponse(value, id, method, params)` with the original request details.
 - **`PaceNotesRpcError`:** Thrown for JSON-RPC error responses (even when HTTP status is non-2xx). Exposes `code`, `message`, `data`, and `kind` (`"INVALID_PARAMS" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMIT" | "PROVIDER_UNAVAILABLE" | undefined`).
 - **`PaceNotesConflictError`:** Subclass of `PaceNotesRpcError` for `-32009` (`CONFLICT`). Exposes `current` and `version` (both `null` if the record was removed).
 - **Authentication failure (`401`):** HTTP `401` throws `Error("PaceNotes authentication required (401)")` before parsing a JSON-RPC body.

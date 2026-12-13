@@ -1,21 +1,31 @@
+use futures_util::{Stream, StreamExt};
+
 use crate::{Error, TripChange};
 
 const MAX_EVENT_BYTES: usize = 1024 * 1024;
 
+pub(crate) async fn consume<B: AsRef<[u8]>, E>(
+    mut stream: impl Stream<Item = Result<B, E>> + Unpin,
+    mut on_change: impl FnMut(TripChange),
+) -> Result<(), Error> {
+    let mut decoder = Decoder::default();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| Error::Transport("SSE stream failed"))?;
+        decoder.push(chunk.as_ref(), &mut on_change)?;
+    }
+    Err(Error::Disconnected)
+}
+
 /// An incremental SSE decoder. Only `trip.changed` events contain public notices.
 #[derive(Default)]
-pub(crate) struct Decoder {
+struct Decoder {
     line: Vec<u8>,
     event: Vec<u8>,
     data: Vec<u8>,
 }
 
 impl Decoder {
-    pub fn push(
-        &mut self,
-        bytes: &[u8],
-        on_change: &mut impl FnMut(TripChange),
-    ) -> Result<(), Error> {
+    fn push(&mut self, bytes: &[u8], on_change: &mut impl FnMut(TripChange)) -> Result<(), Error> {
         for &byte in bytes {
             if byte == b'\n' {
                 self.finish_line(on_change)?;

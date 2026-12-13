@@ -1,9 +1,10 @@
 import type { z } from "zod";
-import type {
-  ExternalMethod,
-  ExternalParams,
+import {
+  type ExternalMethod,
+  type ExternalParams,
   externalResults,
-  TripChange,
+  type TripChange,
+  tripChangeSchema,
 } from "../features/external/contract";
 
 export type MethodResult<M extends ExternalMethod> = z.output<(typeof externalResults)[M]>;
@@ -85,27 +86,17 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function readChange(value: unknown): TripChange {
-  if (
-    !isObject(value) ||
-    typeof value.trip !== "boolean" ||
-    typeof value.order !== "boolean" ||
-    ![value.items, value.tripmates, value.expenses, value.payments].every(
-      (ids) => Array.isArray(ids) && ids.every((id) => typeof id === "string"),
-    )
-  ) {
-    throw new Error("Invalid trip change notification");
-  }
-  return value as TripChange;
-}
-
 export function parseTripChange(value: unknown): TripChange {
-  return readChange(value);
+  const change = tripChangeSchema.safeParse(value);
+  if (!change.success) throw new Error("Invalid trip change notification");
+  return change.data;
 }
 
 export function parseRpcResponse<M extends ExternalMethod>(
   value: unknown,
   id: number,
+  method: M,
+  params: MethodParams<M>,
 ): MethodResult<M> {
   if (
     !isObject(value) ||
@@ -127,7 +118,14 @@ export function parseRpcResponse<M extends ExternalMethod>(
     if (failure.code === -32009) throw new PaceNotesConflictError(failure.message, failure.data);
     throw new PaceNotesRpcError(failure.code, failure.message, failure.data);
   }
-  return value.result as MethodResult<M>;
+  const result = externalResults[method].safeParse(value.result);
+  if (
+    !result.success ||
+    ("kind" in result.data && (!("select" in params) || result.data.kind !== params.select.kind))
+  ) {
+    throw new Error("Invalid JSON-RPC result");
+  }
+  return result.data as MethodResult<M>;
 }
 
 const reconnectDelay = (attempt: number) => Math.min(30_000, 1_000 * 2 ** Math.min(attempt, 5));
@@ -202,7 +200,7 @@ export class PaceNotesClient {
     if (response.status === 401) throw new Error("PaceNotes authentication required (401)");
     // JSON-RPC failures can have non-2xx HTTP status. Parse the envelope first.
     const body: unknown = await response.json();
-    return parseRpcResponse<M>(body, id);
+    return parseRpcResponse(body, id, method, params);
   }
 
   readonly trip = {
@@ -255,10 +253,16 @@ export class PaceNotesClient {
           headers: { Accept: "text/event-stream", ...(await this.authorization()) },
           signal: controller.signal,
         });
-        if (!response.ok || !response.body)
+        if (
+          !response.ok ||
+          !response.body ||
+          !/^text\/event-stream(?:\s*;|$)/i.test(response.headers.get("content-type") ?? "")
+        ) {
+          await response.body?.cancel();
           throw new Error(`Event stream failed (${response.status})`);
+        }
         reader = response.body.getReader();
-        // Fetch resolves after the subscription is active. Read before delivering notices.
+        // The server sends SSE headers only after it attaches the listener.
         const snapshot = await this.call(
           "trip.read",
           { select: { kind: "snapshot" } },
@@ -274,7 +278,7 @@ export class PaceNotesClient {
         let data: string[] = [];
         const flush = () => {
           if (event === "trip.changed" && data.length)
-            callbacks.onChange(readChange(JSON.parse(data.join("\n"))));
+            callbacks.onChange(parseTripChange(JSON.parse(data.join("\n"))));
           event = "";
           data = [];
         };
@@ -283,7 +287,7 @@ export class PaceNotesClient {
           if (chunk.done) throw new Error("Event stream disconnected");
           buffer += decoder.decode(chunk.value, { stream: true });
           let newline = buffer.indexOf("\n");
-          while (newline !== -1) {
+          while (!closed && newline !== -1) {
             let line = buffer.slice(0, newline);
             buffer = buffer.slice(newline + 1);
             if (line.endsWith("\r")) line = line.slice(0, -1);

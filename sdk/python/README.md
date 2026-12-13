@@ -39,10 +39,10 @@ Source-only async Python SDK (`pacenotes-sdk`) for PaceNotes JSON-RPC v1. Requir
                current_version = error.version
 
            # A native WebSocket JSON-RPC call uses the same method and params.
-           finance = await client.trip_read(
-               {"select": {"kind": "finance"}}, transport="websocket"
+           items = await client.trip_read(
+               {"select": {"kind": "items"}}, transport="websocket"
            )
-           assert finance["kind"] == "finance"
+           assert items["kind"] == "items"
 
 
    asyncio.run(main())
@@ -53,44 +53,55 @@ Source-only async Python SDK (`pacenotes-sdk`) for PaceNotes JSON-RPC v1. Requir
    ```python
    import secrets
 
-   async with PaceNotesClient(BASE_URL, credential=CREDENTIAL) as client:
-       places = await client.place_search({"query": "Kyoto"})
-       result = await client.trip_create({
-           "idempotencyKey": secrets.token_urlsafe(24),
-           "startDate": "2026-11-01",
-           "endDate": "2026-11-03",
-           "destination": {"placeId": places["places"][0]["placeId"]},
-       })
-       # Store result["id"] securely and select it on a trip client.
+   async def create_trip() -> None:
+       async with PaceNotesClient(BASE_URL, credential=CREDENTIAL) as client:
+           places = await client.place_search({"query": "Kyoto"})
+           result = await client.trip_create({
+               "idempotencyKey": secrets.token_urlsafe(32),
+               "startDate": "2026-11-01",
+               "endDate": "2026-11-03",
+               "destination": {"placeId": places["places"][0]["placeId"]},
+           })
+           # Store result["id"] securely and select it on a trip client.
+
+
+   asyncio.run(create_trip())
    ```
 
-4. **Watch live changed-ID notices.** Always fetch a fresh snapshot before subscribing and after every disconnect:
+4. **Subscribe before you read a live snapshot.** Set `on_snapshot` so the client gets a fresh snapshot after the server subscribes. Use the imports and settings from step 2.
 
    ```python
    from pacenotes import TransportError
+   from pacenotes.types import SnapshotRead
+
+
+   def show_snapshot(read: SnapshotRead) -> None:
+       print("Trip days:", len(read["snapshot"]["days"]))
 
 
    async def watch() -> None:
        async with PaceNotesClient(BASE_URL, TRIP_ID, credential=CREDENTIAL) as client:
            while True:
-               await client.trip_read({"select": {"kind": "snapshot"}})
                try:
-                   async for change in client.events(transport="sse"):
-                       print(change["items"])  # IDs; refetch the records you need.
-                       await client.trip_read({"select": {"kind": "snapshot"}})
+                   async for change in client.events(transport="sse", on_snapshot=show_snapshot):
+                       print("Changed items:", len(change["items"]))
+                       read = await client.trip_read({"select": {"kind": "snapshot"}})
+                       assert read["kind"] == "snapshot"
+                       show_snapshot(read)
                except TransportError:
                    await asyncio.sleep(1)
-                   # The next iteration refetches before opening a new stream.
 
-   # To use native WebSocket notices instead, call client.events(transport="websocket").
+
+   # To use a native WebSocket, change transport to "websocket".
+   asyncio.run(watch())
    ```
 
 ## Use the client safely
 
 - **Protect credentials and URLs.** Use a trusted HTTPS origin (HTTP is allowed only for `localhost`, `127.0.0.1`, or `::1`). Never log credentials, trip IDs, headers, or full trip URLs.
 - **Pass a raw credential or a function that returns one.** Use an API key or an OAuth access token without the `Bearer ` prefix. Never pass a refresh token. Your application gets, stores, and refreshes tokens. Omit `credential` only if the server does not require sign-in.
-- **Do not cache trip state as an authority.** The SDK keeps no local trip cache. Refetch records after `trip.changed` notices and refetch a full snapshot after any stream disconnect.
-- **Retry writes yourself.** The client does not retry a write. For each new record, generate an `idempotencyKey` of 16 to 128 characters. Reuse it only when you retry the same input.
+- **Do not use a local cache as the source of truth.** Read the records you need after a `trip.changed` notice. After a disconnect, start a new stream with `on_snapshot`.
+- **Retry writes yourself.** The client does not retry a write. For `trip_create` without sign-in, generate a random UUID v4 or a random base64url `idempotencyKey` of 32 to 128 characters. For signed-in calls and records in a trip, use 16 to 128 characters. Use a new key for each creation. Reuse it only when you retry the same input.
 - **Run SDK wire tests after installing:**
 
   ```sh
@@ -135,7 +146,10 @@ All 20 methods in [openrpc.json](../../app/openrpc.json) have typed async wrappe
 ### Reconnect and event stream rules
 
 - `client.events(transport="sse" | "websocket")` yields `TripChange` payloads containing only changed record IDs (never full records).
-- The stream does **not** reconnect automatically and has **no replay**. On disconnect, it raises `TransportError`; the caller must refetch `trip_read({"select": {"kind": "snapshot"}})` before opening a new stream.
+- Set `on_snapshot` to a sync or async function that accepts a `SnapshotRead`. The SDK waits for the function to finish before it delivers buffered notices. Without `on_snapshot`, the SDK sends only notices.
+- **SSE:** The client waits for the server to accept the subscription, then requests a snapshot over HTTP.
+- **WebSocket:** The handshake does not confirm that the subscription is ready. The SDK requests the snapshot on the same socket, where the server waits for the subscription before it processes the call.
+- Streams do not reconnect or replay notices. On disconnect, the client raises `TransportError`. Start a new stream with `on_snapshot`. Do not request a snapshot before you subscribe.
 
 ### Errors
 

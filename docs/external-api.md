@@ -32,7 +32,7 @@ PaceNotes exposes a JSON-RPC v1 API, a Remote MCP server, a local MCP stdio prox
 - **Handle daylight-saving ambiguities explicitly.** If an item time falls on a repeated clock time, the server returns `INVALID_PARAMS` (`-32602`) with both offsets in `data.offsets`. Retry with `timeChoice: "earlier"` or `"later"`.
 - **Acknowledge overpayments explicitly.** A payment above the outstanding balance requires `acknowledgeOverpayment: true`.
 - **Use authenticated transports for live notices.** In browsers, use `fetch` (not `EventSource` or browser `WebSocket`, which cannot send auth headers) against `GET /api/v1/events`. Native clients can use `GET /api/v1/events` or `/api/v1/ws` with the same headers as an RPC call.
-- **Refetch after every disconnect.** Live streams and `pacenotes://trip/changes` have no replay and are not a durable history. After any disconnect, call `trip.read` with `{"select":{"kind":"snapshot"}}` and then listen again.
+- **Subscribe before you read a snapshot.** Live streams and `pacenotes://trip/changes` do not replay missed notices. On each connection, start the listener first. Then call `trip.read` with `{"select":{"kind":"snapshot"}}`. Keep all notices that arrive during the read and process them after you apply the snapshot.
 - **Revoke credentials at `/auth/account`.** Revoking an API key or OAuth grant immediately stops new requests and closes active streams. Signing out of the browser does not revoke independent API keys.
 
 ## Connect with Remote MCP or the local stdio proxy
@@ -74,9 +74,9 @@ const client = createPaceNotesClient({
 });
 ```
 
-- **TypeScript:** Import `createPaceNotesClient` from `app/src/sdk/index.ts` (HTTP RPC + fetch SSE via `subscribeChanges`). Node callers can also import `subscribeNodeWebSocket` from `app/src/sdk/node.ts` (requires the app's exact `ws` dependency). Both refetch a full snapshot after reconnect. See [TypeScript SDK](../app/src/sdk/README.md).
-- **Python (3.11+):** Install `./sdk/python` from source. Use `async with PaceNotesClient(base_url, trip_id)` with named async methods and `events(transport="sse")` or `events(transport="websocket")`. Does not retry writes automatically. See [Python SDK](../sdk/python/README.md).
-- **Rust:** Add `sdk/rust` as a path dependency and enable `reqwest` (Tokio) or `cyper` (Compio, polling driver; application supplies the Compio runtime). Both clients provide named async methods, authenticated SSE, and native WebSocket calls and notices. See [Rust SDK](../sdk/rust/README.md).
+- **TypeScript:** Import `createPaceNotesClient` from `app/src/sdk/index.ts` for HTTP RPC and SSE (`subscribeChanges`). Node clients can also import `subscribeNodeWebSocket` from `app/src/sdk/node.ts` with the app's exact `ws` dependency. Both subscriptions call `onRefetch` with a full snapshot before they deliver notices on each connection. See [TypeScript SDK](../app/src/sdk/README.md).
+- **Python (3.11+):** Install `./sdk/python` from source. Use `async with PaceNotesClient(base_url, trip_id) as client`. Pass `on_snapshot=callback` to `client.events(transport="sse", on_snapshot=callback)` or use `transport="websocket"`. The client does not retry writes. See [Python SDK](../sdk/python/README.md).
+- **Rust:** Add `sdk/rust` as a path dependency and enable `reqwest` (Tokio) or `cyper` (Compio, polling driver; your application supplies the Compio runtime). For SSE, use `client.subscribe_with_snapshot(on_snapshot, on_change)`. For WebSocket, use `socket.call::<TripRead>` on the same socket that receives notices. See [Rust SDK](../sdk/rust/README.md).
 
 Build any custom client against `app/openrpc.json`, not the browser's transient map data.
 
@@ -157,7 +157,7 @@ Every field is defined in `app/openrpc.json`.
 ### Live notice payload and reconnect rules
 
 - **Notice shape (`trip.changed`):** Boolean flags `trip` and `order`, plus arrays of changed IDs in `items`, `tripmates`, `expenses`, and `payments`. Full records are not included.
-- **No replay:** Disconnected SSE or WebSocket streams do not replay missed notices. Clients must refetch a full snapshot (`trip.read`) after reconnecting.
+- **No replay:** Subscribe first on every connection. For SSE, wait for the successful `text/event-stream` response before you request the snapshot over HTTP. For WebSocket, send `trip.read` on the same socket. A separate HTTP request can return before the socket listener is ready.
 
 ### MCP protocol and local proxy details
 
