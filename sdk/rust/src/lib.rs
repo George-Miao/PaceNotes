@@ -6,6 +6,13 @@
 #[cfg(any(feature = "reqwest", feature = "cyper"))]
 macro_rules! client_methods {
     () => {
+        /// Use a raw API key or OAuth access token. Without this option the trip ID is the bearer.
+        pub fn with_credential(mut self, token: impl AsRef<str>) -> Result<Self, Error> {
+            self.endpoints.require_secure()?;
+            self.auth.set_token(token.as_ref())?;
+            Ok(self)
+        }
+
         pub async fn trip_create(
             &self,
             params: TripCreateParams,
@@ -107,6 +114,8 @@ macro_rules! client_methods {
         }
     };
 }
+#[cfg(any(feature = "reqwest", feature = "cyper"))]
+mod auth;
 mod domain;
 mod rpc;
 mod wire;

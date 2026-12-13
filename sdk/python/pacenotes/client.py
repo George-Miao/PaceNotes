@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from inspect import isawaitable
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit, urlunsplit
 
@@ -17,6 +18,7 @@ from . import types as wire
 
 CallTransport = Literal["http", "websocket"]
 EventTransport = Literal["sse", "websocket"]
+Credential = str | Callable[[], str | Awaitable[str]]
 
 _ERROR_NAMES = {
     -32602: "INVALID_PARAMS",
@@ -31,6 +33,13 @@ _CREATE_METHODS = frozenset({
 })
 _PUBLIC_METHODS = frozenset({"trip.create", "place.search"})
 _KEY = re.compile(r"[A-Za-z0-9_-]{16,128}\Z")
+_HEADER_TOKEN = re.compile(r"[!-~]+")
+
+
+class _DirectConnect(connect):
+    # websockets otherwise reuses additional_headers when a handshake redirects.
+    def process_redirect(self, exc: Exception) -> Exception:
+        return exc
 
 
 class PaceNotesError(Exception):
@@ -97,20 +106,32 @@ def _change(value: object) -> wire.TripChange:
 
 
 class PaceNotesClient:
-    """One client for a trip. Use ``trip_id=None`` for public create and search.
+    """One client for a known trip, or no trip for create and place search.
 
-    HTTP and WebSocket send the trip ID as an Authorization bearer token.
+    Set ``credential`` to a raw API key, an access token, or a sync/async
+    callable returning the current token. Without it the trip ID is the bearer.
     Each WebSocket RPC call uses its own connection. The client keeps no trip
     state and never retries a write without its caller's idempotency key.
     """
 
-    def __init__(self, base_url: str, trip_id: str | None = None, *, timeout: float = 30.0):
+    def __init__(
+        self, base_url: str, trip_id: str | None = None, *,
+        credential: Credential | None = None, timeout: float = 30.0,
+    ):
         parts = urlsplit(base_url)
-        if parts.scheme not in ("http", "https") or not parts.netloc or parts.query or parts.fragment:
-            raise ValueError("base_url must be an HTTP(S) origin or URL path")
+        if (
+            parts.scheme not in ("http", "https") or not parts.hostname
+            or parts.username is not None or "\\" in base_url or parts.query or parts.fragment
+        ):
+            raise ValueError("base_url must be an HTTP(S) origin or URL path without credentials")
+        if credential is not None and parts.scheme != "https" and parts.hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise ValueError("Credentials require HTTPS except on loopback")
+        if trip_id and not _HEADER_TOKEN.fullmatch(trip_id):
+            raise ValueError("Invalid trip ID")
         self._base_url = base_url.rstrip("/")
         self._trip_id = trip_id
-        self._http = httpx.AsyncClient(timeout=timeout)
+        self._credential = credential
+        self._http = httpx.AsyncClient(timeout=timeout, follow_redirects=False)
         self._closed = False
 
     async def __aenter__(self) -> PaceNotesClient:
@@ -125,9 +146,18 @@ class PaceNotesClient:
         await self._http.aclose()
         self._closed = True
 
-    @property
-    def _headers(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {self._trip_id}"} if self._trip_id is not None else {}
+    async def _headers(self) -> dict[str, str]:
+        if self._credential is None:
+            return {"Authorization": f"Bearer {self._trip_id}"} if self._trip_id is not None else {}
+        token = self._credential() if callable(self._credential) else self._credential
+        if isawaitable(token):
+            token = await token
+        if not isinstance(token, str) or not _HEADER_TOKEN.fullmatch(token):
+            raise ValueError("Invalid credential")
+        headers = {"Authorization": f"Bearer {token}"}
+        if self._trip_id is not None:
+            headers["X-PaceNotes-Trip-Id"] = self._trip_id
+        return headers
 
     def _url(self, path: str) -> str:
         return self._base_url + path
@@ -149,10 +179,13 @@ class PaceNotesClient:
         request_id = uuid.uuid4().hex
         request = {"jsonrpc": "2.0", "id": request_id, "method": method, "params": dict(params)}
         if transport == "http":
+            headers = await self._headers()
             try:
-                response = await self._http.post(self._url("/api/v1/rpc"), json=request, headers=self._headers)
+                response = await self._http.post(self._url("/api/v1/rpc"), json=request, headers=headers)
             except httpx.HTTPError as exc:
                 raise TransportError("PaceNotes HTTP request failed") from exc
+            if response.is_redirect:
+                raise TransportError(f"PaceNotes HTTP redirect refused ({response.status_code})")
             if not response.content:
                 raise TransportError(f"PaceNotes HTTP returned {response.status_code} without JSON-RPC")
             value = _json(response.content)
@@ -161,8 +194,9 @@ class PaceNotesClient:
                 raise TransportError(f"PaceNotes HTTP returned {response.status_code}")
             return result
         if transport == "websocket":
+            headers = await self._headers()
             try:
-                async with connect(self._ws_url(), additional_headers=self._headers) as socket:
+                async with _DirectConnect(self._ws_url(), additional_headers=headers) as socket:
                     await socket.send(json.dumps(request))
                     while True:
                         message = _json(await socket.recv())
@@ -185,13 +219,16 @@ class PaceNotesClient:
         if self._trip_id is None:
             raise ValueError("A trip ID is required for events")
         if transport == "sse":
+            headers = await self._headers()
+            headers["Accept"] = "text/event-stream"
             try:
                 async with self._http.stream(
                     "GET", self._url("/api/v1/events"),
-                    headers={**self._headers, "Accept": "text/event-stream"},
+                    headers=headers,
                     timeout=None,
                 ) as response:
-                    response.raise_for_status()
+                    if not response.is_success:
+                        raise TransportError(f"PaceNotes SSE returned {response.status_code}")
                     event = ""
                     data: list[str] = []
                     async for line in response.aiter_lines():
@@ -207,8 +244,9 @@ class PaceNotesClient:
             except httpx.HTTPError as exc:
                 raise TransportError("PaceNotes SSE stream disconnected; refetch trip.read") from exc
         elif transport == "websocket":
+            headers = await self._headers()
             try:
-                async with connect(self._ws_url(), additional_headers=self._headers) as socket:
+                async with _DirectConnect(self._ws_url(), additional_headers=headers) as socket:
                     async for raw in socket:
                         message = _json(raw)
                         if (

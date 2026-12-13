@@ -62,8 +62,10 @@ export class PaceNotesConflictError<T = unknown> extends PaceNotesRpcError {
 export interface PaceNotesClientOptions {
   /** Absolute HTTP(S) origin or base URL. The API paths are fixed at /api/v1/. */
   baseUrl: string;
-  /** The trip URL ID is the bearer credential. Do not put it in a query string. */
+  /** Select a known trip. Omit for trip.create and place.search during bootstrap. */
   tripId?: string;
+  /** Raw API key/access token, or a function that obtains the current token per request. */
+  credential?: string | (() => string | Promise<string>);
   fetch?: typeof fetch;
 }
 
@@ -130,27 +132,53 @@ export function parseRpcResponse<M extends ExternalMethod>(
 
 const reconnectDelay = (attempt: number) => Math.min(30_000, 1_000 * 2 ** Math.min(attempt, 5));
 
+const legacyRequest = { redirect: "error" } satisfies RequestInit;
+const authenticatedRequest = {
+  redirect: "error",
+  credentials: "omit",
+  referrerPolicy: "no-referrer",
+} satisfies RequestInit;
+
 export class PaceNotesClient {
   readonly baseUrl: string;
   readonly tripId: string | undefined;
   private readonly fetchImpl: typeof fetch;
+  readonly #credential: PaceNotesClientOptions["credential"];
+  readonly #requestOptions: RequestInit;
   private nextId = 0;
 
   constructor(options: PaceNotesClientOptions) {
     const url = new URL(options.baseUrl);
     if (url.protocol !== "https:" && url.protocol !== "http:")
       throw new Error("Expected HTTP(S) base URL");
+    if (
+      options.credential !== undefined &&
+      url.protocol !== "https:" &&
+      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    ) {
+      throw new Error("Credentials require HTTPS except on loopback");
+    }
+    if (options.tripId && !/^[!-~]+$/.test(options.tripId)) throw new Error("Invalid trip ID");
     this.baseUrl = url.origin;
     this.tripId = options.tripId;
-    this.fetchImpl = options.fetch ?? globalThis.fetch;
+    this.#credential = options.credential;
+    this.#requestOptions = options.credential === undefined ? legacyRequest : authenticatedRequest;
+    this.fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
   url(path: "/api/v1/rpc" | "/api/v1/events" | "/api/v1/ws"): URL {
     return new URL(path, this.baseUrl);
   }
 
-  authorization(): Record<string, string> {
-    return this.tripId ? { Authorization: `Bearer ${this.tripId}` } : {};
+  async authorization(): Promise<Record<string, string>> {
+    const credential = this.#credential;
+    if (credential === undefined)
+      return this.tripId ? { Authorization: `Bearer ${this.tripId}` } : {};
+    const token = typeof credential === "function" ? await credential() : credential;
+    if (typeof token !== "string" || !/^[!-~]+$/.test(token)) throw new Error("Invalid credential");
+    return this.tripId
+      ? { Authorization: `Bearer ${token}`, "X-PaceNotes-Trip-Id": this.tripId }
+      : { Authorization: `Bearer ${token}` };
   }
 
   private requireTrip(): void {
@@ -165,11 +193,13 @@ export class PaceNotesClient {
     if (method !== "trip.create" && method !== "place.search") this.requireTrip();
     const id = ++this.nextId;
     const response = await this.fetchImpl(this.url("/api/v1/rpc"), {
+      ...this.#requestOptions,
       method: "POST",
-      headers: { "Content-Type": "application/json", ...this.authorization() },
+      headers: { "Content-Type": "application/json", ...(await this.authorization()) },
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
       ...(signal ? { signal } : {}),
     });
+    if (response.status === 401) throw new Error("PaceNotes authentication required (401)");
     // JSON-RPC failures can have non-2xx HTTP status. Parse the envelope first.
     const body: unknown = await response.json();
     return parseRpcResponse<M>(body, id);
@@ -221,7 +251,8 @@ export class PaceNotesClient {
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       try {
         const response = await this.fetchImpl(this.url("/api/v1/events"), {
-          headers: { Accept: "text/event-stream", ...this.authorization() },
+          ...this.#requestOptions,
+          headers: { Accept: "text/event-stream", ...(await this.authorization()) },
           signal: controller.signal,
         });
         if (!response.ok || !response.body)

@@ -196,6 +196,21 @@ impl Endpoints {
             .map_err(|_| Error::Configuration("WebSocket URL is invalid"))?;
         Ok(Self { rpc, events, ws })
     }
+
+    pub(crate) fn require_secure(&self) -> Result<(), Error> {
+        if self.rpc.scheme() == "https"
+            || matches!(
+                self.rpc.host_str(),
+                Some("localhost" | "127.0.0.1" | "[::1]")
+            )
+        {
+            Ok(())
+        } else {
+            Err(Error::Configuration(
+                "credentials require HTTPS except on loopback",
+            ))
+        }
+    }
 }
 
 #[cfg(test)]

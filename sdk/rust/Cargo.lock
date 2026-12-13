@@ -1142,9 +1142,11 @@ version = "1.0.0"
 dependencies = [
  "compio-driver",
  "compio-net",
+ "compio-runtime",
  "compio-ws",
  "cyper",
  "futures-util",
+ "http",
  "reqwest",
  "serde",
  "serde_json",

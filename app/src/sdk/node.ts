@@ -70,9 +70,11 @@ export function subscribeNodeWebSocket(
       // ws supplies an authenticated Node Upgrade request; browser WebSocket cannot set headers.
       const { default: WebSocketClient } = await import("ws");
       if (closed) return;
+      const headers = await client.authorization();
+      if (closed) return;
       const url = client.url("/api/v1/ws");
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const instance = new WebSocketClient(url, { headers: client.authorization() });
+      const instance = new WebSocketClient(url, { headers, followRedirects: false });
       socket = instance;
       instance.on("message", (data, binary) => {
         if (binary) {

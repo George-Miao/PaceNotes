@@ -5,27 +5,27 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use futures_util::{SinkExt, StreamExt};
-use tokio_tungstenite::tungstenite::{
-    Message, client::IntoClientRequest, http::header::AUTHORIZATION,
-};
+use futures_util::{SinkExt, StreamExt, future::BoxFuture};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
 
-use crate::{sse::Decoder, wire, *};
+use crate::{auth::Auth, sse::Decoder, wire, *};
+
+type Provider = Box<dyn Fn() -> BoxFuture<'static, Result<String, Error>> + Send + Sync>;
 
 pub struct Client {
     endpoints: wire::Endpoints,
-    trip_id: Option<String>,
+    auth: Auth<Provider>,
     http: reqwest::Client,
     next_id: AtomicU64,
 }
 
 impl Client {
-    /// Set `trip_id` to None for the public create and place search methods.
+    /// Set `trip_id` to None for bootstrap (create and place search).
     /// Keep the trip ID private. This type does not print it in Debug output.
     pub fn new(base_url: &str, trip_id: Option<String>) -> Result<Self, Error> {
         Ok(Self {
             endpoints: wire::Endpoints::new(base_url)?,
-            trip_id,
+            auth: Auth::new(trip_id)?,
             http: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
@@ -34,22 +34,42 @@ impl Client {
         })
     }
 
+    /// Obtain the current access token for each HTTP request or WebSocket handshake.
+    pub fn with_credential_provider<F, Fut>(mut self, provider: F) -> Result<Self, Error>
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<String, Error>> + Send + 'static,
+    {
+        self.endpoints.require_secure()?;
+        self.auth
+            .set_provider(Box::new(move || Box::pin(provider())));
+        Ok(self)
+    }
+
+    async fn send(&self, builder: reqwest::RequestBuilder) -> Result<reqwest::Response, Error> {
+        let mut request = builder
+            .build()
+            .map_err(|_| Error::Configuration("HTTP request is invalid"))?;
+        self.auth.apply(request.headers_mut()).await?;
+        self.http
+            .execute(request)
+            .await
+            .map_err(|_| Error::Transport("HTTP request failed"))
+    }
+
     pub async fn call<M: Method>(&self, params: M::Params) -> Result<M::Result, Error> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let request = wire::request::<M>(id, &params)?;
-        let mut send = self
+        let send = self
             .http
             .post(self.endpoints.rpc.clone())
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .body(request);
-        if let Some(token) = &self.trip_id {
-            send = send.bearer_auth(token);
-        }
-        let reply = send
-            .send()
-            .await
-            .map_err(|_| Error::Transport("HTTP request failed"))?;
+        let reply = self.send(send).await?;
         let status = reply.status();
+        if status.is_redirection() {
+            return Err(Error::HttpStatus(status.as_u16()));
+        }
         let body = reply
             .bytes()
             .await
@@ -66,18 +86,12 @@ impl Client {
     /// Consume SSE notices until the peer closes or the caller cancels this future.
     /// After reconnect, call `trip.read`; notices do not carry full records or replay.
     pub async fn subscribe(&self, mut on_change: impl FnMut(TripChange)) -> Result<(), Error> {
-        let token = self
-            .trip_id
-            .as_ref()
-            .ok_or(Error::Configuration("trip ID is required for events"))?;
-        let reply = self
+        self.auth.require_trip()?;
+        let send = self
             .http
             .get(self.endpoints.events.clone())
-            .bearer_auth(token)
-            .header(reqwest::header::ACCEPT, "text/event-stream")
-            .send()
-            .await
-            .map_err(|_| Error::Transport("SSE connection failed"))?;
+            .header(reqwest::header::ACCEPT, "text/event-stream");
+        let reply = self.send(send).await?;
         if !reply.status().is_success() {
             return Err(Error::HttpStatus(reply.status().as_u16()));
         }
@@ -100,12 +114,7 @@ impl Client {
             .as_str()
             .into_client_request()
             .map_err(|_| Error::Configuration("WebSocket URL is invalid"))?;
-        if let Some(token) = &self.trip_id {
-            let value = format!("Bearer {token}")
-                .parse()
-                .map_err(|_| Error::Configuration("trip ID is not a valid header value"))?;
-            request.headers_mut().insert(AUTHORIZATION, value);
-        }
+        self.auth.apply(request.headers_mut()).await?;
         let (stream, _) = tokio_tungstenite::connect_async(request)
             .await
             .map_err(|_| Error::Transport("WebSocket connection failed"))?;
