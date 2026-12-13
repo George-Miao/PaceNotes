@@ -26,6 +26,7 @@
     "db:migrate": "tsx src/db/migrate.ts"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@googlemaps/js-api-loader": "2.1.1",
     "@googlemaps/markerclusterer": "2.6.2",
     "@hello-pangea/dnd": "18.0.1",
@@ -34,7 +35,7 @@
     "@hocuspocus/server": "4.6.0",
     "@iconify-icons/lucide": "2.0.2",
     "@iconify/react": "6.0.2",
-    "@js-temporal/polyfill": "0.5.1",
+    "temporal-polyfill": "1.0.9",
     "@tanstack/react-router": "1.170.32",
     "@tanstack/react-start": "1.168.49",
     "drizzle-orm": "0.45.2",

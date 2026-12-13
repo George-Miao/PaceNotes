@@ -82,11 +82,13 @@
   padding: 0.3rem 0.5rem;
 }
 
-.list {
-  position: fixed;
-  inset: auto;
+.positioner {
   z-index: 100;
-  margin: 0;
+  width: min(max(var(--anchor-width), 12rem), var(--available-width));
+}
+
+.list {
+  max-height: min(20rem, var(--available-height));
   padding: 0.25rem;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -135,7 +137,7 @@
   text-align: left;
 }
 
-.option.active {
+.option[data-highlighted] {
   background: var(--muted-surface);
 }
 
@@ -143,7 +145,7 @@
   color: var(--muted);
 }
 
-.option.disabled {
+.option[data-disabled] {
   opacity: 0.5;
   cursor: not-allowed;
 }

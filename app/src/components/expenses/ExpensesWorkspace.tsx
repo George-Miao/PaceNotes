@@ -1,3 +1,4 @@
+import { Menu } from "@base-ui/react/menu";
 import { Icon } from "@iconify/react";
 import arrowDownIcon from "@iconify-icons/lucide/arrow-down";
 import arrowRightIcon from "@iconify-icons/lucide/arrow-right";
@@ -9,7 +10,7 @@ import downloadIcon from "@iconify-icons/lucide/download";
 import plusIcon from "@iconify-icons/lucide/plus";
 import receiptIcon from "@iconify-icons/lucide/receipt";
 import walletIcon from "@iconify-icons/lucide/wallet";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type * as Y from "yjs";
 import { FriendName } from "~/components/tripmates/FriendName";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
@@ -89,8 +90,6 @@ export function ExpensesWorkspace({
   onFocusExpense,
 }: Props) {
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [exportOpen, setExportOpen] = useState(false);
-  const exportRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | "all">("all");
   const [friendFilter, setFriendFilter] = useState("all");
@@ -192,33 +191,6 @@ export function ExpensesWorkspace({
   useEffect(() => {
     if (focusExpenseId) setDialog({ kind: "expense", id: focusExpenseId });
   }, [focusExpenseId]);
-  useEffect(() => {
-    if (!exportOpen) return;
-    exportRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-    const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !exportRef.current?.contains(event.target)) {
-        setExportOpen(false);
-      }
-    };
-    const closeOnFocusOutside = (event: FocusEvent) => {
-      if (event.target instanceof Node && !exportRef.current?.contains(event.target)) {
-        setExportOpen(false);
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setExportOpen(false);
-      exportRef.current?.querySelector("button")?.focus();
-    };
-    window.document.addEventListener("pointerdown", closeOutside);
-    window.document.addEventListener("focusin", closeOnFocusOutside);
-    window.document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      window.document.removeEventListener("pointerdown", closeOutside);
-      window.document.removeEventListener("focusin", closeOnFocusOutside);
-      window.document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [exportOpen]);
 
   const closeDialog = () => {
     if (dialog?.kind === "expense") onFocusExpense(null);
@@ -229,8 +201,6 @@ export function ExpensesWorkspace({
     setDialog({ kind: "expense", id });
   };
   const exportCsv = () => {
-    setExportOpen(false);
-    exportRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
     try {
       const blob = new Blob([exportExpensesCsv(snapshot)], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
@@ -272,33 +242,25 @@ export function ExpensesWorkspace({
           >
             <Icon icon={walletIcon} aria-hidden="true" />
           </button>
-          <div ref={exportRef} className={styles.exportControl}>
-            <button
-              type="button"
+          <Menu.Root modal={false}>
+            <Menu.Trigger
               className="icon-button"
               aria-label={text("expenseExport")}
               title={text("expenseExport")}
-              aria-expanded={exportOpen}
-              aria-haspopup="menu"
-              aria-controls={exportOpen ? "expense-export-formats" : undefined}
-              onClick={() => setExportOpen((open) => !open)}
               disabled={!currency}
             >
               <Icon icon={downloadIcon} aria-hidden="true" />
-            </button>
-            {exportOpen ? (
-              <div
-                id="expense-export-formats"
-                className={styles.exportPopup}
-                role="menu"
-                aria-label={text("expenseExportFormat")}
-              >
-                <button type="button" role="menuitem" onClick={exportCsv}>
-                  CSV
-                </button>
-              </div>
-            ) : null}
-          </div>
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner className={styles.exportPositioner} align="end" sideOffset={4}>
+                <Menu.Popup className={styles.exportPopup} aria-label={text("expenseExportFormat")}>
+                  <Menu.Item nativeButton render={<button type="button" />} onClick={exportCsv}>
+                    CSV
+                  </Menu.Item>
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
           <button
             type="button"
             className={`primary-button ${styles.addExpense}`}

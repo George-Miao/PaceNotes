@@ -820,11 +820,15 @@
   transform: translate(-50%, 0);
 }
 
-.actionMenu {
-  position: fixed;
+.actionPositioner {
   z-index: 1000;
+}
+
+.actionMenu {
   display: grid;
   width: min(17em, calc(100vw - 0.5em));
+  max-height: calc(100dvh - 0.5em);
+  overflow-y: auto;
   gap: 0.125em;
   padding: 0.25em;
   border: var(--line) solid var(--border-strong);
@@ -851,7 +855,7 @@
   cursor: pointer;
 }
 
-.actionMenu button:hover,
+.actionMenu button[data-highlighted],
 .actionMenu button:focus-visible {
   background: var(--hover-surface);
 }
@@ -880,7 +884,7 @@
   color: var(--danger);
 }
 
-.actionMenu .dangerAction:hover,
+.actionMenu .dangerAction[data-highlighted],
 .actionMenu .dangerAction:focus-visible {
   background: var(--danger-soft);
 }

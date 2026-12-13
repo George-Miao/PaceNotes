@@ -88,49 +88,47 @@ export function TripmatesDialog({
     />
   );
   return (
-    <>
-      <Modal title={text("tripmates")} onClose={onClose}>
-        <div className={styles.friendIdentity}>
-          <div className="field">
-            <span>{text("tripmateIdentity")}</span>
-            <Dropdown
-              label={text("tripmateIdentity")}
-              value={selectedDraft ?? ""}
-              options={[
-                {
-                  value: "",
-                  label: text("tripmateGuest"),
-                  icon: <Icon icon={userIcon} aria-hidden="true" />,
-                },
-                ...activeFriends.map(friendDropdownOption),
-              ]}
-              onChange={(id) => setSelectedDraft(id || null)}
-            />
-          </div>
+    <Modal title={text("tripmates")} onClose={onClose}>
+      <div className={styles.friendIdentity}>
+        <div className="field">
+          <span>{text("tripmateIdentity")}</span>
+          <Dropdown
+            label={text("tripmateIdentity")}
+            value={selectedDraft ?? ""}
+            options={[
+              {
+                value: "",
+                label: text("tripmateGuest"),
+                icon: <Icon icon={userIcon} aria-hidden="true" />,
+              },
+              ...activeFriends.map(friendDropdownOption),
+            ]}
+            onChange={(id) => setSelectedDraft(id || null)}
+          />
         </div>
-        <div className={styles.friendList}>
-          {activeFriends.map(renderFriend)}
-          {archivedFriends.length > 0 ? (
-            <details className={styles.archivedFriends}>
-              <summary className={styles.archivedSummary}>{text("expenseArchivedUsers")}</summary>
-              <div className={styles.archivedRows}>{archivedFriends.map(renderFriend)}</div>
-            </details>
-          ) : null}
-        </div>
-        {error ? (
-          <p role="alert" className="field-error">
-            {error}
-          </p>
+      </div>
+      <div className={styles.friendList}>
+        {activeFriends.map(renderFriend)}
+        {archivedFriends.length > 0 ? (
+          <details className={styles.archivedFriends}>
+            <summary className={styles.archivedSummary}>{text("expenseArchivedUsers")}</summary>
+            <div className={styles.archivedRows}>{archivedFriends.map(renderFriend)}</div>
+          </details>
         ) : null}
-        <div className={modalStyles.actions}>
-          <button type="button" className="secondary-button" onClick={() => setAddOpen(true)}>
-            <Icon icon={plusIcon} aria-hidden="true" /> {text("expenseAddTripmate")}
-          </button>
-          <button type="button" className="primary-button" disabled={!canSave} onClick={save}>
-            {text("expenseSave")}
-          </button>
-        </div>
-      </Modal>
+      </div>
+      {error ? (
+        <p role="alert" className="field-error">
+          {error}
+        </p>
+      ) : null}
+      <div className={modalStyles.actions}>
+        <button type="button" className="secondary-button" onClick={() => setAddOpen(true)}>
+          <Icon icon={plusIcon} aria-hidden="true" /> {text("expenseAddTripmate")}
+        </button>
+        <button type="button" className="primary-button" disabled={!canSave} onClick={save}>
+          {text("expenseSave")}
+        </button>
+      </div>
       {addOpen ? (
         <AddTripmateDialog
           document={document}
@@ -141,7 +139,7 @@ export function TripmatesDialog({
           onClose={() => setAddOpen(false)}
         />
       ) : null}
-    </>
+    </Modal>
   );
 }
 

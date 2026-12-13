@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { Temporal } from "@js-temporal/polyfill";
 import { and, eq } from "drizzle-orm";
 import type postgres from "postgres";
+import { Temporal } from "temporal-polyfill/full";
 import * as Y from "yjs";
 import { z } from "zod";
 import { db, sql } from "../../db/client";

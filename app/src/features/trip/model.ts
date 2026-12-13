@@ -1,4 +1,7 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { getBasic } from "temporal-polyfill/fns/Calendar";
+import * as Instant from "temporal-polyfill/fns/Instant";
+import * as PlainDate from "temporal-polyfill/fns/PlainDate";
+import * as ZonedDateTime from "temporal-polyfill/fns/ZonedDateTime";
 import { z } from "zod";
 import type { Expense, Friend, Settlement } from "../expense/model";
 
@@ -256,20 +259,19 @@ export function lodgingLeaveTime(lodging: Lodging, date: string): string {
   return leaveTime;
 }
 export function tripDates(startDate: string, endDate: string): string[] {
-  let current: Temporal.PlainDate;
-  let end: Temporal.PlainDate;
+  let current: PlainDate.Record;
+  let end: PlainDate.Record;
   try {
-    current = Temporal.PlainDate.from(startDate);
-    end = Temporal.PlainDate.from(endDate);
+    current = PlainDate.fromString(startDate, getBasic);
+    end = PlainDate.fromString(endDate, getBasic);
   } catch {
     return [];
   }
 
-  if (Temporal.PlainDate.compare(current, end) > 0) return [];
   const dates: string[] = [];
-  while (Temporal.PlainDate.compare(current, end) <= 0 && dates.length <= 30) {
-    dates.push(current.toString());
-    current = current.add({ days: 1 });
+  while (PlainDate.compare(current, end) <= 0 && dates.length <= 30) {
+    dates.push(PlainDate.toString(current));
+    current = PlainDate.addDays(current, 1);
   }
   return dates;
 }
@@ -390,7 +392,8 @@ export function resolveLocalTime(
   timeZone: string,
   disambiguation: "reject" | "earlier" | "later" = "reject",
 ): string {
-  return Temporal.ZonedDateTime.from(`${date}T${time}[${timeZone}]`, { disambiguation })
-    .toInstant()
-    .toString();
+  const zoned = ZonedDateTime.fromString(`${date}T${time}[${timeZone}]`, getBasic, {
+    disambiguation,
+  });
+  return Instant.toString(ZonedDateTime.toInstant(zoned));
 }

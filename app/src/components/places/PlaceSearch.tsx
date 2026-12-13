@@ -1,7 +1,7 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { useRef, useState } from "react";
 import type { GooglePlaceSelection } from "~/features/google/google";
 import { useTripText } from "~/features/trip/language";
+import { addDateDays } from "~/features/trip/temporal";
 import { GooglePlacePicker } from "./GooglePlacePicker";
 import styles from "./PlaceSearch.module.css";
 
@@ -150,7 +150,7 @@ export function PlaceSearch({
 function nextDate(date: string): string | undefined {
   if (!date) return undefined;
   try {
-    return Temporal.PlainDate.from(date).add({ days: 1 }).toString();
+    return addDateDays(date, 1);
   } catch {
     return undefined;
   }

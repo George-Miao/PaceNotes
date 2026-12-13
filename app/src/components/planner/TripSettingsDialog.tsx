@@ -1,5 +1,4 @@
 import { Icon } from "@iconify/react";
-import { Temporal } from "@js-temporal/polyfill";
 import { useCallback, useState } from "react";
 import { CurrencyDropdown } from "~/components/expenses/CurrencyDropdown";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
@@ -18,6 +17,7 @@ import {
   tripLanguages,
   tripSettingsSchema,
 } from "~/features/trip/model";
+import { addDateDays } from "~/features/trip/temporal";
 import { iconForTravelMode } from "./item-icon";
 import { PublicItinerarySetting } from "./PublicItinerarySetting";
 
@@ -273,7 +273,7 @@ function settingsForDocument(settings: TripSettingsForm): TripSettings {
 
 function shiftDate(date: string, days: number): string | undefined {
   try {
-    return Temporal.PlainDate.from(date).add({ days }).toString();
+    return addDateDays(date, days);
   } catch {
     return undefined;
   }

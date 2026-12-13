@@ -55,10 +55,12 @@ async function createEmptyTrip(
 
 async function clickPlannerAction(page: Page, name: string) {
   const header = page.locator(".planner-header");
-  const action = header.getByRole("button", { name, exact: true });
-  if (await page.evaluate(() => matchMedia("(max-width: 72rem)").matches))
+  if (await page.evaluate(() => matchMedia("(max-width: 72rem)").matches)) {
     await header.locator(".planner-header-more-trigger").click();
-  await action.click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  } else {
+    await header.getByRole("button", { name, exact: true }).click();
+  }
 }
 
 async function joinTripAs(page: Page, name: string) {
@@ -595,7 +597,7 @@ async function addDayItem(page: Page, type: AddItemName, dayIndex = 0) {
     return;
   }
   await day.getByRole("button", { name: /^More item types for / }).click();
-  await day.getByRole("button", { name: `Add ${type}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: `Add ${type}`, exact: true }).click();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -746,6 +748,7 @@ test("tripmate changes save only after an edit and the add dialog keeps its pare
     expect(joinColorBox?.width).toBeLessThanOrEqual(24);
     expect(joinNameBox?.x).toBeGreaterThan(joinColorBox?.x ?? 0);
     await expect(join.locator('input[type="color"]')).toHaveCSS("opacity", "0");
+    await expect(joinName).toBeFocused();
     await joinName.fill("Alice");
     await join.getByRole("button", { name: "Create tripmate" }).click();
     await clickPlannerAction(page, "Tripmates");
@@ -790,11 +793,12 @@ test("tripmate changes save only after an edit and the add dialog keeps its pare
     await add.click();
     const newTripmate = page.getByRole("dialog", { name: "New Tripmate" });
     await expect(newTripmate).toBeVisible();
-    await expect(manager).toBeVisible();
+    await expect(manager).toHaveCount(0); // Only the top dialog is exposed to assistive tech.
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await newTripmate.getByRole("button", { name: "Cancel" }).click();
     await expect(newTripmate).toHaveCount(0);
     await expect(manager).toBeVisible();
+    await expect(add).toBeFocused();
     await expect(aliceInput).toHaveValue("Alicia");
 
     await add.click();
@@ -802,6 +806,11 @@ test("tripmate changes save only after an edit and the add dialog keeps its pare
     await expect(manager).toBeVisible();
     await add.click();
     await newTripmate.press("Escape");
+    await expect(newTripmate).toHaveCount(0);
+    await expect(manager).toBeVisible();
+    await add.click();
+    await expect(newTripmate).toBeVisible();
+    await page.mouse.click(4, 4);
     await expect(newTripmate).toHaveCount(0);
     await expect(manager).toBeVisible();
     await add.click();
@@ -1026,7 +1035,7 @@ test("expense export menu downloads CSV", async ({ page }) => {
     expect(exportBox?.x).toBeGreaterThan(settleBox?.x ?? 0);
 
     const formats = page.getByRole("menu", { name: "Export format" });
-    await exportButton.click();
+    await exportButton.press("ArrowDown");
     await expect(exportButton).toHaveAttribute("aria-expanded", "true");
     await expect(exportButton).toHaveAttribute("aria-haspopup", "menu");
     const csv = formats.getByRole("menuitem", { name: "CSV" });
@@ -1838,9 +1847,9 @@ test("narrow planner controls keep titles and actions readable", async ({ page }
     await expect(more).toBeFocused();
     await more.click();
     for (const name of ["Undo", "Redo", "Tripmates", "Trip settings", "Delete trip"]) {
-      await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }
-    await page.getByRole("button", { name: "Trip settings" }).click();
+    await page.getByRole("menuitem", { name: "Trip settings" }).click();
     await expect(page.getByRole("dialog", { name: "Trip settings" })).toBeVisible();
     await expect(more).toHaveAttribute("aria-expanded", "false");
   } finally {
@@ -1887,7 +1896,7 @@ test("planner keeps tabs in the header when right actions collapse", async ({ pa
       if (width <= 1152) {
         await expect(more).toBeVisible();
         await more.click();
-        await expect(header.getByRole("button", { name: "Trip settings" })).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: "Trip settings" })).toBeVisible();
         await page.keyboard.press("Escape");
       } else {
         await expect(more).toBeHidden();

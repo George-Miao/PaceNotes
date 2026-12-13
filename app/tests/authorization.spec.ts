@@ -200,8 +200,8 @@ test("credentials protect external reads, expire on revocation, and never replac
     await join.getByRole("button", { name: "Create tripmate" }).click();
     await expect(join).toHaveCount(0);
     await page.getByRole("button", { name: "Account", exact: true }).click();
-    await expect(page.getByRole("link", { name: "API keys", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "API keys", exact: true })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
     await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
     await page.goto(
       `${origin}/auth/login?returnTo=${encodeURIComponent(new URL(tripUrl).pathname)}`,

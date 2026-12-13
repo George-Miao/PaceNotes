@@ -46,15 +46,11 @@
   gap: var(--space-1);
 }
 
-.exportControl {
-  position: relative;
+.exportPositioner {
+  z-index: 100;
 }
 
 .exportPopup {
-  position: absolute;
-  z-index: 2;
-  top: calc(100% + var(--space-1));
-  right: 0;
   min-width: 10rem;
   padding: var(--space-1);
   border: var(--line) solid var(--border-strong);
@@ -79,7 +75,7 @@
   cursor: pointer;
 }
 
-.exportPopup button:hover,
+.exportPopup button[data-highlighted],
 .exportPopup button:focus-visible {
   background: var(--muted-surface);
 }

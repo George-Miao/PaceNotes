@@ -440,10 +440,15 @@
   .user-menu-trigger {
     anchor-name: --user-menu-trigger;
   }
-  .user-menu {
+  .user-menu-positioner {
+    z-index: 100;
+  }
+  .user-menu[popover] {
     position: fixed;
     inset: 3.5rem var(--space-3) auto auto;
     margin: 0;
+  }
+  .user-menu {
     min-width: 10rem;
     padding: var(--space-1);
     border: var(--line) solid var(--border);
@@ -453,7 +458,7 @@
     box-shadow: var(--shadow-panel);
   }
   @supports (top: anchor(bottom)) {
-    .user-menu {
+    .user-menu[popover] {
       position-anchor: --user-menu-trigger;
       top: calc(anchor(bottom) + var(--space-1));
       right: anchor(right);
@@ -481,7 +486,8 @@
   .user-menu button {
     color: var(--danger);
   }
-  .user-menu :is(a, button):hover {
+  .user-menu :is(a, button):hover,
+  .user-menu [data-highlighted] {
     background: var(--hover-surface);
   }
 
@@ -766,15 +772,9 @@
     justify-content: flex-end;
     gap: var(--space-1);
   }
-  .planner-header-more {
-    min-width: 0;
-  }
-  .planner-header-more-trigger,
-  .planner-header-action-label {
-    display: none;
-  }
-  .planner-header-more-menu {
+  .planner-header-inline-actions {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: var(--space-1);
   }
@@ -1878,22 +1878,16 @@
     .planner-header .presence-stack span:nth-child(n + 2) {
       display: none;
     }
-    .planner-header-more {
-      position: relative;
-    }
-    .planner-header-more-trigger {
-      display: inline-flex;
+    .planner-header-more-positioner {
+      z-index: 100;
     }
     .planner-header-more-trigger[aria-expanded="true"] {
       color: var(--accent-ink);
       background: var(--accent-soft);
     }
     .planner-header-more-menu {
-      position: absolute;
-      z-index: 1;
-      top: calc(100% + var(--space-1));
-      right: 0;
-      display: none;
+      display: grid;
+      gap: var(--space-1);
       width: min(14rem, calc(100vw - 1.5rem));
       max-height: min(70dvh, 22rem);
       overflow: auto;
@@ -1903,9 +1897,6 @@
       background: var(--raised);
       box-shadow: var(--shadow-panel);
     }
-    .planner-header-more-menu.is-open {
-      display: grid;
-    }
     .planner-header-more-menu .icon-button {
       width: 100%;
       min-height: 2.25rem;
@@ -1914,11 +1905,14 @@
       padding: var(--space-2);
       text-align: left;
     }
-    .planner-header-more-menu .icon-button:not(.danger-icon):hover:not(:disabled) {
+    .planner-header-more-menu
+      .icon-button:not(.danger-icon)[data-highlighted]:not([data-disabled]) {
       background: var(--hover-surface);
     }
-    .planner-header-action-label {
-      display: inline;
+    .planner-header-more-menu .danger-icon[data-highlighted] {
+      border-color: var(--danger);
+      color: #fff;
+      background: var(--danger);
     }
   }
 

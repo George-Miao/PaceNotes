@@ -1,3 +1,4 @@
+import { Menu } from "@base-ui/react/menu";
 import { Icon } from "@iconify/react";
 import arrowDownIcon from "@iconify-icons/lucide/arrow-down";
 import arrowLeftIcon from "@iconify-icons/lucide/arrow-left";
@@ -15,8 +16,7 @@ import pencilIcon from "@iconify-icons/lucide/pencil";
 import plusIcon from "@iconify-icons/lucide/plus";
 import routeIcon from "@iconify-icons/lucide/route";
 import trashIcon from "@iconify-icons/lucide/trash-2";
-import { type ReactNode, useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
+import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import type { CalendarSegment } from "~/features/trip/calendar-layout";
 import { createTripText } from "~/features/trip/language";
 import type { TripItem, TripLanguage } from "~/features/trip/model";
@@ -147,31 +147,59 @@ function ContextMenuSurface({
   children: ReactNode;
   onClose: () => void;
 }) {
-  const menu = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (focusFirst) menu.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menu.current?.contains(event.target)) onClose();
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    const closeOnViewportChange = () => onClose();
-    document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("keydown", closeOnEscape);
-    window.addEventListener("resize", closeOnViewportChange);
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("keydown", closeOnEscape);
-      window.removeEventListener("resize", closeOnViewportChange);
-    };
-  }, [focusFirst, onClose]);
+  const focusOnEntry = useRef(focusFirst);
+  const restoreFocus = useRef(false);
+  const anchor = useMemo(() => {
+    const rect = new DOMRect(position.left, position.top, 0, 0);
+    return { getBoundingClientRect: () => rect };
+  }, [position]);
 
-  return createPortal(
-    <div ref={menu} className={styles.actionMenu} style={position} role="menu" aria-label={label}>
-      {children}
-    </div>,
-    document.body,
+  useEffect(() => {
+    window.addEventListener("resize", onClose);
+    return () => window.removeEventListener("resize", onClose);
+  }, [onClose]);
+
+  // The calendar owns its right-click and long-press gestures; anchor their
+  // shared menu without adding a trigger that would also handle dragging.
+  return (
+    <Menu.Root
+      open
+      modal={false}
+      onOpenChange={(open, details) => {
+        if (open) return;
+        restoreFocus.current = details.reason === "escape-key";
+        onClose();
+      }}
+    >
+      <Menu.Portal>
+        <Menu.Positioner
+          className={styles.actionPositioner}
+          anchor={anchor}
+          align="start"
+          positionMethod="fixed"
+          collisionPadding={4}
+          collisionAvoidance={{ side: "shift", align: "shift" }}
+          sticky
+        >
+          <Menu.Popup
+            className={styles.actionMenu}
+            aria-label={label}
+            finalFocus={() => restoreFocus.current}
+            onFocus={(event) => {
+              if (!focusOnEntry.current) return;
+              focusOnEntry.current = false;
+              if (event.target === event.currentTarget) {
+                event.currentTarget
+                  .querySelector<HTMLElement>('[role="menuitem"]')
+                  ?.focus({ preventScroll: true });
+              }
+            }}
+          >
+            {children}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
@@ -213,10 +241,6 @@ function ItemActions({
     ...(canMakeFlexible ? ([["flexible", clockIcon, text("makeFlexible")]] as const) : []),
     ["delete", trashIcon, text("delete")],
   ] as const;
-  const run = (action: CalendarItemAction) => {
-    onAction(action);
-    onClose();
-  };
 
   return (
     <ContextMenuSurface
@@ -227,31 +251,32 @@ function ItemActions({
     >
       <div className={styles.actionDirections}>
         {directions.map(([action, icon, label, disabled]) => (
-          <button
+          <Menu.Item
             className={styles.directionAction}
             key={action}
-            type="button"
-            role="menuitem"
+            nativeButton
+            render={<button type="button" />}
+            label={label}
             aria-label={label}
             title={label}
             disabled={disabled}
-            onClick={() => run(action)}
+            onClick={() => onAction(action)}
           >
             <Icon icon={icon} />
-          </button>
+          </Menu.Item>
         ))}
       </div>
       {actions.map(([action, icon, label]) => (
-        <button
+        <Menu.Item
           className={`${styles.menuAction}${action === "delete" ? ` ${styles.dangerAction}` : ""}`}
           key={action}
-          type="button"
-          role="menuitem"
-          onClick={() => run(action)}
+          nativeButton
+          render={<button type="button" />}
+          onClick={() => onAction(action)}
         >
           <Icon icon={icon} />
           <span>{label}</span>
-        </button>
+        </Menu.Item>
       ))}
     </ContextMenuSurface>
   );
@@ -287,19 +312,16 @@ function LodgingActions({
       onClose={onClose}
     >
       {actions.map(([action, icon, label]) => (
-        <button
+        <Menu.Item
           className={`${styles.menuAction}${action === "delete" ? ` ${styles.dangerAction}` : ""}`}
           key={action}
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onAction(action);
-            onClose();
-          }}
+          nativeButton
+          render={<button type="button" />}
+          onClick={() => onAction(action)}
         >
           <Icon icon={icon} />
           <span>{label}</span>
-        </button>
+        </Menu.Item>
       ))}
     </ContextMenuSurface>
   );
@@ -338,19 +360,16 @@ function AddActions({
       onClose={onClose}
     >
       {actions.map(([action, icon, label]) => (
-        <button
+        <Menu.Item
           className={styles.menuAction}
           key={action}
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onAdd(action);
-            onClose();
-          }}
+          nativeButton
+          render={<button type="button" />}
+          onClick={() => onAdd(action)}
         >
           <Icon icon={icon} />
           <span>{label}</span>
-        </button>
+        </Menu.Item>
       ))}
     </ContextMenuSurface>
   );

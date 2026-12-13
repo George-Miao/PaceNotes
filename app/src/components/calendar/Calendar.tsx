@@ -3,6 +3,7 @@ import bedDoubleIcon from "@iconify-icons/lucide/bed-double";
 import triangleAlertIcon from "@iconify-icons/lucide/triangle-alert";
 import {
   Fragment,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useCallback,
@@ -59,6 +60,21 @@ type CalendarTrackGeometry = {
   origin: number;
   devicePixelRatio: number;
 };
+
+type MenuInvocationEvent = ReactMouseEvent | ReactKeyboardEvent;
+
+function menuInvocation(event: MenuInvocationEvent) {
+  if ("key" in event && event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) {
+    return null;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  if ("clientX" in event && (event.button === 2 || event.clientX || event.clientY)) {
+    return { x: event.clientX, y: event.clientY, focusFirst: event.button !== 2 };
+  }
+  const bounds = event.currentTarget.getBoundingClientRect();
+  return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2, focusFirst: true };
+}
 
 function deviceAlignedMinutePosition(
   minute: number,
@@ -126,6 +142,7 @@ export function Calendar({
 }) {
   const text = createTripText(language);
   const [calendarMenu, setCalendarMenu] = useState<CalendarMenuState | null>(null);
+  const closeCalendarMenu = useCallback(() => setCalendarMenu(null), []);
   const [creationPosition, setCreationPosition] = useState<MenuPosition | null>(null);
   const [trackGeometry, setTrackGeometry] = useState<CalendarTrackGeometry | null>(null);
   const updateTrackGeometry = useCallback(
@@ -188,7 +205,7 @@ export function Calendar({
     onChangeItem,
     onChangeItems,
     onChangeLodging,
-    onCloseMenu: () => setCalendarMenu(null),
+    onCloseMenu: closeCalendarMenu,
     onLongPressItem: (segment, x, y) => openItemActions(segment, x, y),
   });
   const activePreviews = useMemo(
@@ -258,17 +275,27 @@ export function Calendar({
     setCreationPosition(null);
     setCalendarMenu({ type: "item", segment, position: menuPosition(x, y), focusFirst });
   };
-  const openLodgingActions = (item: TripItem, event: ReactMouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    dismissForMenu();
-    setCreationPosition(null);
-    setCalendarMenu({
-      type: "lodging",
-      item,
-      position: menuPosition(event.clientX, event.clientY),
-      focusFirst: event.button !== 2,
-    });
+  const itemMenuHandlers = (segment: CalendarSegment) => {
+    const open = (event: MenuInvocationEvent) => {
+      const point = menuInvocation(event);
+      if (point) openItemActions(segment, point.x, point.y, point.focusFirst);
+    };
+    return { onContextMenu: open, onKeyDown: open };
+  };
+  const lodgingMenuHandlers = (item: TripItem) => {
+    const open = (event: MenuInvocationEvent) => {
+      const point = menuInvocation(event);
+      if (!point) return;
+      dismissForMenu();
+      setCreationPosition(null);
+      setCalendarMenu({
+        type: "lodging",
+        item,
+        position: menuPosition(point.x, point.y),
+        focusFirst: point.focusFirst,
+      });
+    };
+    return { onContextMenu: open, onKeyDown: open };
   };
   const openAddActions = (
     type: "all-day" | "empty",
@@ -293,7 +320,6 @@ export function Calendar({
     startTime: string | null,
     position: MenuPosition,
   ) => {
-    setCalendarMenu(null);
     if (type === "transport") setCreationPosition(null);
     else setCreationPosition(creationPopoverPosition(position));
     onAddItem(type, dayId, startTime, position);
@@ -428,13 +454,13 @@ export function Calendar({
                     aria-label={text("changeCheckIn", {
                       title: itemTitle(bar.item, places),
                     })}
-                    onContextMenu={(event) => openLodgingActions(bar.item, event)}
+                    {...lodgingMenuHandlers(bar.item)}
                     onPointerDown={(event) => startLodging(event, bar.item, "start")}
                   />
                 ) : null}
                 <button
                   type="button"
-                  onContextMenu={(event) => openLodgingActions(bar.item, event)}
+                  {...lodgingMenuHandlers(bar.item)}
                   onClick={() => {
                     if (consumeSuppressedClick()) return;
                     selectItem(bar.item.id);
@@ -456,7 +482,7 @@ export function Calendar({
                     aria-label={text("changeCheckOut", {
                       title: itemTitle(bar.item, places),
                     })}
-                    onContextMenu={(event) => openLodgingActions(bar.item, event)}
+                    {...lodgingMenuHandlers(bar.item)}
                     onPointerDown={(event) => startLodging(event, bar.item, "end")}
                   />
                 ) : null}
@@ -560,6 +586,7 @@ export function Calendar({
                   stayPreview?.key === stay.key ? stayPreview.endMinute : stay.endMinute;
                 const endPosition = deviceAlignedMinutePosition(endMinute, trackGeometry);
                 const title = itemTitle(stay.item, places);
+                const menuHandlers = lodgingMenuHandlers(stay.item);
                 return (
                   <Fragment key={stay.key}>
                     <div
@@ -573,7 +600,7 @@ export function Calendar({
                       <button
                         type="button"
                         className={styles.staySelect}
-                        onContextMenu={(event) => openLodgingActions(stay.item, event)}
+                        {...menuHandlers}
                         onClick={() => {
                           selectItem(stay.item.id);
                           onSelect(stay.item, stay.dayId);
@@ -588,12 +615,15 @@ export function Calendar({
                         type="button"
                         className={styles.stayHandle}
                         aria-label={`${text("leaveAt")} ${rollingTimeForCalendarMinute(endMinute, calendarStartHour)}`}
-                        onContextMenu={(event) => openLodgingActions(stay.item, event)}
+                        onContextMenu={menuHandlers.onContextMenu}
                         onPointerDown={(event) => startStay(event, stay)}
                         onKeyDown={(event) => {
                           const delta =
                             event.key === "ArrowUp" ? -calendarSnapMinutes : calendarSnapMinutes;
-                          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
+                            menuHandlers.onKeyDown(event);
+                            return;
+                          }
                           event.preventDefault();
                           const lodging = stay.item.lodging;
                           if (!lodging) return;
@@ -708,16 +738,7 @@ export function Calendar({
                       if (control && control !== primary) return;
                       beginItemInteraction(event, segment);
                     }}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      const bounds = event.currentTarget.getBoundingClientRect();
-                      openItemActions(
-                        segment,
-                        event.clientX || bounds.left + bounds.width / 2,
-                        event.clientY || bounds.top + bounds.height / 2,
-                        event.button !== 2,
-                      );
-                    }}
+                    {...itemMenuHandlers(segment)}
                   >
                     {!segment.continuesBefore ? (
                       <button
@@ -893,7 +914,7 @@ export function Calendar({
             else onDeleteItem(item);
           },
           add: (type, dayId, startTime, position) => addItem(type, dayId, startTime, position),
-          close: () => setCalendarMenu(null),
+          close: closeCalendarMenu,
         }}
       />
       {creationPanel && creationPosition

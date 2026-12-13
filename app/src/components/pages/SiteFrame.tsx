@@ -3,18 +3,17 @@ import githubIcon from "@iconify-icons/lucide/github";
 import type { ReactNode } from "react";
 import { useTripText } from "../../features/trip/language";
 import { Brand } from "../ui/Brand";
-import { WebAccountLinks } from "../ui/WebAccountLinks";
 
 const repository = "https://github.com/George-Miao/PaceNotes";
 
-export function SiteFrame({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
+export function SiteFrame({ account, children }: { account: ReactNode; children: ReactNode }) {
   const text = useTripText();
   return (
     <div className="landing">
       <header className="site-header">
         <Brand />
         <nav aria-label={text("siteMainNav")}>
-          {signedIn && <WebAccountLinks access="signed-in" returnTo="/" />}
+          {account}
           <a
             className="icon-button"
             href={repository}

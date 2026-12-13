@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "temporal-polyfill/full";
 import type { TripItem, TripSnapshot } from "../trip/model";
 import { ExternalError } from "./contract";
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 type TooltipState = {
+  container: Element;
   immediate: boolean;
   label: string;
   left: number;
@@ -93,7 +94,7 @@ export function IconButtonTooltips() {
     >
       {tooltip.label}
     </div>,
-    document.body,
+    tooltip.container,
   );
 }
 
@@ -107,6 +108,7 @@ function positionTooltip(target: HTMLElement, label: string, immediate: boolean)
   );
   const side = rect.bottom + 48 > window.innerHeight && rect.top > 48 ? "top" : "bottom";
   return {
+    container: target.closest('[role="dialog"][aria-modal="true"]') ?? document.body,
     immediate,
     label,
     left,

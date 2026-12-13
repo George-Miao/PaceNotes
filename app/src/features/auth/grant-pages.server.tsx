@@ -1,12 +1,42 @@
 import { randomBytes } from "node:crypto";
+import { Icon } from "@iconify/react";
+import userIcon from "@iconify-icons/lucide/user";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SiteFrame } from "../../components/pages/SiteFrame";
+import { AccountAction } from "../../components/ui/AccountAction";
 import appCss from "../../styles/app.css?url";
 import { createTripText, UiLanguageProvider } from "../trip/language";
 import { type TripLanguage, tripLanguages } from "../trip/model";
 import sheet from "./GrantPages.module.css?inline";
 import type { GrantEntry } from "./grants.server";
+
+// Account documents do not load JavaScript. Keep both actions available as HTML.
+function accountNavigation(label: string) {
+  return (
+    <>
+      <button
+        type="button"
+        className="icon-button user-menu-trigger"
+        popoverTarget="account-menu"
+        aria-label={label}
+        title={label}
+      >
+        <Icon icon={userIcon} ssr aria-hidden="true" />
+      </button>
+      <div id="account-menu" popover="auto" className="user-menu">
+        <a href="/auth/account">
+          <AccountAction action="keys" />
+        </a>
+        <form method="post" action="/auth/logout">
+          <button type="submit">
+            <AccountAction action="logout" />
+          </button>
+        </form>
+      </div>
+    </>
+  );
+}
 
 function language(request: Request): TripLanguage {
   const candidates = (request.headers.get("accept-language") ?? "")
@@ -55,7 +85,7 @@ function page(
         <body data-account={account ? "" : undefined}>
           {account ? (
             <UiLanguageProvider language={lang}>
-              <SiteFrame signedIn>
+              <SiteFrame account={accountNavigation(title)}>
                 <main>
                   <h1>{title}</h1>
                   {content}

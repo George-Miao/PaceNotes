@@ -2,7 +2,6 @@ import { Icon } from "@iconify/react";
 import calendarIcon from "@iconify-icons/lucide/calendar";
 import calendarDeleteIcon from "@iconify-icons/lucide/calendar-x-2";
 import coinsIcon from "@iconify-icons/lucide/coins";
-import ellipsisIcon from "@iconify-icons/lucide/ellipsis";
 import eyeIcon from "@iconify-icons/lucide/eye";
 import listIcon from "@iconify-icons/lucide/list";
 import mapIcon from "@iconify-icons/lucide/map";
@@ -18,10 +17,8 @@ import triangleAlertIcon from "@iconify-icons/lucide/triangle-alert";
 import undoIcon from "@iconify-icons/lucide/undo-2";
 import userIcon from "@iconify-icons/lucide/user";
 import usersIcon from "@iconify-icons/lucide/users";
-import { Temporal } from "@js-temporal/polyfill";
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Calendar } from "~/components/calendar/Calendar";
 import { ExpenseCostControl } from "~/components/expenses/ExpenseCostControl";
 import { PlaceSearch } from "~/components/places/PlaceSearch";
 import { TripmateJoinDialog } from "~/components/tripmates/TripmateJoinDialog";
@@ -80,15 +77,16 @@ import {
   findBestPlaceInsertion,
   nearestPlaceDay,
 } from "~/features/trip/place-placement";
+import { addDateDays } from "~/features/trip/temporal";
 import { deleteTrip } from "~/features/trip/trip.functions";
 import { DayAddControl, type DayAddItemType } from "./DayAddControl";
 import { ItemEditorSkeleton } from "./ItemEditorSkeleton";
 import { ItineraryDragArea, type ItineraryDrop, ItineraryList } from "./ItineraryList";
 import { PanelResizer, useSheetResize, type ViewMode } from "./PanelResizer";
+import { PlannerHeaderActions } from "./PlannerHeaderActions";
 import { buildRouteStops, placeReferences, usePlannerRoutes } from "./planner-routes";
 import { buildScheduleWarnings, timeForPosition } from "./planner-schedule";
 import { TitleField } from "./TitleField";
-import { TripSettingsDialog } from "./TripSettingsDialog";
 import { usePlannerNavigation } from "./usePlannerNavigation";
 import { useTripCurrency } from "./useTripCurrency";
 
@@ -96,6 +94,14 @@ const noWarnings = new Map<string, string[]>();
 const emptyItems: TripItem[] = [];
 const emptyLegs: RouteLeg[] = [];
 const emptyStops: MapStop[] = [];
+const Calendar = lazy(() =>
+  import("~/components/calendar/Calendar").then(({ Calendar }) => ({ default: Calendar })),
+);
+const TripSettingsDialog = lazy(() =>
+  import("./TripSettingsDialog").then(({ TripSettingsDialog }) => ({
+    default: TripSettingsDialog,
+  })),
+);
 // Editing UI loads only after selecting an item.
 const ItemEditor = lazy(async () => {
   const module = await import("./ItemEditor");
@@ -206,14 +212,12 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
   });
   const [itineraryDragging, setItineraryDragging] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tripmatesOpen, setTripmatesOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
   const [deleteText, setDeleteText] = useState("");
   const plannerRef = useRef<HTMLElement>(null);
-  const headerMoreRef = useRef<HTMLDivElement>(null);
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const titleEdit = useRef({ initial: "", cancelled: false });
   const text = createTripText(uiLanguage);
@@ -286,49 +290,6 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     tripId,
     setPresenceIdentity,
   ]);
-  useEffect(() => {
-    if (!shareOpen && !deleteOpen) return;
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[role="combobox"][aria-expanded="true"]')
-      )
-        return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (deleteOpen) {
-        setDeleteOpen(false);
-        setDeleteText("");
-      } else if (shareOpen) {
-        setShareOpen(false);
-      }
-    };
-    window.document.addEventListener("keydown", dismiss, true);
-    return () => window.document.removeEventListener("keydown", dismiss, true);
-  }, [deleteOpen, shareOpen]);
-  useEffect(() => {
-    if (!headerMoreOpen) return;
-    const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !headerMoreRef.current?.contains(event.target)) {
-        setHeaderMoreOpen(false);
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setHeaderMoreOpen(false);
-        headerMoreRef.current
-          ?.querySelector<HTMLButtonElement>(".planner-header-more-trigger")
-          ?.focus();
-      }
-    };
-    window.document.addEventListener("pointerdown", closeOutside);
-    window.document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      window.document.removeEventListener("pointerdown", closeOutside);
-      window.document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [headerMoreOpen]);
 
   useEffect(() => {
     window.document.title = `${title} - PaceNotes`;
@@ -772,7 +733,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
             anchor,
             startTime,
             checkInDate: dayId,
-            checkOutDate: Temporal.PlainDate.from(dayId).add({ days: 1 }).toString(),
+            checkOutDate: addDateDays(dayId, 1),
           },
     );
   };
@@ -1078,7 +1039,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                       if (current?.token !== target.token) return current;
                       const checkOutDate =
                         checkInDate && current.checkOutDate <= checkInDate
-                          ? Temporal.PlainDate.from(checkInDate).add({ days: 1 }).toString()
+                          ? addDateDays(checkInDate, 1)
                           : current.checkOutDate;
                       return { ...current, checkInDate, checkOutDate };
                     }),
@@ -1264,88 +1225,42 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
               <span className="sr-only" role="status">
                 {text("tripmatesOnline", { count: onlineTripmates.length })}
               </span>
-              <div ref={headerMoreRef} className="planner-header-more">
-                <button
-                  type="button"
-                  className="icon-button planner-header-more-trigger"
-                  aria-label={text("moreActions")}
-                  aria-expanded={headerMoreOpen}
-                  aria-controls="planner-header-menu"
-                  onClick={() => setHeaderMoreOpen((open) => !open)}
-                >
-                  <Icon icon={ellipsisIcon} />
-                </button>
-                <div
-                  id="planner-header-menu"
-                  className={`planner-header-more-menu${headerMoreOpen ? " is-open" : ""}`}
-                >
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={text("undo")}
-                    aria-keyshortcuts="Control+Z Meta+Z"
-                    disabled={!canUndo}
-                    onClick={() => {
-                      undo();
-                      setHeaderMoreOpen(false);
-                    }}
-                  >
-                    <Icon icon={undoIcon} />
-                    <span className="planner-header-action-label">{text("undo")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={text("redo")}
-                    aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
-                    disabled={!canRedo}
-                    onClick={() => {
-                      redo();
-                      setHeaderMoreOpen(false);
-                    }}
-                  >
-                    <Icon icon={redoIcon} />
-                    <span className="planner-header-action-label">{text("redo")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={text("tripmates")}
-                    disabled={!hasSynced || !identityLoaded || needsIdentity}
-                    onClick={() => {
-                      setTripmatesOpen(true);
-                      setHeaderMoreOpen(false);
-                    }}
-                  >
-                    <Icon icon={usersIcon} aria-hidden="true" />
-                    <span className="planner-header-action-label">{text("tripmates")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={text("tripSettings")}
-                    onClick={() => {
-                      setSettingsOpen(true);
-                      setHeaderMoreOpen(false);
-                    }}
-                  >
-                    <Icon icon={settingsIcon} />
-                    <span className="planner-header-action-label">{text("tripSettings")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button danger-icon"
-                    aria-label={text("deleteTrip")}
-                    onClick={() => {
-                      setDeleteOpen(true);
-                      setHeaderMoreOpen(false);
-                    }}
-                  >
-                    <Icon icon={trashIcon} />
-                    <span className="planner-header-action-label">{text("deleteTrip")}</span>
-                  </button>
-                </div>
-              </div>
+              <PlannerHeaderActions
+                moreLabel={text("moreActions")}
+                actions={[
+                  {
+                    label: text("undo"),
+                    icon: undoIcon,
+                    shortcuts: "Control+Z Meta+Z",
+                    disabled: !canUndo,
+                    onClick: undo,
+                  },
+                  {
+                    label: text("redo"),
+                    icon: redoIcon,
+                    shortcuts: "Control+Y Control+Shift+Z Meta+Shift+Z",
+                    disabled: !canRedo,
+                    onClick: redo,
+                  },
+                  {
+                    label: text("tripmates"),
+                    icon: usersIcon,
+                    disabled: !hasSynced || !identityLoaded || needsIdentity,
+                    onClick: () => setTripmatesOpen(true),
+                  },
+                  {
+                    label: text("tripSettings"),
+                    icon: settingsIcon,
+                    onClick: () => setSettingsOpen(true),
+                  },
+                  {
+                    label: text("deleteTrip"),
+                    icon: trashIcon,
+                    danger: true,
+                    onClick: () => setDeleteOpen(true),
+                  },
+                ]}
+              />
               {signedIn ? (
                 <WebAccountLinks access="signed-in" returnTo={`/trips/${tripId}`} />
               ) : null}
@@ -1454,40 +1369,42 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                 {plannerContent !== "expenses" ? (
                   <>
                     {plannerContent === "calendar" ? (
-                      <Calendar
-                        days={snapshot.days}
-                        orderedItems={orderedItems}
-                        legsByDay={routeLegs}
-                        places={placeViews}
-                        language={uiLanguage}
-                        calendarStartHour={snapshot.calendarStartHour}
-                        editor={renderEditor()}
-                        creationPanel={
-                          plannerContent === "calendar" && creation?.anchor === "day"
-                            ? renderCreationSearch()
-                            : null
-                        }
-                        focusRequest={calendarFocusRequest}
-                        selectedId={selectedId}
-                        onSelect={(item, dayId) =>
-                          selectItem(
-                            item.id,
-                            dayId ?? item.dayId ?? undefined,
-                            item.type === "lodging" && dayId ? "start" : null,
-                          )
-                        }
-                        onClearSelection={closeEditor}
-                        onChangeItems={changeCalendarItems}
-                        onChangeItem={changeCalendarItem}
-                        onMoveNote={moveCalendarNote}
-                        canReorderItem={canMoveCalendarItem}
-                        onReorderItem={moveCalendarItem}
-                        onDuplicateItem={duplicateCalendarItem}
-                        onMakeFlexible={makeCalendarItemFlexible}
-                        onDeleteItem={removeItem}
-                        onAddItem={addCalendarItem}
-                        onChangeLodging={changeCalendarLodging}
-                      />
+                      <Suspense fallback={<span className="spinner" />}>
+                        <Calendar
+                          days={snapshot.days}
+                          orderedItems={orderedItems}
+                          legsByDay={routeLegs}
+                          places={placeViews}
+                          language={uiLanguage}
+                          calendarStartHour={snapshot.calendarStartHour}
+                          editor={renderEditor()}
+                          creationPanel={
+                            plannerContent === "calendar" && creation?.anchor === "day"
+                              ? renderCreationSearch()
+                              : null
+                          }
+                          focusRequest={calendarFocusRequest}
+                          selectedId={selectedId}
+                          onSelect={(item, dayId) =>
+                            selectItem(
+                              item.id,
+                              dayId ?? item.dayId ?? undefined,
+                              item.type === "lodging" && dayId ? "start" : null,
+                            )
+                          }
+                          onClearSelection={closeEditor}
+                          onChangeItems={changeCalendarItems}
+                          onChangeItem={changeCalendarItem}
+                          onMoveNote={moveCalendarNote}
+                          canReorderItem={canMoveCalendarItem}
+                          onReorderItem={moveCalendarItem}
+                          onDuplicateItem={duplicateCalendarItem}
+                          onMakeFlexible={makeCalendarItemFlexible}
+                          onDeleteItem={removeItem}
+                          onAddItem={addCalendarItem}
+                          onChangeLodging={changeCalendarLodging}
+                        />
+                      </Suspense>
                     ) : null}
                     <div
                       className={plannerContent === "calendar" ? "calendar-mobile-itinerary" : ""}
@@ -1656,7 +1573,6 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                                       </button>
                                     ) : null}
                                     <DayAddControl
-                                      dayId={plan.day.id}
                                       dayLabel={dateLabel}
                                       menuOpen={addMenuDay === plan.day.id}
                                       onMenuOpenChange={(open) => {
@@ -1876,54 +1792,56 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
           </div>
 
           {settingsOpen ? (
-            <TripSettingsDialog
-              publicViewTripId={signedIn ? tripId : null}
-              settings={{
-                startDate: snapshot.startDate,
-                endDate: snapshot.endDate,
-                uiLanguage,
-                tripLanguage: snapshot.tripLanguage,
-                distanceUnit: snapshot.distanceUnit,
-                defaultTravelMode: snapshot.defaultTravelMode,
-                calendarStartHour: snapshot.calendarStartHour,
-              }}
-              currency={snapshot.currency}
-              onCurrencyChange={async (currency, settings) => {
-                validateTripSettings(document, settings);
-                const result = await rebaseTripCurrency({
-                  data: {
-                    tripId,
-                    currency,
-                    expected: financialFingerprint(snapshot),
-                    settings,
-                  },
-                });
-                return result.changed;
-              }}
-              onClose={() => setSettingsOpen(false)}
-              onSave={(settings, currencyChanged) => {
-                const { uiLanguage: nextUiLanguage, ...documentSettings } = settings;
-                if (!currencyChanged) {
-                  try {
-                    setTripSettings(document, documentSettings);
-                  } catch {
-                    alert(text("tripDatesBlocked"));
-                    return;
+            <Suspense fallback={null}>
+              <TripSettingsDialog
+                publicViewTripId={signedIn ? tripId : null}
+                settings={{
+                  startDate: snapshot.startDate,
+                  endDate: snapshot.endDate,
+                  uiLanguage,
+                  tripLanguage: snapshot.tripLanguage,
+                  distanceUnit: snapshot.distanceUnit,
+                  defaultTravelMode: snapshot.defaultTravelMode,
+                  calendarStartHour: snapshot.calendarStartHour,
+                }}
+                currency={snapshot.currency}
+                onCurrencyChange={async (currency, settings) => {
+                  validateTripSettings(document, settings);
+                  const result = await rebaseTripCurrency({
+                    data: {
+                      tripId,
+                      currency,
+                      expected: financialFingerprint(snapshot),
+                      settings,
+                    },
+                  });
+                  return result.changed;
+                }}
+                onClose={() => setSettingsOpen(false)}
+                onSave={(settings, currencyChanged) => {
+                  const { uiLanguage: nextUiLanguage, ...documentSettings } = settings;
+                  if (!currencyChanged) {
+                    try {
+                      setTripSettings(document, documentSettings);
+                    } catch {
+                      alert(text("tripDatesBlocked"));
+                      return;
+                    }
                   }
-                }
-                localStorage.setItem(uiLanguageStorageKey, nextUiLanguage);
-                setUiLanguage(nextUiLanguage);
-                if (
-                  !currentDay ||
-                  currentDay < settings.startDate ||
-                  currentDay > settings.endDate
-                ) {
-                  setNavigationDay(null);
-                  setActiveDay(settings.startDate);
-                }
-                setSettingsOpen(false);
-              }}
-            />
+                  localStorage.setItem(uiLanguageStorageKey, nextUiLanguage);
+                  setUiLanguage(nextUiLanguage);
+                  if (
+                    !currentDay ||
+                    currentDay < settings.startDate ||
+                    currentDay > settings.endDate
+                  ) {
+                    setNavigationDay(null);
+                    setActiveDay(settings.startDate);
+                  }
+                  setSettingsOpen(false);
+                }}
+              />
+            </Suspense>
           ) : null}
           {tripmatesOpen && hasSynced && identityLoaded && !needsIdentity ? (
             <Suspense fallback={null}>

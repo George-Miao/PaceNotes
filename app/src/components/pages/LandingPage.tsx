@@ -9,6 +9,7 @@ import usersIcon from "@iconify-icons/lucide/users";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { DestinationPicker } from "~/components/places/DestinationPicker";
+import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
 import type { GooglePlaceSelection } from "~/features/google/google";
 import { useTripTitle } from "~/features/google/use-trip-title";
 import { useTripText } from "~/features/trip/language";
@@ -94,7 +95,7 @@ export function LandingPage({ access }: { access: WebAccess }) {
   };
 
   return (
-    <SiteFrame signedIn={access === "signed-in"}>
+    <SiteFrame account={access === "signed-in" && <WebAccountLinks access={access} returnTo="/" />}>
       <main className="landing-content">
         {access === "anonymous" ? (
           <section className={styles.signIn}>
