@@ -1899,7 +1899,6 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                     setNavigationDay(null);
                     setActiveDay(settings.startDate);
                   }
-                  setSettingsOpen(false);
                 }}
               />
             </Suspense>

@@ -56,8 +56,6 @@ const english = {
   webSignInTrip: "Sign in to open this trip.",
   webEditors: "Anyone signed in with the trip link can edit or delete the trip.",
   webPublicItinerary: "Public itinerary",
-  webPublicHint:
-    "Anyone with the link can view the live itinerary, map and notes without signing in. Changes take effect immediately.",
   webReadOnly: "Read-only itinerary",
   webAccountPrivacy:
     "To sign you in, this server stores your identity provider and account identifier. Your browser receives a session cookie. API keys and app authorizations belong to your account, not to a trip.",
@@ -547,8 +545,6 @@ const translations: TranslationTable = {
     webSignInTrip: "Melde dich an, um diese Reise zu öffnen.",
     webEditors: "Wer angemeldet ist und den Link hat, kann die Reise bearbeiten oder löschen.",
     webPublicItinerary: "Öffentlicher Reiseplan",
-    webPublicHint:
-      "Alle mit dem Link können Reiseplan, Karte und Notizen ohne Anmeldung live ansehen. Änderungen gelten sofort.",
     webReadOnly: "Reiseplan (nur lesen)",
     webAccountPrivacy:
       "Für die Anmeldung speichert dieser Server deinen Identitätsanbieter und deine Kontokennung. Dein Browser erhält ein Sitzungscookie. API-Schlüssel und App-Freigaben gehören zu deinem Konto, nicht zu einer Reise.",
@@ -1058,8 +1054,6 @@ const translations: TranslationTable = {
     webEditors:
       "Cualquier persona que haya iniciado sesión y tenga el enlace puede editar o eliminar el viaje.",
     webPublicItinerary: "Itinerario público",
-    webPublicHint:
-      "Cualquier persona con el enlace puede ver el itinerario, el mapa y las notas en directo sin iniciar sesión. Los cambios se aplican de inmediato.",
     webReadOnly: "Itinerario de solo lectura",
     webAccountPrivacy:
       "Para iniciar sesión, este servidor guarda el proveedor de identidad y el identificador de tu cuenta. El navegador recibe una cookie de sesión. Las claves de API y los permisos de aplicaciones pertenecen a tu cuenta, no a un viaje.",
@@ -1557,8 +1551,6 @@ const translations: TranslationTable = {
     webSignInTrip: "Connectez-vous pour ouvrir ce voyage.",
     webEditors: "Toute personne connectée disposant du lien peut modifier ou supprimer le voyage.",
     webPublicItinerary: "Itinéraire public",
-    webPublicHint:
-      "Toute personne disposant du lien peut consulter l’itinéraire, la carte et les notes en direct sans se connecter. Les changements sont immédiats.",
     webReadOnly: "Itinéraire en lecture seule",
     webAccountPrivacy:
       "Pour vous connecter, ce serveur conserve votre fournisseur d’identité et votre identifiant de compte. Votre navigateur reçoit un cookie de session. Les clés API et les autorisations des applications sont liées à votre compte, pas à un voyage.",
@@ -2062,8 +2054,6 @@ const translations: TranslationTable = {
     webEditors:
       "Chiunque abbia effettuato l’accesso e abbia il link può modificare o eliminare il viaggio.",
     webPublicItinerary: "Itinerario pubblico",
-    webPublicHint:
-      "Chiunque abbia il link può vedere l’itinerario, la mappa e le note in tempo reale senza accedere. Le modifiche hanno effetto immediato.",
     webReadOnly: "Itinerario in sola lettura",
     webAccountPrivacy:
       "Per consentire l’accesso, il server memorizza il provider di identità e l’identificativo dell’account. Il browser riceve un cookie di sessione. Le chiavi API e le autorizzazioni delle app sono associate all’account, non a un viaggio.",
@@ -2556,8 +2546,6 @@ const translations: TranslationTable = {
     webSignInTrip: "この旅行を開くにはログインしてください。",
     webEditors: "ログインした人は、旅行のリンクがあれば旅行を編集または削除できます。",
     webPublicItinerary: "旅程を公開",
-    webPublicHint:
-      "リンクを知っている人は、ログインせずに旅程、地図、メモをリアルタイムで閲覧できます。変更はすぐに反映されます。",
     webReadOnly: "閲覧専用の旅程",
     webAccountPrivacy:
       "このサーバーはログインのために認証プロバイダーとアカウント識別子を保存し、ブラウザーにセッション Cookie を発行します。API キーやアプリの認可は旅行ではなくアカウントに紐づきます。",
@@ -3040,7 +3028,6 @@ const translations: TranslationTable = {
     webSignInTrip: "登录以打开此旅行。",
     webEditors: "已登录且持有旅行链接的任何人都可以编辑或删除此旅行。",
     webPublicItinerary: "公开行程",
-    webPublicHint: "持有链接的任何人都可以免登录实时查看行程、地图和备注。更改会立即生效。",
     webReadOnly: "只读行程",
     webAccountPrivacy:
       "为了让你登录，服务器会存储身份提供商和账户标识符，并向浏览器发送会话 Cookie。API 密钥和应用授权属于你的账户，而非某次旅行。",
@@ -3502,7 +3489,6 @@ const translations: TranslationTable = {
     webSignInTrip: "登入以開啟此旅行。",
     webEditors: "已登入且持有旅行連結的任何人都可以編輯或刪除此旅行。",
     webPublicItinerary: "公開行程",
-    webPublicHint: "持有連結的任何人都可以免登入即時查看行程、地圖和備註。變更會立即生效。",
     webReadOnly: "唯讀行程",
     webAccountPrivacy:
       "為了讓你登入，伺服器會儲存身分提供者和帳戶識別碼，並向瀏覽器傳送工作階段 Cookie。API 金鑰和應用程式授權屬於你的帳戶，而非某次旅行。",

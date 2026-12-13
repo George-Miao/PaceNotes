@@ -298,9 +298,27 @@ test("credentials protect external reads, expire on revocation, and never replac
       `${origin}/auth/login?returnTo=${encodeURIComponent(new URL(tripUrl).pathname)}`,
     );
     await expect(page).toHaveURL(tripUrl);
-    await page.getByRole("button", { name: "Trip settings", exact: true }).click();
-    const visible = page.getByRole("checkbox", { name: "Public itinerary", exact: true });
+    const openSettings = page.getByRole("button", { name: "Trip settings", exact: true });
+    const settings = page.getByRole("dialog", { name: "Trip settings" });
+    const visible = settings.getByRole("checkbox", { name: "Public itinerary", exact: true });
+    const save = settings.getByRole("button", { name: "Save settings" });
+    await openSettings.click();
+    await expect(visible).toBeEnabled();
     await expect(visible).not.toBeChecked();
+    await expect(visible).toHaveAccessibleDescription("");
+    await visible.check();
+    let discardPrompt = "";
+    page.once("dialog", (dialog) => {
+      discardPrompt = dialog.message();
+      void dialog.accept();
+    });
+    await settings.getByRole("button", { name: "Cancel" }).click();
+    await expect(settings).toHaveCount(0);
+    expect(discardPrompt).toBe("Discard unsaved trip settings?");
+    await openSettings.click();
+    await expect(visible).toBeEnabled();
+    await expect(visible).not.toBeChecked();
+    await visible.check();
     const browser = page.context().browser();
     if (!browser) throw new Error("Browser required");
     const guest = await browser.newContext();
@@ -314,21 +332,31 @@ test("credentials protect external reads, expire on revocation, and never replac
       const privateMessage = visitor.getByText("Sign in to open this trip.", { exact: true });
       const itinerary = visitor.getByText("Shared test itinerary", { exact: true });
       await expect(privateMessage).toBeVisible();
-      await visible.check();
-      await expect(visible).toBeEnabled();
+      await settings.getByLabel("Trip time zone").fill("Europe/Paris");
+      await save.click();
+      await expect(settings).toHaveCount(0);
       await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
       expect((await visitor.content()).includes("Private member record")).toBe(false);
       expect((await http.get("/mcp")).status()).toBe(401);
+      await openSettings.click();
+      await expect(settings.getByLabel("Trip time zone")).toHaveValue("Europe/Paris");
+      await expect(visible).toBeChecked();
       await visible.uncheck();
-      await expect(visible).toBeEnabled();
+      await visitor.reload();
+      await expect(itinerary.first()).toBeVisible();
+      await save.click();
+      await expect(settings).toHaveCount(0);
       await expect(itinerary).toHaveCount(0, { timeout: 20_000 });
       await expect(privateMessage).toBeVisible();
       await expect(
         visitor.getByRole("link", { name: "Sign in", exact: true }).first(),
       ).toBeVisible();
       // No edit changed the document revision while this itinerary was private.
+      await openSettings.click();
       await visible.check();
+      await save.click();
+      await expect(settings).toHaveCount(0);
       await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
     } finally {

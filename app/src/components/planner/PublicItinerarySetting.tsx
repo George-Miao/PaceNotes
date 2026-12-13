@@ -1,23 +1,32 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTripText } from "~/features/trip/language";
-import { getTripMetadata, setPublicItinerary } from "~/features/trip/trip.functions";
+import { getTripMetadata } from "~/features/trip/trip.functions";
 
-export function PublicItinerarySetting({ tripId }: { tripId: string }) {
+export function PublicItinerarySetting({
+  tripId,
+  value,
+  onChange,
+}: {
+  tripId: string;
+  value: boolean | "failed" | undefined;
+  onChange: (value: boolean | undefined) => void;
+}) {
   const text = useTripText();
   const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const failed = loadFailed || value === "failed";
+  const unknown = enabled === null || failed;
   const readSetting = useCallback(
     async (signal?: AbortSignal) => {
-      setFailed(false);
+      setLoadFailed(false);
       setEnabled(null);
       try {
         const trip = await getTripMetadata({ data: { id: tripId }, ...(signal ? { signal } : {}) });
         if (signal?.aborted) return;
         if (trip?.access === "signed-in") setEnabled(trip.publicItinerary);
-        else setFailed(true);
+        else setLoadFailed(true);
       } catch {
-        if (!signal?.aborted) setFailed(true);
+        if (!signal?.aborted) setLoadFailed(true);
       }
     },
     [tripId],
@@ -33,39 +42,29 @@ export function PublicItinerarySetting({ tripId }: { tripId: string }) {
       <label>
         <input
           type="checkbox"
-          checked={enabled === true}
-          disabled={enabled === null || saving}
+          checked={(value ?? enabled) === true}
+          disabled={unknown}
           ref={(input) => {
-            if (input) input.indeterminate = enabled === null;
+            if (input) input.indeterminate = unknown;
           }}
-          aria-describedby="public-itinerary-hint"
-          onChange={async (event) => {
+          onChange={(event) => {
             const next = event.target.checked;
-            setEnabled(next);
-            setSaving(true);
-            setFailed(false);
-            try {
-              const saved = await setPublicItinerary({ data: { id: tripId, enabled: next } });
-              setEnabled(saved.enabled);
-            } catch {
-              // The response may have been lost after commit; re-read before showing a value.
-              setEnabled(null);
-              setFailed(true);
-            } finally {
-              setSaving(false);
-            }
+            onChange(next === enabled ? undefined : next);
           }}
         />{" "}
         {text("webPublicItinerary")}
       </label>
-      <p id="public-itinerary-hint" className="form-note">
-        {text("webPublicHint")}
-      </p>
-      {saving ? <span role="status">{text("settingsSaving")}</span> : null}
       {failed ? (
         <p className="field-error" role="alert">
           {text("settingsSaveFailed")}{" "}
-          <button type="button" className="text-button" onClick={() => void readSetting()}>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              onChange(undefined);
+              void readSetting();
+            }}
+          >
             {text("retry")}
           </button>
         </p>

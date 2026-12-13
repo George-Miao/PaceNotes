@@ -19,6 +19,7 @@ import {
   tripSettingsSchema,
 } from "~/features/trip/model";
 import { addDateDays } from "~/features/trip/temporal";
+import { setPublicItinerary } from "~/features/trip/trip.functions";
 import { iconForTravelMode } from "./item-icon";
 import { PublicItinerarySetting } from "./PublicItinerarySetting";
 
@@ -55,6 +56,7 @@ export function TripSettingsDialog({
 }) {
   const current = { ...settings, currency: currency ?? "" };
   const [edits, setEdits] = useState<Partial<SettingsFields>>({});
+  const [publicChange, setPublicChange] = useState<boolean | "failed">();
   const [baseline, setBaseline] = useState(current);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -63,7 +65,8 @@ export function TripSettingsDialog({
   // Untouched fields follow the shared document. Compare edited fields with their first value.
   const { currency: nextCurrency, ...draft } = { ...current, ...edits };
   const editedKeys = Object.keys(edits) as (keyof SettingsFields)[];
-  const dirty = editedKeys.some((key) => edits[key] !== current[key]);
+  const settingsChanged = editedKeys.some((key) => edits[key] !== current[key]);
+  const dirty = settingsChanged || typeof publicChange === "boolean";
   const conflict = editedKeys.some(
     (key) => baseline[key] !== current[key] && edits[key] !== current[key],
   );
@@ -82,7 +85,7 @@ export function TripSettingsDialog({
   const parsed = tripSettingsSchema.safeParse(draft);
   const invalidZone =
     !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === "timeZone");
-  const canSave = parsed.success && !conflict && !busy && !paused;
+  const canSave = parsed.success && !conflict && !busy && !paused && publicChange !== "failed";
   const requestClose = useCallback(() => {
     if (busy || paused || (dirty && !window.confirm(text("discardTripSettings")))) return;
     onClose();
@@ -111,7 +114,19 @@ export function TripSettingsDialog({
                 setSaveError(text("settingsCurrencyChanged"));
                 return;
               }
-              onSave(draft, currencyChanged);
+              if (settingsChanged) onSave(draft, currencyChanged);
+              if (publicViewTripId && typeof publicChange === "boolean") {
+                try {
+                  await setPublicItinerary({
+                    data: { id: publicViewTripId, enabled: publicChange },
+                  });
+                } catch {
+                  // A lost response can hide a successful update. Read the setting again on retry.
+                  setPublicChange("failed");
+                  return;
+                }
+              }
+              onClose();
             } catch (error) {
               setSaveError(
                 error instanceof LocalTimeError
@@ -255,7 +270,16 @@ export function TripSettingsDialog({
             onChange={(value) => edit("currency", value)}
           />
         </div>
-        {publicViewTripId ? <PublicItinerarySetting tripId={publicViewTripId} /> : null}
+        {publicViewTripId ? (
+          <PublicItinerarySetting
+            tripId={publicViewTripId}
+            value={publicChange}
+            onChange={(value) => {
+              setPublicChange(value);
+              setSaveError(null);
+            }}
+          />
+        ) : null}
         {conflict || saveError ? (
           <p className="field-error" role="alert">
             {conflict ? text("tripChanged") : saveError}
