@@ -1850,7 +1850,10 @@ test("narrow planner controls keep titles and actions readable", async ({ page }
       await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }
     await page.getByRole("menuitem", { name: "Trip settings" }).click();
-    await expect(page.getByRole("dialog", { name: "Trip settings" })).toBeVisible();
+    const settings = page.getByRole("dialog", { name: "Trip settings" });
+    await expect(settings).toBeVisible();
+    await settings.getByRole("button", { name: "Close dialog" }).click();
+    await expect(settings).toBeHidden();
     await expect(more).toHaveAttribute("aria-expanded", "false");
   } finally {
     await page.goto("/");
