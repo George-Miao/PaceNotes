@@ -1,4 +1,4 @@
-name: pacenotes
+name: pacenotes-dev
 
 x-app-build: &app-build
   context: ./app
@@ -16,7 +16,7 @@ services:
       timeout: 3s
       retries: 20
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
 
@@ -47,7 +47,7 @@ services:
       MOTIS_TIMEOUT_MS: ${MOTIS_TIMEOUT_MS:-5000}
       FRANKFURTER_URL: ${FRANKFURTER_URL:-https://api.frankfurter.dev}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>{if(!r.ok)process.exit(1)})"]
       interval: 5s
@@ -61,11 +61,7 @@ services:
   motis:
     image: ghcr.io/george-miao/pacenotes-motis:latest
     profiles: ["motis"]
-    healthcheck:
-      test: ["CMD", "/bin/curl", "--fail", "--silent", "http://127.0.0.1:8080/api/v1/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
     restart: unless-stopped
+
 volumes:
   postgres-data:

@@ -18,7 +18,7 @@ Optional server-only currency setting:
 
 - `FRANKFURTER_URL`: Exchange-rate endpoint for trip expenses. The default is `https://api.frankfurter.dev`.
 
-Only `GOOGLE_MAPS_API_KEY` comes from Google as a credential. `GOOGLE_MAP_ID` is a public identifier, not a secret. Create `RATE_LIMIT_SALT` locally, obtain the production `DATABASE_URL` from the PostgreSQL operator, and set `PORT` from the deployment address.
+Only `GOOGLE_MAPS_API_KEY` comes from Google as a credential. `GOOGLE_MAP_ID` is a public identifier, not a secret. Create `RATE_LIMIT_SALT` locally. Compose sets `DATABASE_URL` and `PORT` for the web service. If you use a separate database, get its `DATABASE_URL` from the PostgreSQL operator.
 
 ### Prepare the environment file
 
@@ -34,9 +34,11 @@ Generate a rate-limit salt:
 openssl rand -hex 32
 ```
 
-Copy the output to `RATE_LIMIT_SALT` in `.env`. Use a separate value in production. Store `RATE_LIMIT_SALT` and `DATABASE_URL` in your deployment secret store.
+Copy the output to `RATE_LIMIT_SALT` in `.env`. Use a different salt in each environment.
 
-Set the database and port values:
+For the production stack in `compose.yaml`, run `openssl rand -hex 32` again. Set `POSTGRES_PASSWORD` to this second value. Use the hex output without changes because Compose puts the password in the web service's database URL. Keep the password and salt in your deployment secret store. For an existing database, follow [Existing Compose volumes](#existing-compose-volumes).
+
+For a web process outside Compose, replace the local `DATABASE_URL` in `.env` and set the web port. Store the full database URL as a secret:
 
 ```dotenv
 DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/DATABASE
@@ -112,7 +114,7 @@ docker compose config --quiet
 docker compose up -d
 ```
 
-The stack starts PostgreSQL and waits for it to become healthy. The web service applies database migrations before serving HTTP and `/sync` WebSocket traffic on port 3000.
+The stack starts PostgreSQL and waits for it to become healthy. Only the web service can reach the database on the internal Compose network. Compose does not publish a database port. The web service applies database migrations before serving HTTP and `/sync` WebSocket traffic on port 3000.
 
 Put a reverse proxy with TLS in front of the web process:
 
@@ -124,6 +126,25 @@ Verify the running service:
 
 1. Open the app and confirm that place search, place details, the map, markers, and route legs load.
 2. Check `/health/ready` (runs a database query), `/health/live` (confirms the web process can answer), and `/health/providers`.
+
+### Existing Compose volumes
+
+PostgreSQL sets the initial password only when it creates a database. A change to `POSTGRES_PASSWORD` in `.env` does not change the password in an existing volume.
+
+1. Back up PostgreSQL. Keep the same production Compose project and volume.
+2. Set `POSTGRES_PASSWORD` and `RATE_LIMIT_SALT` as described above.
+3. Stop the web service and start the database with the private network settings:
+
+   ```sh
+   docker compose stop web
+   docker compose up -d --wait db
+   docker compose exec db psql -U pacenotes -d pacenotes -c '\password pacenotes'
+   ```
+
+4. At both prompts, enter the new `POSTGRES_PASSWORD`. Do not put it on the command line.
+5. Run `docker compose up -d --wait` and check `/health/ready`.
+
+For local development, `compose.dev.yaml` uses the `pacenotes-dev` project. It publishes PostgreSQL and the web service only on `127.0.0.1`. To use a different local database port, set `POSTGRES_PORT` and change the port in the host's `DATABASE_URL`. Older development volumes belong to the `pacenotes` project. On a development host with no production data, add `-p pacenotes` to the development Compose commands to reuse that volume. Never run the development stack against a production volume.
 
 ## Optional sign-in
 
@@ -199,7 +220,7 @@ Optional server-only routing settings:
 - `MOTIS_URL`: MOTIS base URL. When absent, Google supplies every route.
 - `MOTIS_TIMEOUT_MS`: One shared MOTIS batch deadline in milliseconds. The default is `5000` and the maximum is `60000`.
 
-Keep both settings out of browser public configuration. The PaceNotes server sends only bounded, validated Japan public transport requests to MOTIS.
+Keep both settings out of browser public configuration. The PaceNotes server sends only bounded, validated Japan public transport requests to MOTIS. Anonymous readers in sign-in mode do not use MOTIS. Link-only editors and signed-in editors can use it.
 
 The optional Compose profile uses the public `ghcr.io/george-miao/pacenotes-motis:latest` image and keeps port 8080 on the private Compose network. Add these values to `.env`:
 

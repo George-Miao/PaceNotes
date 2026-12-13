@@ -12,16 +12,17 @@ PaceNotes supports two access modes:
 ## Start locally
 
 1. Install Nix with flakes and direnv.
-2. Run `direnv allow`.
-3. Copy `.env.example` to `.env`.
+2. Copy `.env.example` to `.env`.
+3. Set `RATE_LIMIT_SALT` to the output of `openssl rand -hex 32`.
 4. Add a restricted Google browser key (`GOOGLE_MAPS_API_KEY`) and a Google map ID (`GOOGLE_MAP_ID`).
-5. Run `docker compose -f compose.dev.yaml up --build`.
-6. Open `http://localhost:3000`.
+5. Run `direnv allow` to load the development tools and `.env`.
 
-For application development with PostgreSQL in Docker and the web app running locally:
+To run both services in Docker, run `docker compose -f compose.dev.yaml up --build`. Open `http://localhost:3000`.
+
+Alternatively, run only PostgreSQL in Docker and start the web app on the host:
 
 ```sh
-docker compose -f compose.dev.yaml up db
+docker compose -f compose.dev.yaml up -d --wait db
 pnpm --dir app install
 pnpm --dir app db:migrate
 pnpm --dir app dev
@@ -57,19 +58,17 @@ docker run --env-file .env -p 3000:3000 ghcr.io/george-miao/pacenotes:latest
 
 ### Docker Compose
 
-Run the published application image with the included PostgreSQL service:
+For production, set `POSTGRES_PASSWORD` in `.env` to a new value from `openssl rand -hex 32`. Do not reuse `RATE_LIMIT_SALT`. Compose sets `DATABASE_URL` and keeps PostgreSQL on an internal network. If the database already exists, [change the database password](docs/deployment.md#existing-compose-volumes) before you start the web service.
+
+Run the published application image with PostgreSQL:
 
 ```sh
 docker compose up -d
 ```
 
-Build the application image from this checkout instead:
+Use [the development stack](#start-locally) only for local work. It uses a separate Compose project, local database credentials, and loopback ports.
 
-```sh
-docker compose -f compose.dev.yaml up --build -d
-```
-
-Enable the optional `motis` profile to add the published MOTIS transit routing image. Both Compose files start PostgreSQL and apply migrations before starting the web service.
+To add the published MOTIS transit routing image, [set `MOTIS_URL` and enable the `motis` profile](docs/deployment.md#optional-motis-routing). Both Compose files start PostgreSQL and apply migrations before the web service accepts requests.
 
 ### Nix
 
