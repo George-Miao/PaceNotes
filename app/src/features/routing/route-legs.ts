@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { createGoogleRouteAdapter } from "~/features/google/route-adapter";
 import type { TravelMode, TripLanguage } from "~/features/trip/model";
-import type {
-  ComputedRoute,
-  MapStop,
-  MotisRouteResult,
-  RouteLeg,
-  RouteLegPlan,
-  RoutePoint,
+import {
+  type ComputedRoute,
+  type MapStop,
+  type MotisRouteBatch,
+  type MotisRouteResult,
+  maximumMotisBatchSize,
+  type RouteLeg,
+  type RouteLegPlan,
+  type RoutePoint,
 } from "./model";
 import { readMotisRoutes } from "./routes.functions";
 
@@ -76,27 +78,12 @@ export function useRouteLegs(
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
-      const eligible = allowMotis ? pairs.filter(isMotisPair) : [];
-      let motisResults = new Map<string, MotisRouteResult>();
-      if (eligible.length > 0) {
-        try {
-          const response = await readMotisRoutes({
-            data: {
-              routes: eligible.map(({ id, from, to }) => ({
-                id,
-                from: motisPoint(from),
-                to: motisPoint(to),
-                ...motisDeparture(from, to),
-              })),
-            },
-          });
-          motisResults = new Map(response.routes.map((result) => [result.id, result]));
-        } catch {
-          motisResults = new Map();
-        }
-      }
+      const motisResults = allowMotis
+        ? await readMotisLegs(pairs, controller.signal)
+        : new Map<string, MotisRouteResult>();
+      if (controller.signal.aborted) return;
 
       const needsGoogle = pairs.some((pair) => motisResults.get(pair.id)?.state !== "ready");
       const googleAdapter = needsGoogle
@@ -120,7 +107,7 @@ export function useRouteLegs(
         }),
       );
 
-      if (cancelled || task.current?.key !== routeKey) return;
+      if (controller.signal.aborted || task.current?.key !== routeKey) return;
       const byPlan = new Map<string, RouteLeg[]>();
       for (const [index, pair] of pairs.entries()) {
         const leg = computed[index];
@@ -140,7 +127,7 @@ export function useRouteLegs(
     task.current = {
       key: routeKey,
       cancel: () => {
-        cancelled = true;
+        controller.abort();
         window.clearTimeout(timeout);
       },
     };
@@ -291,6 +278,32 @@ function unavailableLeg(pair: RoutePair): RouteLeg {
     path: [],
     state: "unavailable",
   };
+}
+
+export async function readMotisLegs(pairs: readonly RoutePair[], signal: AbortSignal) {
+  const results = new Map<string, MotisRouteResult>();
+  let routes: MotisRouteBatch["routes"] = [];
+
+  async function sendBatch() {
+    const response = await readMotisRoutes({ data: { routes }, signal }).catch(() => null);
+    if (!response) return;
+    for (const result of response.routes) {
+      if (result.state === "ready") results.set(result.id, result);
+    }
+  }
+
+  for (const pair of pairs) {
+    if (!isMotisPair(pair)) continue;
+    if (routes.length === maximumMotisBatchSize) {
+      await sendBatch();
+      if (signal.aborted) return results;
+      routes = [];
+    }
+    const { id, from, to } = pair;
+    routes.push({ id, from: motisPoint(from), to: motisPoint(to), ...motisDeparture(from, to) });
+  }
+  if (routes.length > 0) await sendBatch();
+  return results;
 }
 
 function isMotisPair(pair: RoutePair): boolean {

@@ -1,21 +1,47 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MotisRouteBatch } from "./model";
 import { computeMotisRoutes, decodePolyline } from "./motis.server";
 
-const batch: MotisRouteBatch = {
-  routes: [
-    {
-      id: "tokyo",
-      from: { latitude: 35.6812, longitude: 139.7671, countryCode: "JP" },
-      to: { latitude: 35.658, longitude: 139.7016, countryCode: "JP" },
-      departureTime: "2027-04-10T09:00:00+09:00",
-    },
-  ],
+const routeRequest: MotisRouteBatch["routes"][number] = {
+  id: "tokyo",
+  from: { latitude: 35.6812, longitude: 139.7671, countryCode: "JP" },
+  to: { latitude: 35.658, longitude: 139.7016, countryCode: "JP" },
+  departureTime: "2027-04-10T09:00:00+09:00",
 };
+const batch: MotisRouteBatch = { routes: [routeRequest] };
+
+function validPlan() {
+  return Response.json({
+    itineraries: [
+      {
+        duration: 900,
+        legs: [
+          {
+            mode: "RAIL",
+            startTime: "2027-04-10T00:00:00Z",
+            endTime: "2027-04-10T00:15:00Z",
+            duration: 900,
+            distance: 12_300,
+            legGeometry: {
+              points: "_}rtE_e~vXowHowHowHowH",
+              precision: 5,
+              length: 3,
+            },
+          },
+        ],
+      },
+    ],
+  });
+}
+
+beforeEach(() => {
+  vi.stubEnv("MOTIS_URL", undefined);
+  vi.stubEnv("MOTIS_TIMEOUT_MS", undefined);
+});
 
 afterEach(() => {
-  delete process.env.MOTIS_URL;
-  delete process.env.MOTIS_TIMEOUT_MS;
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -28,29 +54,7 @@ describe("MOTIS route adapter", () => {
 
   it("validates and converts a MOTIS itinerary", async () => {
     process.env.MOTIS_URL = "http://motis.test:8080";
-    const fetch = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({
-        itineraries: [
-          {
-            duration: 900,
-            legs: [
-              {
-                mode: "RAIL",
-                startTime: "2027-04-10T00:00:00Z",
-                endTime: "2027-04-10T00:15:00Z",
-                duration: 900,
-                distance: 12_300,
-                legGeometry: {
-                  points: "_}rtE_e~vXowHowHowHowH",
-                  precision: 5,
-                  length: 3,
-                },
-              },
-            ],
-          },
-        ],
-      }),
-    );
+    const fetch = vi.fn(async (_input: RequestInfo | URL) => validPlan());
     vi.stubGlobal("fetch", fetch);
 
     expect(await computeMotisRoutes(batch)).toEqual({
@@ -74,6 +78,47 @@ describe("MOTIS route adapter", () => {
     expect(requestUrl.searchParams.get("transitModes")).toBe("TRANSIT");
     expect(requestUrl.searchParams.get("radius")).toBe("1000");
     expect(requestUrl.searchParams.get("time")).toBe(batch.routes[0]?.departureTime);
+  });
+
+  it("keeps the successful legs in order and continues after provider failures", async () => {
+    vi.stubEnv("MOTIS_URL", "http://motis.test:8080");
+    const routes = Array.from({ length: 12 }, (_, index) => ({ ...routeRequest, id: `${index}` }));
+    const fetch = vi
+      .fn(async () => validPlan())
+      .mockRejectedValueOnce(new Error("Connection lost"))
+      .mockResolvedValueOnce(Response.json({ itineraries: "invalid" }));
+    vi.stubGlobal("fetch", fetch);
+
+    const result = await computeMotisRoutes({ routes });
+    expect(result.routes.map(({ id, state }) => ({ id, state }))).toEqual(
+      routes.map(({ id }, index) => ({ id, state: index < 2 ? "fallback" : "ready" })),
+    );
+  });
+
+  it("keeps finished legs and stops starting requests at the shared deadline", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("MOTIS_URL", "http://motis.test:8080");
+    vi.stubEnv("MOTIS_TIMEOUT_MS", "25");
+    const routes = Array.from({ length: 20 }, (_, index) => ({ ...routeRequest, id: `${index}` }));
+    const fetch = vi
+      .fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const signal = init?.signal;
+        if (!signal) throw new Error("Missing deadline");
+        signal.throwIfAborted();
+        const { promise, reject } = Promise.withResolvers<Response>();
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        return promise;
+      })
+      .mockResolvedValueOnce(validPlan());
+    vi.stubGlobal("fetch", fetch);
+
+    const pending = computeMotisRoutes({ routes });
+    await vi.advanceTimersByTimeAsync(25);
+    const result = await pending;
+    expect(result.routes.map(({ id, state }) => ({ id, state }))).toEqual(
+      routes.map(({ id }, index) => ({ id, state: index === 0 ? "ready" : "fallback" })),
+    );
+    expect(fetch.mock.calls.length).toBeLessThan(routes.length);
   });
 
   it("does not report a partial distance when a transit leg has no distance", async () => {

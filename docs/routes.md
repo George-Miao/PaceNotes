@@ -12,7 +12,9 @@ Those checks are a dated test snapshot, not a coverage promise: the MOTIS image 
 
 Google supplies all routes by default. To try MOTIS first for public transport when both places have the Google country code `JP`, set `MOTIS_URL` on the server. If MOTIS is unavailable, finds no route, or returns invalid data, PaceNotes falls back to Google.
 
-Set `MOTIS_TIMEOUT_MS` only if you need to change the default 5000 ms deadline shared across a route batch (maximum 60000 ms). Keep both settings on the server and do not expose them to the browser.
+Link-only editors and signed-in editors can use MOTIS. In sign-in mode, anonymous readers see the itinerary without MOTIS routes.
+
+PaceNotes sends up to 500 eligible legs in each batch. Each batch has one shared deadline of 5000 ms. Set `MOTIS_TIMEOUT_MS` to change it (maximum 60000 ms). If a request fails or the deadline expires, PaceNotes keeps the successful legs and uses the fallback only for the missing legs. Keep both settings on the server and do not expose them to the browser.
 
 For the optional private Compose service, add:
 
@@ -27,7 +29,7 @@ Then start it with:
 docker compose --profile motis up -d
 ```
 
-MOTIS serves the routing API, not a web interface or map tiles. Compose does not publish its port to the host. The browser sends route requests to PaceNotes in a batch of limited size. The PaceNotes server sends the coordinates to MOTIS but does not store them in Yjs or PostgreSQL.
+MOTIS serves the routing API, not a web interface or map tiles. Compose does not publish its port to the host. The PaceNotes server sends the coordinates to MOTIS but does not store them in Yjs or PostgreSQL.
 
 PaceNotes still starts when MOTIS is unavailable. `/health/ready` does not depend on MOTIS, and `/health/providers` reports MOTIS as `disabled`, `ready`, or `degraded`.
 

@@ -54,6 +54,8 @@ export async function computeMotisRoutes(batch: MotisRouteBatch): Promise<MotisR
   if (!config) return fallbackBatch(batch);
 
   const controller = new AbortController();
+  const deadline = performance.now() + config.timeoutMs;
+  const expired = () => controller.signal.aborted || performance.now() >= deadline;
   const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
   try {
     const results = new Array<MotisRouteResult>(batch.routes.length);
@@ -64,13 +66,14 @@ export async function computeMotisRoutes(batch: MotisRouteBatch): Promise<MotisR
         cursor += 1;
         const request = batch.routes[index];
         if (!request) return;
-        results[index] = await computeMotisRoute(config.baseUrl, request, controller.signal);
+        const result = expired()
+          ? null
+          : await computeMotisRoute(config.baseUrl, request, controller.signal).catch(() => null);
+        results[index] = result && !expired() ? result : { id: request.id, state: "fallback" };
       }
     });
     await Promise.all(workers);
     return { routes: results };
-  } catch {
-    return fallbackBatch(batch);
   } finally {
     clearTimeout(timeout);
   }
@@ -127,7 +130,10 @@ async function computeMotisRoute(
     headers: { accept: "application/json" },
     signal,
   });
-  if (!response.ok) throw new Error("MOTIS request failed");
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error("MOTIS request failed");
+  }
   const itinerary = planResponseSchema.parse(await readBoundedJson(response)).itineraries[0];
   if (!itinerary) return { id: request.id, state: "fallback" };
 
@@ -220,6 +226,7 @@ export function decodePolyline(encoded: string, precision: number): RoutePathPoi
 async function readBoundedJson(response: Response): Promise<unknown> {
   const contentLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > maximumResponseBytes) {
+    await response.body?.cancel();
     throw new Error("MOTIS response is too large");
   }
 

@@ -65,6 +65,8 @@ const departureTimeSchema = z
   .string()
   .refine((value) => Number.isFinite(Date.parse(value)), "Invalid departure time");
 
+export const maximumMotisBatchSize = 500;
+
 export const motisRouteBatchSchema = z.object({
   routes: z
     .array(
@@ -75,7 +77,7 @@ export const motisRouteBatchSchema = z.object({
         departureTime: departureTimeSchema.optional(),
       }),
     )
-    .max(500),
+    .max(maximumMotisBatchSize),
 });
 
 export type MotisRouteBatch = z.infer<typeof motisRouteBatchSchema>;
