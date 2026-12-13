@@ -395,6 +395,8 @@ const english = {
   expensePayerOnly: "Payer only",
   expensePaymentHelper:
     "Record money one Tripmate paid directly to another. Partial payments are welcome.",
+  expensePaymentChanged:
+    "The payment changed or was removed. Close this form and check the payment history.",
   expensePaymentHistory: "Payment history",
   expensePersonShareInCurrency: "{name}'s share in {currency}",
   expenseRateNeedsRefresh: "Exchange rate needs refresh before settling up",
@@ -828,6 +830,8 @@ const translations: TranslationTable = {
     expensePayerOnly: "Nur zahlende Person",
     expensePaymentHelper:
       "Erfassen Sie Geld, das eine mitreisende Person direkt an eine andere gezahlt hat. Auch Teilzahlungen sind möglich.",
+    expensePaymentChanged:
+      "Die Zahlung wurde geändert oder entfernt. Schließen Sie das Formular und prüfen Sie den Zahlungsverlauf.",
     expensePaymentHistory: "Zahlungsverlauf",
     expensePersonShareInCurrency: "Anteil von {name} in {currency}",
     expenseRateNeedsRefresh: "Wechselkurs muss vor der Abrechnung aktualisiert werden",
@@ -1274,6 +1278,8 @@ const translations: TranslationTable = {
     expensePayerOnly: "Solo quien paga",
     expensePaymentHelper:
       "Registra el dinero que un compañero de viaje pagó directamente a otro. También se permiten pagos parciales.",
+    expensePaymentChanged:
+      "El pago se ha modificado o eliminado. Cierra el formulario y consulta el historial de pagos.",
     expensePaymentHistory: "Historial de pagos",
     expensePersonShareInCurrency: "Parte de {name} en {currency}",
     expenseRateNeedsRefresh: "Hay que actualizar el tipo de cambio antes de saldar cuentas",
@@ -1721,6 +1727,8 @@ const translations: TranslationTable = {
     expensePayerOnly: "Payeur uniquement",
     expensePaymentHelper:
       "Enregistrez l'argent versé directement d'un compagnon de voyage à un autre. Les paiements partiels sont possibles.",
+    expensePaymentChanged:
+      "Le paiement a été modifié ou supprimé. Fermez le formulaire et vérifiez l’historique des paiements.",
     expensePaymentHistory: "Historique des paiements",
     expensePersonShareInCurrency: "Part de {name} en {currency}",
     expenseRateNeedsRefresh: "Le taux de change doit être actualisé avant de régler les comptes",
@@ -2162,6 +2170,8 @@ const translations: TranslationTable = {
     expensePayerOnly: "Solo chi ha pagato",
     expensePaymentHelper:
       "Registra il denaro pagato direttamente da un compagno di viaggio a un altro. Puoi registrare anche pagamenti parziali.",
+    expensePaymentChanged:
+      "Il pagamento è stato modificato o rimosso. Chiudi il modulo e controlla la cronologia dei pagamenti.",
     expensePaymentHistory: "Cronologia dei pagamenti",
     expensePersonShareInCurrency: "Quota di {name} in {currency}",
     expenseRateNeedsRefresh: "Aggiorna il tasso di cambio prima di saldare i conti",
@@ -2591,6 +2601,8 @@ const translations: TranslationTable = {
     expensePayerOnly: "支払者のみ",
     expensePaymentHelper:
       "旅行仲間同士で直接支払った金額を記録します。一部だけの支払いも記録できます。",
+    expensePaymentChanged:
+      "支払いが変更または削除されました。このフォームを閉じて、支払い履歴を確認してください。",
     expensePaymentHistory: "支払い履歴",
     expensePersonShareInCurrency: "{name}の負担額（{currency}）",
     expenseRateNeedsRefresh: "精算する前に為替レートの更新が必要です",
@@ -3005,6 +3017,7 @@ const translations: TranslationTable = {
     expenseParticipant: "分摊人",
     expensePayerOnly: "仅付款人",
     expensePaymentHelper: "记录一位同行者直接支付给另一位同行者的款项，也可以只偿还部分欠款。",
+    expensePaymentChanged: "付款已更改或删除。请关闭此表单并检查付款记录。",
     expensePaymentHistory: "付款记录",
     expensePersonShareInCurrency: "{name} 应分摊的金额（{currency}）",
     expenseRateNeedsRefresh: "结算前需更新汇率",
@@ -3415,6 +3428,7 @@ const translations: TranslationTable = {
     expenseParticipant: "分攤者",
     expensePayerOnly: "僅付款人",
     expensePaymentHelper: "記錄一位同行者直接支付給另一位同行者的款項，也可以只支付部分金額。",
+    expensePaymentChanged: "付款已變更或刪除。請關閉此表單並檢查付款紀錄。",
     expensePaymentHistory: "付款紀錄",
     expensePersonShareInCurrency: "{name} 以 {currency} 計算的分攤金額",
     expenseRateNeedsRefresh: "結算前需要更新匯率",

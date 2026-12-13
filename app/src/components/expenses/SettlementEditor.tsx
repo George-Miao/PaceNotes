@@ -1,24 +1,60 @@
 import { Icon } from "@iconify/react";
 import trashIcon from "@iconify-icons/lucide/trash-2";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type * as Y from "yjs";
 import { Dropdown } from "~/components/ui/Dropdown";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
-import { removeSettlement, upsertSettlement } from "~/features/collaboration/document";
-import { convertExpense, settlementTimestamp } from "~/features/expense/exchange.functions";
+import { readTripDocument, removeSettlement } from "~/features/collaboration/document";
 import type { Settlement } from "~/features/expense/model";
-import { balances, formatMoney, isMoneyInput } from "~/features/expense/money";
+import {
+  formatMoney,
+  hasStaleConversions,
+  isMoneyInput,
+  outstandingDebt,
+} from "~/features/expense/money";
+import { changePayment, type PaymentReceipt } from "~/features/expense/payment.functions";
+import { beginPayment } from "~/features/expense/payment-history";
 import { useTripText } from "~/features/trip/language";
 import type { TripSnapshot } from "~/features/trip/model";
 import { CurrencyDropdown } from "./CurrencyDropdown";
 import styles from "./ExpensesWorkspace.module.css";
-import {
-  expenseFriendOptions,
-  identityConversion,
-  inputAmount,
-  parsedAmount,
-} from "./expense-helpers";
+import { expenseFriendOptions, inputAmount, parsedAmount } from "./expense-helpers";
+
+function paymentHistoryAction(
+  tripId: string,
+  tripCurrency: string,
+  receipt: PaymentReceipt,
+  text: (
+    key: "expenseOverpaymentError" | "expenseExchangeRatesRefreshing" | "expenseSaveFailed",
+    values?: Record<string, string | number>,
+  ) => string,
+) {
+  return async (kind: "undo" | "redo"): Promise<"applied" | "discard" | "retry"> => {
+    const send = (acknowledgeOverpayment: boolean) =>
+      changePayment({
+        data: { tripId, tripCurrency, acknowledgeOverpayment, action: { kind, receipt } },
+      });
+    try {
+      let result = await send(false);
+      if (result.status === "overpayment") {
+        const amount = formatMoney(result.outstanding, tripCurrency);
+        if (!window.confirm(text("expenseOverpaymentError", { amount }))) return "retry";
+        result = await send(true);
+      }
+      if (result.status === "saved") return "applied";
+      if (result.status === "stale") {
+        window.alert(text("expenseExchangeRatesRefreshing"));
+        return "retry";
+      }
+      window.alert(text("expenseSaveFailed"));
+      return "discard";
+    } catch {
+      window.alert(text("expenseSaveFailed"));
+      return "retry";
+    }
+  };
+}
 
 export function SettlementEditor({
   document,
@@ -53,19 +89,25 @@ export function SettlementEditor({
         ? inputAmount(amountMinor, currency)
         : "",
   );
+  const [id] = useState(() => settlement?.id ?? crypto.randomUUID());
   const [note, setNote] = useState(settlement?.note ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [overpayPrompt, setOverpayPrompt] = useState(false);
   const [overpayAcknowledged, setOverpayAcknowledged] = useState(false);
-  const net = balances(snapshot);
-  const before = { ...net };
-  if (settlement) {
-    const original = settlement.conversion.amountMinor;
-    before[settlement.fromId] = (before[settlement.fromId] ?? 0) - original;
-    before[settlement.toId] = (before[settlement.toId] ?? 0) + original;
-  }
-  const outstanding = Math.max(0, Math.min(-(before[from] ?? 0), before[to] ?? 0));
+  const [conflict, setConflict] = useState(false);
+  const changed = useMemo(
+    () =>
+      conflict ||
+      (settlement !== null &&
+        JSON.stringify(snapshot.settlements[settlement.id]) !== JSON.stringify(settlement)),
+    [conflict, settlement, snapshot.settlements],
+  );
+  const stale = useMemo(() => hasStaleConversions(snapshot), [snapshot]);
+  const outstanding = useMemo(
+    () => (stale || changed ? null : outstandingDebt(snapshot, from, to, settlement?.id)),
+    [stale, changed, snapshot, from, to, settlement?.id],
+  );
   const entered = parsedAmount(amount, money);
   const knownConverted =
     money === currency
@@ -75,11 +117,7 @@ export function SettlementEditor({
           settlement.amountMinor === entered
         ? settlement.conversion.amountMinor
         : null;
-  const overpay =
-    knownConverted !== null && knownConverted !== undefined && knownConverted > outstanding;
-  const stale =
-    Object.values(snapshot.expenses).some((expense) => expense.conversion.stale) ||
-    Object.values(snapshot.settlements).some((value) => value.conversion.stale);
+  const overpay = outstanding !== null && knownConverted !== null && knownConverted > outstanding;
   const save = async () => {
     setError("");
     if (!from || !to || from === to) {
@@ -90,46 +128,47 @@ export function SettlementEditor({
       setError(text("expenseEnterPositivePayment"));
       return;
     }
-    if (stale && !settlement) {
-      setError(text("expenseExchangeRatesRefreshing"));
-      return;
-    }
+    if (stale || changed) return;
+    const record = beginPayment(document);
     setBusy(true);
     try {
-      const conversion =
-        settlement &&
-        !settlement.conversion.stale &&
-        settlement.amountMinor === entered &&
-        settlement.currency === money
-          ? settlement.conversion
-          : money === currency
-            ? identityConversion(entered, null)
-            : await convertExpense(entered, money, currency, null);
-      if (conversion.stale) {
-        setError(text("expenseExchangeRateStale"));
-        return;
-      }
-      const converted = conversion.amountMinor;
-      if (converted > outstanding && !overpayAcknowledged) {
+      const result = await changePayment({
+        data: {
+          tripId: snapshot.id,
+          tripCurrency: currency,
+          acknowledgeOverpayment: (overpay || overpayPrompt) && overpayAcknowledged,
+          action: {
+            kind: "save",
+            expected: settlement,
+            payment: {
+              id,
+              fromId: from,
+              toId: to,
+              amountMinor: entered,
+              currency: money,
+              note: note.trim(),
+            },
+          },
+        },
+      });
+      if (result.status === "overpayment") {
         setError(
-          text("expenseOverpaymentError", {
-            amount: formatMoney(outstanding, currency),
-          }),
+          text("expenseOverpaymentError", { amount: formatMoney(result.outstanding, currency) }),
         );
         setOverpayPrompt(true);
         return;
       }
-      const paidAt = settlement?.paidAt ?? (await settlementTimestamp());
-      upsertSettlement(document, {
-        id: settlement?.id ?? crypto.randomUUID(),
-        fromId: from,
-        toId: to,
-        amountMinor: entered,
-        currency: money,
-        conversion,
-        note: note.trim(),
-        paidAt,
-      });
+      if (result.status === "stale") {
+        setError(text("expenseExchangeRatesRefreshing"));
+        return;
+      }
+      if (result.status === "conflict") {
+        setConflict(true);
+        return;
+      }
+      if (JSON.stringify(result.receipt.after) !== JSON.stringify(settlement)) {
+        record(paymentHistoryAction(snapshot.id, currency, result.receipt, text));
+      }
       onClose();
     } catch {
       setError(text("expenseSaveFailed"));
@@ -140,6 +179,12 @@ export function SettlementEditor({
   const remove = () => {
     if (!settlement || !window.confirm(text("expenseDeletePaymentConfirm"))) return;
     try {
+      if (
+        JSON.stringify(readTripDocument(document).settlements[id]) !== JSON.stringify(settlement)
+      ) {
+        setConflict(true);
+        return;
+      }
       removeSettlement(document, settlement.id);
       onClose();
     } catch {
@@ -148,6 +193,23 @@ export function SettlementEditor({
   };
   if (!snapshot.currency) {
     return <p role="alert">{text("expenseChooseCurrencyBeforePayment")}</p>;
+  }
+  if (changed && !busy) {
+    return (
+      <Modal
+        title={text(settlement ? "expenseEditSettlement" : "expenseRecordSettlement")}
+        onClose={onClose}
+      >
+        <p role="alert" className={styles.warning}>
+          {text("expensePaymentChanged")}
+        </p>
+        <div className={modalStyles.actions}>
+          <button type="button" className="secondary-button" onClick={onClose}>
+            {text("expenseClose")}
+          </button>
+        </div>
+      </Modal>
+    );
   }
   return (
     <Modal
@@ -170,6 +232,7 @@ export function SettlementEditor({
             <Dropdown
               label={text("from")}
               required
+              disabled={busy}
               value={from}
               options={friendOptions}
               onChange={(value) => {
@@ -184,6 +247,7 @@ export function SettlementEditor({
             <Dropdown
               label={text("to")}
               required
+              disabled={busy}
               value={to}
               options={friendOptions}
               onChange={(value) => {
@@ -197,6 +261,7 @@ export function SettlementEditor({
             <span>{text("expenseAmountPaid")}</span>
             <input
               required
+              disabled={busy}
               inputMode="decimal"
               value={amount}
               onChange={(event) => {
@@ -212,6 +277,7 @@ export function SettlementEditor({
             <span>{text("expenseCurrencyPaid")}</span>
             <CurrencyDropdown
               label={text("expenseCurrencyPaid")}
+              disabled={busy}
               value={money}
               onChange={(value) => {
                 setMoney(value);
@@ -222,14 +288,21 @@ export function SettlementEditor({
             />
           </div>
         </div>
-        <p className={styles.fieldHint}>
-          {text("expenseRemainingDebt", { amount: formatMoney(outstanding, currency), currency })}
-        </p>
+        {stale ? (
+          <p role="status" className={styles.warning}>
+            {text("expenseExchangeRatesRefreshing")}
+          </p>
+        ) : outstanding !== null ? (
+          <p className={styles.fieldHint}>
+            {text("expenseRemainingDebt", { amount: formatMoney(outstanding, currency), currency })}
+          </p>
+        ) : null}
         {overpay ? <p className={styles.warning}>{text("expenseOverpaymentWarning")}</p> : null}
-        {overpay || overpayPrompt ? (
+        {!stale && (overpay || overpayPrompt) ? (
           <label className={styles.checkbox}>
             <input
               type="checkbox"
+              disabled={busy}
               checked={overpayAcknowledged}
               onChange={(event) => setOverpayAcknowledged(event.target.checked)}
             />{" "}
@@ -240,6 +313,7 @@ export function SettlementEditor({
           <span>{text("expenseNoteOptional")}</span>
           <input
             maxLength={500}
+            disabled={busy}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder={text("expenseNotePlaceholder")}
@@ -265,7 +339,7 @@ export function SettlementEditor({
           <button type="button" className="ghost-button" onClick={onClose} disabled={busy}>
             {text("cancel")}
           </button>
-          <button type="submit" className="primary-button" disabled={busy || !entered}>
+          <button type="submit" className="primary-button" disabled={busy || stale || !entered}>
             {text(busy ? "expenseSaving" : "expenseRecordPayment")}
           </button>
         </div>

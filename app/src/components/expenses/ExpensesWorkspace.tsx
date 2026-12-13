@@ -17,14 +17,14 @@ import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import { setTripCurrency } from "~/features/collaboration/document";
-import type { Expense, ExpenseCategory } from "~/features/expense/model";
+import type { Expense, ExpenseCategory, Settlement } from "~/features/expense/model";
 import {
   balances,
   browserCurrency,
   categoryTotals,
-  expenseShares,
   exportExpensesCsv,
   formatMoney,
+  hasStaleConversions,
   suggestSettlements,
 } from "~/features/expense/money";
 import type { GooglePlaceView } from "~/features/google/google";
@@ -56,7 +56,13 @@ type Props = {
 type DialogState =
   | { kind: "categories" | "currency" | "settleUp" }
   | { kind: "expense"; id: string | null }
-  | { kind: "settlement"; id: string | null; fromId?: string; toId?: string; amountMinor?: number };
+  | {
+      kind: "settlement";
+      settlement: Settlement | null;
+      fromId?: string;
+      toId?: string;
+      amountMinor?: number;
+    };
 
 type ExpenseSortBy = "amount" | "date";
 type SortDirection = "asc" | "desc";
@@ -67,6 +73,16 @@ function compareExpenseDate(a: Expense, b: Expense, newest: boolean): number {
   return (
     (newest ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) ||
     a.id.localeCompare(b.id)
+  );
+}
+
+function involves(expense: Expense, id: string): boolean {
+  const { split } = expense;
+  return (
+    expense.payerId === id ||
+    (split.kind === "exact"
+      ? id in split.shares
+      : split.kind !== "payer" && split.friendIds.includes(id))
   );
 }
 
@@ -109,9 +125,9 @@ export function ExpensesWorkspace({
         year: "numeric",
         month: "short",
         day: "numeric",
-        timeZone: "UTC",
+        timeZone: snapshot.timeZone,
       }),
-    [language],
+    [language, snapshot.timeZone],
   );
   const unknownName = text("expenseUnknownTripmate");
   const categoryChoices = categoryOptions(text);
@@ -148,23 +164,16 @@ export function ExpensesWorkspace({
   const balanceFriends = activeFriend
     ? [activeFriend, ...friends.filter((friend) => friend.id !== activeFriend.id)]
     : friends;
-  const net = currency ? balances(snapshot) : {};
-  const suggestions = currency ? suggestSettlements(snapshot) : [];
-  const stale =
-    Object.values(snapshot.expenses).some((expense) => expense.conversion.stale) ||
-    Object.values(snapshot.settlements).some((settlement) => settlement.conversion.stale);
+  const stale = hasStaleConversions(snapshot);
+  const net = currency && !stale ? balances(snapshot) : {};
+  const suggestions =
+    dialog?.kind === "settleUp" && currency && !stale ? suggestSettlements(snapshot) : [];
   const query = search.trim().toLocaleLowerCase();
   const expenses = Object.values(snapshot.expenses)
     .filter((expense) => {
       if (categoryFilter !== "all" && expense.category !== categoryFilter) return false;
-      if (friendFilter !== "all") {
-        const shares = expenseShares(snapshot, expense);
-        if (expense.payerId !== friendFilter && !(friendFilter in shares)) return false;
-      }
-      if (mineOnly && selectedFriendId) {
-        const shares = expenseShares(snapshot, expense);
-        if (expense.payerId !== selectedFriendId && !(selectedFriendId in shares)) return false;
-      }
+      if (friendFilter !== "all" && !involves(expense, friendFilter)) return false;
+      if (mineOnly && selectedFriendId && !involves(expense, selectedFriendId)) return false;
       return (
         !query ||
         expense.description.toLocaleLowerCase().includes(query) ||
@@ -174,7 +183,10 @@ export function ExpensesWorkspace({
       );
     })
     .sort((a, b) => {
-      if (sortBy === "amount") {
+      if (sortBy === "amount" && a.conversion.stale !== b.conversion.stale) {
+        return a.conversion.stale ? 1 : -1;
+      }
+      if (sortBy === "amount" && !a.conversion.stale) {
         const aAmount = a.conversion.amountMinor;
         const bAmount = b.conversion.amountMinor;
         if (aAmount !== bAmount) {
@@ -185,7 +197,7 @@ export function ExpensesWorkspace({
       return compareExpenseDate(a, b, sortBy === "amount" || sortDirection === "desc");
     });
   const settlements = Object.values(snapshot.settlements).sort(
-    (a, b) => b.paidAt.localeCompare(a.paidAt) || a.id.localeCompare(b.id),
+    (a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt) || a.id.localeCompare(b.id),
   );
 
   useEffect(() => {
@@ -298,7 +310,11 @@ export function ExpensesWorkspace({
 
       <section className={styles.summary} aria-label={text("expenseBalances")}>
         <h2>{text("expenseBalances")}</h2>
-        {currency ? (
+        {stale ? (
+          <p role="status" className={styles.warning}>
+            {text("expenseRatesRefreshing")}
+          </p>
+        ) : currency ? (
           <div className={styles.balanceGrid}>
             {balanceFriends.length ? (
               balanceFriends.map((friend) => (
@@ -445,7 +461,7 @@ export function ExpensesWorkspace({
                             currency={expense.currency}
                           />
                         </strong>
-                        {currency && expense.currency !== currency ? (
+                        {currency && expense.currency !== currency && !expense.conversion.stale ? (
                           <small>
                             (
                             <MoneyDisplay
@@ -518,7 +534,11 @@ export function ExpensesWorkspace({
         <Modal title={text("expenseSettleUp")} onClose={closeDialog} wide>
           <div className={styles.dialogSection}>
             <h3>{text("expenseSuggestedPayments")}</h3>
-            {suggestions.length ? (
+            {stale ? (
+              <p role="alert" className={styles.warning}>
+                {text("expenseRatesRefreshing")}
+              </p>
+            ) : suggestions.length ? (
               suggestions.map((payment) => (
                 <div key={`${payment.fromId}-${payment.toId}`} className={styles.debt}>
                   <span>
@@ -532,8 +552,7 @@ export function ExpensesWorkspace({
                   <button
                     type="button"
                     className="text-button"
-                    disabled={stale}
-                    onClick={() => setDialog({ kind: "settlement", id: null, ...payment })}
+                    onClick={() => setDialog({ kind: "settlement", settlement: null, ...payment })}
                   >
                     {text("expenseRecordPayment")}
                   </button>
@@ -546,15 +565,10 @@ export function ExpensesWorkspace({
               type="button"
               className="secondary-button"
               disabled={stale || friends.length < 2}
-              onClick={() => setDialog({ kind: "settlement", id: null })}
+              onClick={() => setDialog({ kind: "settlement", settlement: null })}
             >
               <Icon icon={plusIcon} aria-hidden="true" /> {text("expenseRecordCustomPayment")}
             </button>
-            {stale ? (
-              <p role="alert" className={styles.warning}>
-                {text("expenseRatesRefreshing")}
-              </p>
-            ) : null}
           </div>
           <div className={styles.dialogSection}>
             <h3>{text("expensePaymentHistory")}</h3>
@@ -565,7 +579,7 @@ export function ExpensesWorkspace({
                     key={settlement.id}
                     type="button"
                     className={styles.historyRow}
-                    onClick={() => setDialog({ kind: "settlement", id: settlement.id })}
+                    onClick={() => setDialog({ kind: "settlement", settlement })}
                   >
                     <span>
                       <strong>
@@ -576,7 +590,7 @@ export function ExpensesWorkspace({
                       </strong>
                       <small>
                         <time dateTime={settlement.paidAt}>
-                          {formatExpenseDate(settlement.paidAt.slice(0, 10), paymentDateFormat)}
+                          {paymentDateFormat.format(new Date(settlement.paidAt))}
                         </time>
                         {settlement.note ? ` · ${settlement.note}` : ""}
                       </small>
@@ -588,7 +602,7 @@ export function ExpensesWorkspace({
                           currency={settlement.currency}
                         />
                       </strong>
-                      {settlement.currency !== currency ? (
+                      {settlement.currency !== currency && !settlement.conversion.stale ? (
                         <small>
                           (
                           <MoneyDisplay
@@ -614,20 +628,26 @@ export function ExpensesWorkspace({
       {dialog?.kind === "categories" && currency ? (
         <Modal title={text("expenseSpendingByCategory")} onClose={closeDialog}>
           <div className={styles.categoryTotals}>
-            {Object.entries(categoryTotals(snapshot)).map(([category, total]) => {
-              const expenseCategory = category as ExpenseCategory;
-              return (
-                <div key={category}>
-                  <span className={styles.categoryName}>
-                    <Icon icon={categoryIcons[expenseCategory]} aria-hidden="true" />
-                    {categoryLabel(expenseCategory, text)}
-                  </span>
-                  <strong>
-                    <MoneyDisplay amountMinor={total} currency={currency} />
-                  </strong>
-                </div>
-              );
-            })}
+            {stale ? (
+              <p role="status" className={styles.warning}>
+                {text("expenseRatesRefreshing")}
+              </p>
+            ) : (
+              Object.entries(categoryTotals(snapshot)).map(([category, total]) => {
+                const expenseCategory = category as ExpenseCategory;
+                return (
+                  <div key={category}>
+                    <span className={styles.categoryName}>
+                      <Icon icon={categoryIcons[expenseCategory]} aria-hidden="true" />
+                      {categoryLabel(expenseCategory, text)}
+                    </span>
+                    <strong>
+                      <MoneyDisplay amountMinor={total} currency={currency} />
+                    </strong>
+                  </div>
+                );
+              })
+            )}
           </div>
           <div className={modalStyles.actions}>
             <button type="button" className="secondary-button" onClick={closeDialog}>
@@ -659,10 +679,10 @@ export function ExpensesWorkspace({
       ) : null}
       {dialog?.kind === "settlement" && currency ? (
         <SettlementEditor
-          key={dialog.id ?? `${dialog.fromId ?? "custom"}-${dialog.toId ?? ""}`}
+          key={dialog.settlement?.id ?? `${dialog.fromId ?? "custom"}-${dialog.toId ?? ""}`}
           document={document}
           snapshot={snapshot}
-          settlement={dialog.id ? (snapshot.settlements[dialog.id] ?? null) : null}
+          settlement={dialog.settlement}
           fromId={dialog.fromId}
           toId={dialog.toId}
           amountMinor={dialog.amountMinor}

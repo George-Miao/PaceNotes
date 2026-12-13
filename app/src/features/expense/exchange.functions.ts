@@ -26,12 +26,3 @@ export async function convertExpense(
 ): Promise<Conversion> {
   return requestConversion({ data: { amountMinor, currency, tripCurrency, date } });
 }
-
-const readSettlementTimestamp = createServerFn({ method: "POST" }).handler(async () => {
-  await requireWebEditor();
-  return new Date().toISOString();
-});
-
-export async function settlementTimestamp(): Promise<string> {
-  return readSettlementTimestamp();
-}

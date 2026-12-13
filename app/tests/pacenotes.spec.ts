@@ -4918,6 +4918,55 @@ test("remote trip edits preserve an unsaved cost draft", async ({ browser }, tes
   }
 });
 
+test("payment history follows local undo and blocks a draft after remote deletion", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Two-editor ledger coverage runs once");
+  const id = await createEmptyTrip([], "2027-04-12", "USD");
+  const first = await browser.newPage();
+  const second = await browser.newPage();
+  try {
+    await Promise.all([mockGoogle(first), mockGoogle(second)]);
+    for (const [page, name] of [
+      [first, "Alice"],
+      [second, "Bob"],
+    ] as const) {
+      await page.goto(`/trips/${id}?view=expenses`);
+      await joinTripAs(page, name);
+    }
+    await first.getByRole("button", { name: "Settle up" }).click();
+    await first.getByRole("button", { name: "Record a custom payment" }).click();
+    const form = first.getByRole("dialog", { name: "Record settlement" });
+    await form.getByLabel("Amount paid").fill("12");
+    await form.getByLabel("Note (optional)").fill("Train fare");
+    await form.getByRole("checkbox").check();
+    await form.getByRole("button", { name: "Record payment" }).click();
+    await expect(form).toHaveCount(0);
+    await second.getByRole("button", { name: "Settle up" }).click();
+    const payment = second.getByRole("button", { name: /Train fare/ });
+    await expect(payment).toBeVisible();
+    await clickPlannerAction(first, "Undo");
+    await expect(second.getByText("No payments recorded yet.")).toBeVisible();
+    first.once("dialog", (dialog) => void dialog.accept());
+    await clickPlannerAction(first, "Redo");
+    await payment.click();
+    await second.getByLabel("Note (optional)").fill("Unsubmitted correction");
+    await first.getByRole("button", { name: "Settle up" }).click();
+    await first.getByRole("button", { name: /Train fare/ }).click();
+    first.once("dialog", (dialog) => void dialog.accept());
+    await first
+      .getByRole("dialog", { name: "Edit settlement" })
+      .getByRole("button", { name: "Delete" })
+      .click();
+    const conflict = second.getByRole("dialog", { name: "Edit settlement" });
+    await expect(conflict.getByRole("alert")).toContainText("The payment changed or was removed");
+    await expect(conflict.getByRole("button", { name: "Record payment" })).toHaveCount(0);
+  } finally {
+    await Promise.all([first.close(), second.close()]);
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
 test("undo keeps a tripmate used by another editor's expense", async ({ browser }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "Two-editor ledger coverage runs once");
   const id = await createEmptyTrip([], "2027-04-12", "USD");

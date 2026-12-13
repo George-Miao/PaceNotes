@@ -420,7 +420,7 @@ export function ExpenseEditor({
         followsItemDate: draft.itemId !== null && draft.followsItemDate,
         conversion,
       };
-      upsertExpense(document, next);
+      upsertExpense(document, next, currency);
       onClose();
     } catch {
       setError(text("expenseSaveFailed"));

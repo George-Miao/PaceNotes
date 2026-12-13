@@ -92,6 +92,7 @@ export function ExpenseCostControl({
       busyRef.current = true;
       setBusy(true);
       setError(null);
+      const date = expense ? expense.date : (item?.dayId ?? null);
       const conversion =
         expense && expense.currency === nextCurrency && !expense.conversion.stale
           ? {
@@ -103,12 +104,7 @@ export function ExpenseCostControl({
                 expense.conversion.rate,
               ),
             }
-          : await convertExpense(
-              minor,
-              nextCurrency,
-              snapshot.currency,
-              expense?.date ?? snapshot.items[itemId]?.dayId ?? null,
-            );
+          : await convertExpense(minor, nextCurrency, snapshot.currency, date);
       const next: Expense = expense
         ? { ...expense, amountMinor: minor, currency: nextCurrency, conversion }
         : {
@@ -123,11 +119,11 @@ export function ExpenseCostControl({
             payerId: selectedFriendId,
             split: { kind: "payer" },
             itemId,
-            date: snapshot.items[itemId]?.dayId ?? null,
+            date,
             followsItemDate: true,
             conversion,
           };
-      upsertExpense(document, next);
+      upsertExpense(document, next, snapshot.currency);
     } catch (cause) {
       switch (cause instanceof Error ? cause.message : "") {
         case "Enter a decimal monetary amount":

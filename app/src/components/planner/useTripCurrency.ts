@@ -6,26 +6,30 @@ import {
   refreshSettlementConversion,
 } from "~/features/collaboration/document";
 import { convertExpense } from "~/features/expense/exchange.functions";
-import { browserCurrency, currencyForCountry } from "~/features/expense/money";
+import { browserCurrency, currencyForCountry, dateOfPayment } from "~/features/expense/money";
 import type { GooglePlaceView } from "~/features/google/google";
 import type { TripSnapshot } from "~/features/trip/model";
 
 export function useTripCurrency(
   document: Parameters<typeof initializeTripCurrency>[0],
-  snapshot: Pick<TripSnapshot, "id" | "currency" | "destination" | "expenses" | "settlements">,
+  snapshot: Pick<
+    TripSnapshot,
+    "id" | "currency" | "destination" | "expenses" | "settlements" | "timeZone"
+  >,
   placeViews: ReadonlyMap<string, GooglePlaceView>,
+  paused = false,
 ) {
   useEffect(() => {
-    if (!snapshot.id || snapshot.currency) return;
+    if (paused || !snapshot.id || snapshot.currency) return;
     const destination = placeViews.get(snapshot.destination.placeId);
     if (destination === undefined) return;
     const currency =
       (destination.countryCode && currencyForCountry(destination.countryCode)) || browserCurrency();
     if (currency) initializeTripCurrency(document, currency);
-  }, [document, snapshot.id, snapshot.currency, snapshot.destination.placeId, placeViews]);
+  }, [document, snapshot.id, snapshot.currency, snapshot.destination.placeId, placeViews, paused]);
   useEffect(() => {
     const tripCurrency = snapshot.currency;
-    if (!tripCurrency || !snapshot.id) return;
+    if (paused || !tripCurrency || !snapshot.id) return;
     const stale = Object.values(snapshot.expenses).filter((expense) => expense.conversion.stale);
     const staleSettlements = Object.values(snapshot.settlements).filter(
       (settlement) => settlement.conversion.stale,
@@ -52,7 +56,7 @@ export function useTripCurrency(
             current.currency === expense.currency &&
             current.date === expense.date
           ) {
-            refreshExpenseConversion(document, { ...current, conversion });
+            refreshExpenseConversion(document, { ...current, conversion }, tripCurrency);
           }
         } catch {
           failed = true;
@@ -65,17 +69,19 @@ export function useTripCurrency(
             settlement.amountMinor,
             settlement.currency,
             tripCurrency,
-            null,
+            dateOfPayment(settlement.paidAt, snapshot.timeZone),
           );
           if (cancelled) return;
-          const current = readTripDocument(document).settlements[settlement.id];
+          const live = readTripDocument(document);
+          const current = live.settlements[settlement.id];
           if (
+            live.timeZone === snapshot.timeZone &&
             current?.conversion.stale &&
             current.amountMinor === settlement.amountMinor &&
             current.currency === settlement.currency &&
             current.paidAt === settlement.paidAt
           ) {
-            refreshSettlementConversion(document, { ...current, conversion });
+            refreshSettlementConversion(document, { ...current, conversion }, tripCurrency);
           }
         } catch {
           failed = true;
@@ -91,5 +97,13 @@ export function useTripCurrency(
       cancelled = true;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [document, snapshot.id, snapshot.currency, snapshot.expenses, snapshot.settlements]);
+  }, [
+    document,
+    snapshot.id,
+    snapshot.currency,
+    snapshot.expenses,
+    snapshot.settlements,
+    snapshot.timeZone,
+    paused,
+  ]);
 }

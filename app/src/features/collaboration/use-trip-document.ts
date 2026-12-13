@@ -1,58 +1,28 @@
 import { HocuspocusProvider } from "@hocuspocus/provider";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
+import { createPaymentHistory } from "../expense/payment-history";
 import { getWebAccess } from "../trip/trip.functions";
-import { normalizeTripDocument, readTripDocument } from "./document";
+import { createTripSnapshotStore, createTripUndoManager, normalizeTripDocument } from "./document";
 
 export type SyncState = "connecting" | "synced" | "offline";
 export type Collaborator = { clientId: number; tripmateId: string; name: string; color: string };
 
-const trackedOrigins = new Set([
-  "trip-field",
-  "upsert-friend",
-  "upsert-expense",
-  "remove-expense",
-  "upsert-settlement",
-  "remove-settlement",
-  "add-item",
-  "update-item",
-  "delete-item",
-  "reorder-item",
-  "delete-day",
-  "calendar-item",
-]);
+function createSession() {
+  const document = new Y.Doc();
+  const snapshots = createTripSnapshotStore(document);
+  const history = createPaymentHistory(document, createTripUndoManager(document));
+  document.on("destroy", snapshots.destroy);
+  document.on("destroy", history.destroy);
+  return { document, snapshots, history };
+}
 
 export function useTripDocument(tripId: string, signedIn: boolean) {
-  const [document] = useState(() => new Y.Doc());
+  const [{ document, snapshots, history }] = useState(createSession);
   const [syncState, setSyncState] = useState<SyncState>("connecting");
   const [hasSynced, setHasSynced] = useState(false);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const providerRef = useRef<HocuspocusProvider | null>(null);
-  const undoManager = useMemo(
-    () =>
-      new Y.UndoManager(
-        [
-          document.getMap("metadata"),
-          document.getMap("items"),
-          document.getArray("order"),
-          document.getArray("days"),
-          document.getMap("friends"),
-          document.getMap("expenses"),
-          document.getMap("settlements"),
-        ],
-        { captureTimeout: 500, trackedOrigins },
-      ),
-    [document],
-  );
-
-  useEffect(() => {
-    const trimHistory = () => {
-      if (undoManager.undoStack.length > 100)
-        undoManager.undoStack.splice(0, undoManager.undoStack.length - 100);
-    };
-    undoManager.on("stack-item-added", trimHistory);
-    return () => undoManager.off("stack-item-added", trimHistory);
-  }, [undoManager]);
 
   useEffect(() => {
     let disposed = false;
@@ -133,42 +103,22 @@ export function useTripDocument(tripId: string, signedIn: boolean) {
       provider.awareness?.off("change", readAwareness);
       provider.destroy();
       providerRef.current = null;
+      // React can restart the effect immediately with the same editing session.
+      queueMicrotask(() => {
+        if (!providerRef.current) document.destroy();
+      });
     };
   }, [document, signedIn, tripId]);
 
-  const subscribeHistory = useCallback(
-    (notify: () => void) => {
-      undoManager.on("stack-item-added", notify);
-      undoManager.on("stack-item-updated", notify);
-      undoManager.on("stack-item-popped", notify);
-      undoManager.on("stack-cleared", notify);
-      return () => {
-        undoManager.off("stack-item-added", notify);
-        undoManager.off("stack-item-updated", notify);
-        undoManager.off("stack-item-popped", notify);
-        undoManager.off("stack-cleared", notify);
-      };
-    },
-    [undoManager],
+  const historyState = useSyncExternalStore(
+    history.subscribe,
+    history.getSnapshot,
+    history.getSnapshot,
   );
-  const getHistoryState = useCallback(
-    () => (undoManager.canUndo() ? 1 : 0) | (undoManager.canRedo() ? 2 : 0),
-    [undoManager],
-  );
-  const historyState = useSyncExternalStore(subscribeHistory, getHistoryState, getHistoryState);
-
-  const subscribe = useCallback(
-    (notify: () => void) => {
-      document.on("update", notify);
-      return () => document.off("update", notify);
-    },
-    [document],
-  );
-  const getSnapshot = useCallback(() => JSON.stringify(readTripDocument(document)), [document]);
-  const serialized = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const snapshot = useMemo(
-    () => JSON.parse(serialized) as ReturnType<typeof readTripDocument>,
-    [serialized],
+  const snapshot = useSyncExternalStore(
+    snapshots.subscribe,
+    snapshots.getSnapshot,
+    snapshots.getSnapshot,
   );
   const setPresenceIdentity = useCallback(
     (identity: { tripmateId: string; name: string; color: string } | null) => {
@@ -183,8 +133,8 @@ export function useTripDocument(tripId: string, signedIn: boolean) {
     snapshot,
     syncState,
     collaborators,
-    undo: () => undoManager.undo(),
-    redo: () => undoManager.redo(),
+    undo: history.undo,
+    redo: history.redo,
     canUndo: Boolean(historyState & 1),
     canRedo: Boolean(historyState & 2),
     setPresenceIdentity,
