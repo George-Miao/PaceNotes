@@ -100,11 +100,15 @@ function localReturnPath(origin: string, raw: string | null): string | null {
 
 export function login(request: Request): Promise<Response> {
   return authRoute(request, "GET", async (config) => {
-    const returnTo = localReturnPath(
-      config.origin,
-      new URL(request.url).searchParams.get("returnTo"),
-    );
+    const entry = new URL(request.url);
+    const returnTo = localReturnPath(config.origin, entry.searchParams.get("returnTo"));
     if (returnTo === null) return failure(request, 400);
+    // Local aliases reach the same server but do not share its host-only login cookie.
+    if (config.origin.startsWith("http:") && entry.origin !== config.origin) {
+      const canonical = new URL("/auth/login", config.origin);
+      canonical.searchParams.set("returnTo", returnTo);
+      return response(302, new Headers({ Location: canonical.href }));
+    }
     const { url, verifier, state, nonce } = await beginOidcLogin(config);
     const binding = randomBytes(32).toString("base64url");
     const previous = cookieHash(request.headers, config, "login");

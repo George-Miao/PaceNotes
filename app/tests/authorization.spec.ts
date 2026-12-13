@@ -69,7 +69,9 @@ test("credentials protect external reads, expire on revocation, and never replac
       expect(response.headers()["www-authenticate"]).not.toContain(tripId);
     }
     expect((await http.post("/api/v1/rpc")).status()).toBe(401);
-    await page.goto(`${origin}/auth/login?returnTo=/auth/account`);
+    const localLogin = new URL("/auth/login?returnTo=/auth/account", origin);
+    localLogin.hostname = "localhost";
+    await page.goto(localLogin.href);
     await expect(page).toHaveURL(`${origin}/auth/account`);
     const request = page.context().request;
     const form = { action: "create", name: "Automation test", days: "1" };
