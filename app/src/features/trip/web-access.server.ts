@@ -1,6 +1,5 @@
 import { getRequest, setResponseHeader, setResponseStatus } from "@tanstack/react-start/server";
 import { authConfig } from "../auth/config.server";
-import { getSession } from "../auth/session.server";
 import { createTripText } from "./language";
 
 export type WebAccess = "unconfigured" | "signed-in" | "anonymous";
@@ -22,6 +21,7 @@ export async function webAccess(): Promise<WebAccess> {
       throw new Error(createTripText("en")("webSignIn"));
     }
   }
+  const { getSession } = await import("../auth/session.server");
   return (await getSession(headers)) ? "signed-in" : "anonymous";
 }
 
