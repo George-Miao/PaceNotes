@@ -1,3 +1,4 @@
+import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
 import calendarIcon from "@iconify-icons/lucide/calendar";
 import calendarDeleteIcon from "@iconify-icons/lucide/calendar-x-2";
@@ -19,7 +20,6 @@ import userIcon from "@iconify-icons/lucide/user";
 import usersIcon from "@iconify-icons/lucide/users";
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ExpenseCostControl } from "~/components/expenses/ExpenseCostControl";
 import { PlaceSearch } from "~/components/places/PlaceSearch";
 import { TripmateJoinDialog } from "~/components/tripmates/TripmateJoinDialog";
 import { Brand } from "~/components/ui/Brand";
@@ -32,6 +32,7 @@ import {
   addTripItemWithNextTravelMode,
   applyCalendarItemChange,
   applyCalendarItemChanges,
+  type CalendarItemChange,
   createTripmate,
   deleteTripDay,
   moveTripItem,
@@ -66,9 +67,12 @@ import { createTripText, TripLanguageProvider, UiLanguageProvider } from "~/feat
 import {
   effectiveTripLanguage,
   itemForCreate,
+  itemTimeIssue,
+  type LocalTimeError,
   type Lodging,
   lodgingForDates,
   reorder,
+  type TimeChoice,
   type TripItem,
   type TripLanguage,
 } from "~/features/trip/model";
@@ -148,6 +152,18 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     canUndo,
     canRedo,
   } = useTripDocument(tripId, signedIn);
+  const [opened, setOpened] = useState(false);
+  const paused = signedIn && !hasSynced;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const [timePrompt, setTimePrompt] = useState<{
+    issue: LocalTimeError;
+    snapshot: typeof snapshot;
+    choose: (choice: TimeChoice) => void;
+  } | null>(null);
+  useEffect(() => {
+    if (hasSynced) setOpened(true);
+  }, [hasSynced]);
   const [uiLanguage, setUiLanguage] = useState<TripLanguage>("en");
   const tripLanguage = effectiveTripLanguage(uiLanguage, snapshot.tripLanguage);
   const [view, setView] = useState<ViewMode>("split");
@@ -237,7 +253,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
   const tripmateColor = selectedTripmate?.color;
   const tripmateArchived = selectedTripmate?.archived;
   const needsIdentity =
-    hasSynced &&
+    (hasSynced || opened) &&
     identityLoaded &&
     identityChoice !== guestIdentity &&
     (!selectedTripmate || selectedTripmate.archived);
@@ -316,6 +332,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
   }, [snapshot.id, snapshot.title, snapshot.destination.placeId]);
 
   useEffect(() => {
+    if (paused) return;
     const handleKey = (event: KeyboardEvent) => {
       if (
         (!event.ctrlKey && !event.metaKey) ||
@@ -347,10 +364,10 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [undo, redo, canUndo, canRedo]);
+  }, [undo, redo, canUndo, canRedo, paused]);
 
   useEffect(() => {
-    if (!creation) return;
+    if (!creation || timePrompt || paused) return;
     const dismissOutside = (event: PointerEvent) => {
       const keepsSearchOpen = event
         .composedPath()
@@ -379,7 +396,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
       window.removeEventListener("pointerdown", dismissOutside);
       window.removeEventListener("keydown", dismissOnEscape, true);
     };
-  }, [creation, cancelCreation]);
+  }, [creation, cancelCreation, paused, timePrompt]);
 
   const orderedItems = useMemo(
     () =>
@@ -409,15 +426,15 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     return dayIndex < 0 ? null : { itemId: item.id, dayNumber: dayIndex + 1 };
   }, [mapPlaceId, orderedItems, snapshot.days]);
   const dayPlans = useMemo(
-    () => buildDayPlans(orderedItems, snapshot.days),
-    [orderedItems, snapshot.days],
+    () => buildDayPlans(orderedItems, snapshot.days, snapshot.calendarStartHour),
+    [orderedItems, snapshot.days, snapshot.calendarStartHour],
   );
   const activePlan = dayPlans.find((plan) => plan.day.id === activeRouteDay);
   const dayItems = activePlan?.items ?? emptyItems;
-  const inboxItems = useMemo(
-    () => orderedItems.filter((item) => item.dayId === null),
-    [orderedItems],
-  );
+  const inboxItems = useMemo(() => {
+    const days = new Set(snapshot.days.map((day) => day.id));
+    return orderedItems.filter((item) => item.dayId === null || !days.has(item.dayId));
+  }, [orderedItems, snapshot.days]);
   const editingPlaceId = selected?.place?.placeId;
   const placeIds = useMemo(
     () => [
@@ -428,7 +445,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     [orderedItems, selected, snapshot.destination.placeId],
   );
   const { places: placeViews, error: placeViewError } = useGooglePlaceViews(placeIds, tripLanguage);
-  useTripCurrency(document, snapshot, placeViews);
+  useTripCurrency(document, snapshot, placeViews, paused);
   const { stops, routeData, routeLegs, transports } = usePlannerRoutes(
     dayPlans,
     inboxItems,
@@ -446,8 +463,17 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
         activeRouteDay ?? snapshot.startDate,
         snapshot.timeZone,
         uiLanguage,
+        snapshot.calendarStartHour,
       ),
-    [activeRouteDay, dayItems, legs, snapshot.startDate, snapshot.timeZone, uiLanguage],
+    [
+      activeRouteDay,
+      dayItems,
+      legs,
+      snapshot.startDate,
+      snapshot.timeZone,
+      uiLanguage,
+      snapshot.calendarStartHour,
+    ],
   );
   const editingPlace = editingPlaceId ? placeViews.get(editingPlaceId) : undefined;
   const focusDayRoute = (dayId: string) => {
@@ -459,7 +485,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     }));
   };
 
-  if (!snapshot.id || (signedIn && !hasSynced)) {
+  if (!snapshot.id || (paused && !opened)) {
     return (
       <UiLanguageProvider language={uiLanguage}>
         <TripLanguageProvider language={tripLanguage}>
@@ -475,8 +501,12 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     );
   }
 
-  const selectItem = (id: string, dayId?: string, boundary: "start" | "end" | null = null) => {
-    const targetDay = dayId ?? snapshot.items[id]?.dayId ?? null;
+  const selectItem = (
+    id: string,
+    dayId?: string | null,
+    boundary: "start" | "end" | null = null,
+  ) => {
+    const targetDay = dayId === undefined ? (snapshot.items[id]?.dayId ?? null) : dayId;
     if (selectedId === id && editorDay === targetDay && editorBoundary === boundary) {
       closeEditor();
       return;
@@ -500,25 +530,26 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
           key={`${selected.id}:${editorLodgingDate ?? ""}`}
           item={selected}
           days={snapshot.days}
+          timeZone={snapshot.timeZone}
+          paused={paused}
           lodgingDate={editorLodgingDate}
           places={placeViews}
           defaultTitle={
             selected.place ? editingPlace?.displayName || text("placeFallback") : selected.title
           }
-          costControl={
-            <ExpenseCostControl
-              document={document}
-              snapshot={snapshot}
-              places={placeViews}
-              itemId={selected.id}
-              entryLabel={itemTitle(selected, placeViews)}
-              selectedFriendId={selectedFriendId}
-            />
-          }
+          costControl={{
+            document,
+            snapshot,
+            places: placeViews,
+            itemId: selected.id,
+            entryLabel: itemTitle(selected, placeViews),
+            selectedFriendId,
+          }}
           onSave={(patch) => {
+            if (pausedRef.current) return;
             updateTripItem(document, selected.id, patch);
             if (Object.hasOwn(patch, "dayId")) {
-              const dayId = patch.dayId ?? null;
+              const dayId = readTripDocument(document).items[selected.id]?.dayId ?? null;
               setEditorDay(dayId);
               if (dayId) setActiveDay(dayId);
             }
@@ -542,6 +573,20 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
       ? renderEditor()
       : null;
 
+  const schedule = <T,>(item: TripItem, commit: (resolved: TripItem) => T): T | undefined => {
+    if (pausedRef.current) return;
+    const issue = itemTimeIssue(item, snapshot.timeZone);
+    if (issue && (!issue.offsets || !item.timeChoice)) {
+      setTimePrompt({
+        issue,
+        snapshot,
+        choose: (timeChoice) => commit({ ...item, timeChoice }),
+      });
+      return;
+    }
+    return commit(item);
+  };
+
   const applyVisibleOrder = (source: number, destination: number, visible: TripItem[]) => {
     const changedItems = reorder(visible, source, destination);
     const changed = changedItems.map((item) => item.id);
@@ -549,9 +594,18 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     let cursor = 0;
     const next = snapshot.order.map((id) => (visibleIds.has(id) ? (changed[cursor++] ?? id) : id));
     const moved = changedItems[destination];
-    if (moved?.startTime)
-      scheduleTripItem(document, moved.id, timeForPosition(changedItems, destination), next);
-    else setTripOrder(document, next);
+    if (!moved?.startTime || !moved.dayId) {
+      setTripOrder(document, next);
+      return;
+    }
+    const startTime = timeForPosition(changedItems, destination, snapshot.calendarStartHour);
+    if (startTime === moved.startTime) {
+      setTripOrder(document, next);
+      return;
+    }
+    schedule({ ...moved, startTime, timeChoice: null }, (resolved) => {
+      scheduleTripItem(document, moved.id, startTime, next, resolved.timeChoice);
+    });
   };
   const applyDayDrop = ({
     itemId,
@@ -597,54 +651,62 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
       moved.type === "place" && sourceId === "inbox" && destinationDay && movedPlace
         ? defaultTravelModeForPlacement(previousPlace, movedPlace, snapshot.defaultTravelMode)
         : undefined;
-    moveTripItem(
-      document,
-      moved.id,
-      destinationDay,
-      destinationDay && moved.startTime ? timeForPosition(withMoved, destinationIndex) : null,
-      next,
-      placedTravelMode,
-    );
+    const startTime =
+      destinationDay && moved.startTime
+        ? moved.type === "reservation" && !moved.dayId
+          ? moved.startTime
+          : timeForPosition(withMoved, destinationIndex, snapshot.calendarStartHour)
+        : null;
+    schedule({ ...moved, dayId: destinationDay, startTime, timeChoice: null }, (resolved) => {
+      moveTripItem(
+        document,
+        moved.id,
+        destinationDay,
+        startTime,
+        next,
+        placedTravelMode,
+        resolved.timeChoice,
+      );
+    });
   };
   const changeCalendarItems = (changes: readonly CalendarChange[]) => {
     let working = snapshot;
-    const mutations = changes.map((change) => {
-      const positionChanged =
-        change.dayId !== change.item.dayId || change.startTime !== change.item.startTime;
-      const nextItem = {
-        ...change.item,
-        dayId: change.dayId,
-        startTime: change.startTime,
-        durationMinutes: change.durationMinutes,
-      };
-      const items = { ...working.items, [nextItem.id]: nextItem };
-      working = {
-        ...working,
-        items,
-        order: positionChanged
-          ? calendarOrder({ ...working, items }, nextItem, change.orderBeforeId)
-          : working.order,
-      };
-      return {
-        id: change.item.id,
-        patch: {
-          dayId: change.dayId,
-          startTime: change.startTime,
-          durationMinutes: change.durationMinutes,
-        },
-        ...(change.extendThrough ? { extendThrough: change.extendThrough } : {}),
-      };
-    });
-    const result = applyCalendarItemChanges(document, mutations, working.order);
-    const first = changes[0];
-    if (first) selectCalendarDay(first.dayId);
-    return { clamped: result.clamped };
+    const mutations: CalendarItemChange[] = [];
+    // A group gesture writes once, only after every new local time is valid.
+    const prepareNext = (): { clamped: boolean } => {
+      const change = changes[mutations.length];
+      if (!change) {
+        const result = applyCalendarItemChanges(document, mutations, working.order);
+        const first = changes[0];
+        if (first) selectCalendarDay(first.dayId);
+        return result;
+      }
+      const { dayId, startTime, durationMinutes, item } = change;
+      const moved = dayId !== item.dayId || startTime !== item.startTime;
+      const timeChoice = moved ? null : (item.timeChoice ?? null);
+      return (
+        schedule({ ...item, dayId, startTime, durationMinutes, timeChoice }, (resolved) => {
+          if (moved) {
+            if (working === snapshot) working = { ...snapshot, items: { ...snapshot.items } };
+            working.items[item.id] = resolved;
+            working.order = calendarOrder(working, resolved, change.orderBeforeId);
+          }
+          mutations.push({
+            id: item.id,
+            patch: { dayId, startTime, durationMinutes, timeChoice: resolved.timeChoice ?? null },
+            ...(change.extendThrough ? { extendThrough: change.extendThrough } : {}),
+          });
+          return prepareNext();
+        }) ?? { clamped: false }
+      );
+    };
+    return prepareNext();
   };
   const changeCalendarItem = (change: CalendarChange) => changeCalendarItems([change]);
   const makeCalendarItemFlexible = (item: TripItem) => {
     applyCalendarItemChange(document, {
       id: item.id,
-      patch: { startTime: null, durationMinutes: 0 },
+      patch: { startTime: null, durationMinutes: 0, timeChoice: null },
     });
   };
   const duplicateCalendarItem = (item: TripItem) => {
@@ -652,11 +714,9 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     const source = latest.items[item.id];
     if (!source) return;
     const sourceIndex = latest.order.indexOf(source.id);
-    addTripItem(
-      document,
-      { ...source, id: crypto.randomUUID() },
-      sourceIndex < 0 ? undefined : sourceIndex + 1,
-    );
+    schedule({ ...source, id: crypto.randomUUID() }, (resolved) => {
+      addTripItem(document, resolved, sourceIndex < 0 ? undefined : sourceIndex + 1);
+    });
   };
   const moveCalendarNote = (noteId: string, dayId: string, afterItemId: string | null) => {
     const note = snapshot.items[noteId];
@@ -677,17 +737,18 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     selectCalendarDay(dayId);
   };
   const changeCalendarLodging = (item: TripItem, lodging: Lodging) => {
-    const result = applyCalendarItemChange(document, {
-      id: item.id,
-      patch: {
-        dayId: lodging.startDate,
-        startTime: null,
-        lodging,
-      },
-      extendThrough: lodging.endDate,
-    });
-    selectCalendarDay(lodging.startDate);
-    return result;
+    const dayId = lodging.startDate;
+    return (
+      schedule({ ...item, dayId, lodging, startTime: null, timeChoice: null }, (resolved) => {
+        const result = applyCalendarItemChange(document, {
+          id: item.id,
+          patch: { dayId, startTime: null, lodging, timeChoice: resolved.timeChoice ?? null },
+          extendThrough: lodging.endDate,
+        });
+        selectCalendarDay(dayId);
+        return result;
+      }) ?? { clamped: false }
+    );
   };
 
   const moveVisible = (id: string, delta: -1 | 1, visible: TripItem[]) => {
@@ -738,18 +799,18 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     );
   };
   const addTypedItem = (type: "note" | "transport", dayId: string, startTime = "") => {
-    addTripItem(
-      document,
-      itemForCreate(type, dayId, {
-        travelMode: snapshot.defaultTravelMode,
-        ...(startTime ? { startTime } : {}),
-      }),
-    );
-    closeEditor();
-    setNavigationDay(null);
-    setActiveDay(dayId);
-    setAddMenuDay(null);
-    cancelCreation();
+    const item = itemForCreate(type, dayId, {
+      travelMode: snapshot.defaultTravelMode,
+      ...(startTime ? { startTime } : {}),
+    });
+    schedule(item, (resolved) => {
+      addTripItem(document, resolved);
+      closeEditor();
+      setNavigationDay(null);
+      setActiveDay(dayId);
+      setAddMenuDay(null);
+      cancelCreation();
+    });
   };
   const searchPlaces = () => {
     const dayId = currentDay ?? snapshot.days[0]?.id;
@@ -805,8 +866,13 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
         : {}),
     });
     if (creationType !== "place") {
-      addTripItem(document, item);
-      finishCreation();
+      schedule(item, (resolved) => {
+        addTripItem(document, resolved);
+        finishCreation();
+        if (resolved.lodging && readTripDocument(document).items[resolved.id]?.dayId === null) {
+          jumpToInbox();
+        }
+      });
       return;
     }
     const candidateStop = {
@@ -911,8 +977,10 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     const lastDayIndex = latestOrder.findLastIndex((id) => dayIds.has(id));
     const destinationIndex =
       beforeIndex >= 0 ? beforeIndex : lastDayIndex >= 0 ? lastDayIndex + 1 : latestOrder.length;
-    addTripItemWithNextTravelMode(document, placedItem, nextTravelMode, destinationIndex);
-    finishCreation();
+    schedule(placedItem, (resolved) => {
+      addTripItemWithNextTravelMode(document, resolved, nextTravelMode, destinationIndex);
+      finishCreation();
+    });
   };
   const addMapPlace = async (placeId: string) => {
     let targetPlace: GooglePlaceView | null = null;
@@ -950,9 +1018,11 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
       return orderedItem ? [orderedItem] : [];
     });
     const destinationPlan = destinationDay
-      ? buildDayPlans(latestOrderedItems, latestSnapshot.days).find(
-          (plan) => plan.day.id === destinationDay,
-        )
+      ? buildDayPlans(
+          latestOrderedItems,
+          latestSnapshot.days,
+          latestSnapshot.calendarStartHour,
+        ).find((plan) => plan.day.id === destinationDay)
       : undefined;
     const previousItem =
       destinationPlan?.items.toReversed().find((candidate) => candidate.place) ??
@@ -1074,14 +1144,6 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
       (dayIndex !== 0 && dayIndex !== snapshot.days.length - 1)
     )
       return;
-    if (
-      Object.values(snapshot.items).some(
-        (item) => item.type === "reservation" && item.dayId === dayId,
-      )
-    ) {
-      alert(text("deleteDayBlocked"));
-      return;
-    }
     if (!confirm(text("deleteDayConfirm", { count }))) return;
     resetDayJump();
     cancelCreation();
@@ -1107,6 +1169,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
         <main
           ref={plannerRef}
           className="planner"
+          inert={paused}
           style={{ "--sheet-height": `${sheetHeight}dvh` } as React.CSSProperties}
         >
           <header className="planner-header">
@@ -1117,11 +1180,13 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                 value={titleDraft ?? title}
                 maxLength={200}
                 onFocus={() => {
+                  if (titleDraft !== null) return;
                   titleEdit.current = { initial: title, cancelled: false };
                   setTitleDraft(title);
                 }}
                 onChange={(event) => setTitleDraft(event.target.value)}
                 onBlur={() => {
+                  if (pausedRef.current) return;
                   if (
                     titleDraft !== null &&
                     !titleEdit.current.cancelled &&
@@ -1473,6 +1538,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                                       plan.day.date,
                                       snapshot.timeZone,
                                       uiLanguage,
+                                      snapshot.calendarStartHour,
                                     )
                                   : noWarnings;
                             return (
@@ -1696,7 +1762,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                               distanceUnit={snapshot.distanceUnit}
                               warnings={noWarnings}
                               selectedId={selectedId}
-                              onSelect={selectItem}
+                              onSelect={(id) => selectItem(id, null)}
                               renderAfter={(item) => renderEditorAfter(item, null)}
                               onDelete={removeItem}
                               empty={<div className="day-drop-target" />}
@@ -1795,9 +1861,11 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
             <Suspense fallback={null}>
               <TripSettingsDialog
                 publicViewTripId={signedIn ? tripId : null}
+                paused={paused}
                 settings={{
                   startDate: snapshot.startDate,
                   endDate: snapshot.endDate,
+                  timeZone: snapshot.timeZone,
                   uiLanguage,
                   tripLanguage: snapshot.tripLanguage,
                   distanceUnit: snapshot.distanceUnit,
@@ -1820,14 +1888,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                 onClose={() => setSettingsOpen(false)}
                 onSave={(settings, currencyChanged) => {
                   const { uiLanguage: nextUiLanguage, ...documentSettings } = settings;
-                  if (!currencyChanged) {
-                    try {
-                      setTripSettings(document, documentSettings);
-                    } catch {
-                      alert(text("tripDatesBlocked"));
-                      return;
-                    }
-                  }
+                  if (!currencyChanged) setTripSettings(document, documentSettings);
                   localStorage.setItem(uiLanguageStorageKey, nextUiLanguage);
                   setUiLanguage(nextUiLanguage);
                   if (
@@ -1843,7 +1904,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
               />
             </Suspense>
           ) : null}
-          {tripmatesOpen && hasSynced && identityLoaded && !needsIdentity ? (
+          {tripmatesOpen && (hasSynced || opened) && identityLoaded && !needsIdentity ? (
             <Suspense fallback={null}>
               <TripmatesDialog
                 document={document}
@@ -1875,6 +1936,42 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                 setJoinOpen(false);
               }}
             />
+          ) : null}
+          {timePrompt ? (
+            <Modal title={text("timeChoice")} onClose={() => setTimePrompt(null)}>
+              <p role="alert">
+                {timePrompt.snapshot !== snapshot
+                  ? text("tripChanged")
+                  : text(timePrompt.issue.offsets ? "repeatedTime" : "missingTime", {
+                      date: timePrompt.issue.date,
+                      time: timePrompt.issue.time,
+                      zone: timePrompt.issue.timeZone,
+                    })}
+              </p>
+              <div className={modalStyles.actions}>
+                <button type="button" className="ghost-button" onClick={() => setTimePrompt(null)}>
+                  {text("cancel")}
+                </button>
+                {timePrompt.snapshot === snapshot && timePrompt.issue.offsets
+                  ? (["earlier", "later"] as const).map((choice, index) => (
+                      <button
+                        type="button"
+                        key={choice}
+                        className="secondary-button"
+                        disabled={paused}
+                        onClick={() => {
+                          setTimePrompt(null);
+                          timePrompt.choose(choice);
+                        }}
+                      >
+                        {text(choice === "earlier" ? "earlierTime" : "laterTime", {
+                          offset: timePrompt.issue.offsets?.[index] ?? "",
+                        })}
+                      </button>
+                    ))
+                  : null}
+              </div>
+            </Modal>
           ) : null}
           {shareOpen ? (
             <Modal
@@ -1929,6 +2026,22 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
             </Modal>
           ) : null}
         </main>
+        {paused ? (
+          <Dialog.Root open disablePointerDismissal>
+            <Dialog.Portal className={modalStyles.portal}>
+              <Dialog.Backdrop
+                className={modalStyles.backdrop}
+                style={{ background: "var(--raised)" }}
+              />
+              <Dialog.Popup className={modalStyles.modal}>
+                <Dialog.Title>{text("loadingTrip")}</Dialog.Title>
+                <Dialog.Description role="status">
+                  {syncState === "offline" ? text("syncUnavailable") : text("connectingPlan")}
+                </Dialog.Description>
+              </Dialog.Popup>
+            </Dialog.Portal>
+          </Dialog.Root>
+        ) : null}
       </TripLanguageProvider>
     </UiLanguageProvider>
   );

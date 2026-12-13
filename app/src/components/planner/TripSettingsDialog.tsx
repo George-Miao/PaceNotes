@@ -10,6 +10,7 @@ import {
   calendarStartHourOptions,
   type DistanceUnit,
   distanceUnits,
+  LocalTimeError,
   type TravelMode,
   type TripLanguage,
   type TripSettings,
@@ -32,21 +33,12 @@ const languageLabels: Record<TripLanguage, string> = {
   it: "Italiano",
 };
 
-export type TripSettingsForm = TripSettings & { uiLanguage: TripLanguage };
-function settingsMatch(left: TripSettingsForm, right: TripSettingsForm): boolean {
-  return (
-    left.startDate === right.startDate &&
-    left.endDate === right.endDate &&
-    left.uiLanguage === right.uiLanguage &&
-    left.tripLanguage === right.tripLanguage &&
-    left.distanceUnit === right.distanceUnit &&
-    left.defaultTravelMode === right.defaultTravelMode &&
-    left.calendarStartHour === right.calendarStartHour
-  );
-}
+export type TripSettingsForm = TripSettings & { timeZone: string; uiLanguage: TripLanguage };
+type SettingsFields = TripSettingsForm & { currency: string };
 
 export function TripSettingsDialog({
   publicViewTripId,
+  paused,
   settings,
   currency,
   onCurrencyChange,
@@ -54,35 +46,56 @@ export function TripSettingsDialog({
   onClose,
 }: {
   publicViewTripId: string | null;
+  paused: boolean;
   settings: TripSettingsForm;
   currency: string | null;
   onCurrencyChange: (currency: string, settings: TripSettings) => Promise<boolean>;
   onSave: (settings: TripSettingsForm, currencyChanged: boolean) => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState(settings);
-  const [nextCurrency, setNextCurrency] = useState(currency ?? "");
-  const [currencyBusy, setCurrencyBusy] = useState(false);
-  const [currencyError, setCurrencyError] = useState<string | null>(null);
+  const current = { ...settings, currency: currency ?? "" };
+  const [edits, setEdits] = useState<Partial<SettingsFields>>({});
+  const [baseline, setBaseline] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const language = useUiLanguage();
   const text = useTripText();
-  const valid = tripSettingsSchema.safeParse(settingsForDocument(draft)).success;
+  // Untouched fields follow the shared document. Compare edited fields with their first value.
+  const { currency: nextCurrency, ...draft } = { ...current, ...edits };
+  const editedKeys = Object.keys(edits) as (keyof SettingsFields)[];
+  const dirty = editedKeys.some((key) => edits[key] !== current[key]);
+  const conflict = editedKeys.some(
+    (key) => baseline[key] !== current[key] && edits[key] !== current[key],
+  );
+  const edit = <K extends keyof SettingsFields>(key: K, value: SettingsFields[K]) => {
+    if (!Object.hasOwn(edits, key)) {
+      setBaseline((previous) => ({ ...previous, [key]: current[key] }));
+    }
+    setEdits((previous) => {
+      const next = { ...previous };
+      if (value === current[key]) delete next[key];
+      else next[key] = value;
+      return next;
+    });
+    setSaveError(null);
+  };
+  const parsed = tripSettingsSchema.safeParse(draft);
+  const invalidZone =
+    !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === "timeZone");
+  const canSave = parsed.success && !conflict && !busy && !paused;
   const requestClose = useCallback(() => {
-    if (
-      (!settingsMatch(draft, settings) || nextCurrency !== (currency ?? "")) &&
-      !window.confirm(text("discardTripSettings"))
-    )
-      return;
+    if (busy || paused || (dirty && !window.confirm(text("discardTripSettings")))) return;
     onClose();
-  }, [currency, draft, nextCurrency, onClose, settings, text]);
+  }, [busy, dirty, onClose, paused, text]);
 
   return (
     <Modal title={text("tripSettings")} onClose={requestClose}>
       <form
         className={modalStyles.form}
+        inert={busy || paused}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!valid || currencyBusy) return;
+          if (!canSave || !parsed.success) return;
           const save = async () => {
             const currencyChanged = Boolean(nextCurrency && nextCurrency !== currency);
             if (
@@ -91,20 +104,26 @@ export function TripSettingsDialog({
               !window.confirm(text("settingsCurrencyChangeConfirm", { currency: nextCurrency }))
             )
               return;
-            setCurrencyBusy(true);
-            setCurrencyError(null);
+            setBusy(true);
+            setSaveError(null);
             try {
-              if (currencyChanged) {
-                if (!(await onCurrencyChange(nextCurrency, settingsForDocument(draft)))) {
-                  setCurrencyError(text("settingsCurrencyChanged"));
-                  return;
-                }
+              if (currencyChanged && !(await onCurrencyChange(nextCurrency, parsed.data))) {
+                setSaveError(text("settingsCurrencyChanged"));
+                return;
               }
               onSave(draft, currencyChanged);
-            } catch {
-              setCurrencyError(text("settingsSaveFailed"));
+            } catch (error) {
+              setSaveError(
+                error instanceof LocalTimeError
+                  ? text(error.offsets ? "zoneTimeConflict" : "missingTime", {
+                      date: error.date,
+                      time: error.time,
+                      zone: error.timeZone,
+                    })
+                  : text("settingsSaveFailed"),
+              );
             } finally {
-              setCurrencyBusy(false);
+              setBusy(false);
             }
           };
           void save();
@@ -120,9 +139,7 @@ export function TripSettingsDialog({
               value={draft.startDate}
               min={shiftDate(draft.endDate, -29)}
               max={draft.endDate}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, startDate: event.target.value }))
-              }
+              onChange={(event) => edit("startDate", event.target.value)}
             />
           </label>
           <label className="field">
@@ -133,12 +150,28 @@ export function TripSettingsDialog({
               value={draft.endDate}
               min={draft.startDate}
               max={shiftDate(draft.startDate, 29)}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, endDate: event.target.value }))
-              }
+              onChange={(event) => edit("endDate", event.target.value)}
             />
           </label>
         </fieldset>
+        <label className="field">
+          <span>{text("tripTimeZone")}</span>
+          <input
+            type="text"
+            required
+            maxLength={100}
+            spellCheck={false}
+            autoCapitalize="none"
+            aria-invalid={invalidZone}
+            value={draft.timeZone}
+            onChange={(event) => edit("timeZone", event.target.value)}
+          />
+          {invalidZone ? (
+            <span className="field-error" role="alert">
+              {text("invalidTimeZone")}
+            </span>
+          ) : null}
+        </label>
         <div className="settings-language-row">
           <div className="field">
             <span>{text("uiLanguage")}</span>
@@ -151,12 +184,7 @@ export function TripSettingsDialog({
                   label: languageLabels[language],
                 }),
               )}
-              onChange={(value) =>
-                setDraft((current) => ({
-                  ...current,
-                  uiLanguage: value as TripLanguage,
-                }))
-              }
+              onChange={(value) => edit("uiLanguage", value as TripLanguage)}
             />
           </div>
           <div className="field">
@@ -176,12 +204,7 @@ export function TripSettingsDialog({
                   label: languageLabels[language],
                 })),
               ]}
-              onChange={(value) =>
-                setDraft((current) => ({
-                  ...current,
-                  tripLanguage: value ? (value as TripLanguage) : null,
-                }))
-              }
+              onChange={(value) => edit("tripLanguage", value ? (value as TripLanguage) : null)}
             />
           </div>
         </div>
@@ -194,12 +217,7 @@ export function TripSettingsDialog({
               value: unit,
               label: text(unit === "metric" ? "metricUnits" : "imperialUnits"),
             }))}
-            onChange={(value) =>
-              setDraft((current) => ({
-                ...current,
-                distanceUnit: value as DistanceUnit,
-              }))
-            }
+            onChange={(value) => edit("distanceUnit", value as DistanceUnit)}
           />
         </div>
         <div className="field">
@@ -212,12 +230,7 @@ export function TripSettingsDialog({
               label: travelModeLabel(language, mode),
               icon: <Icon icon={iconForTravelMode(mode)} />,
             }))}
-            onChange={(value) =>
-              setDraft((current) => ({
-                ...current,
-                defaultTravelMode: value as TravelMode,
-              }))
-            }
+            onChange={(value) => edit("defaultTravelMode", value as TravelMode)}
           />
         </div>
         <div className="field">
@@ -229,12 +242,7 @@ export function TripSettingsDialog({
               value: String(hour),
               label: `${String(hour).padStart(2, "0")}:00`,
             }))}
-            onChange={(value) =>
-              setDraft((current) => ({
-                ...current,
-                calendarStartHour: Number(value) as CalendarStartHour,
-              }))
-            }
+            onChange={(value) => edit("calendarStartHour", Number(value) as CalendarStartHour)}
           />
         </div>
         <div className="field">
@@ -244,31 +252,26 @@ export function TripSettingsDialog({
             label={text("tripCurrency")}
             value={nextCurrency}
             placeholder={text("settingsChooseCurrency")}
-            onChange={setNextCurrency}
+            onChange={(value) => edit("currency", value)}
           />
-          {currencyError ? (
-            <p className="field-error" role="alert">
-              {currencyError}
-            </p>
-          ) : null}
         </div>
         {publicViewTripId ? <PublicItinerarySetting tripId={publicViewTripId} /> : null}
+        {conflict || saveError ? (
+          <p className="field-error" role="alert">
+            {conflict ? text("tripChanged") : saveError}
+          </p>
+        ) : null}
         <div className={modalStyles.actions}>
           <button type="button" className="ghost-button" onClick={requestClose}>
             {text("cancel")}
           </button>
-          <button type="submit" className="primary-button" disabled={!valid || currencyBusy}>
-            {currencyBusy ? text("settingsSaving") : text("saveSettings")}
+          <button type="submit" className="primary-button" disabled={!canSave}>
+            {busy ? text("settingsSaving") : text("saveSettings")}
           </button>
         </div>
       </form>
     </Modal>
   );
-}
-
-function settingsForDocument(settings: TripSettingsForm): TripSettings {
-  const { uiLanguage: _, ...documentSettings } = settings;
-  return documentSettings;
 }
 
 function shiftDate(date: string, days: number): string | undefined {

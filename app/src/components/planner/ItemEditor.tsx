@@ -2,7 +2,8 @@ import { Icon } from "@iconify/react";
 import calendarCheckIcon from "@iconify-icons/lucide/calendar-check-2";
 import pencilIcon from "@iconify-icons/lucide/pencil";
 import xIcon from "@iconify-icons/lucide/x";
-import { type ReactNode, type SetStateAction, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { ExpenseCostControl } from "~/components/expenses/ExpenseCostControl";
 import { Dropdown } from "~/components/ui/Dropdown";
 import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
 import type { GooglePlaceView } from "~/features/google/google";
@@ -11,9 +12,10 @@ import { useTripLanguage, useTripText } from "~/features/trip/language";
 import {
   arrivalTimeFor,
   durationBetween,
+  itemTimeIssue,
+  LocalTimeError,
   type Lodging,
   lodgingForDates,
-  lodgingLeaveTime,
   type Reservation,
   type Transport,
   type TransportMode,
@@ -42,6 +44,8 @@ const transportPrimaryTypes = {
 export function ItemEditor({
   item,
   days,
+  timeZone,
+  paused,
   lodgingDate,
   defaultTitle,
   places,
@@ -52,9 +56,11 @@ export function ItemEditor({
 }: {
   item: TripItem;
   days: TripDay[];
+  timeZone: string;
+  paused: boolean;
   lodgingDate: string | null;
   defaultTitle: string;
-  costControl: ReactNode;
+  costControl: ComponentProps<typeof ExpenseCostControl>;
   places: ReadonlyMap<string, GooglePlaceView>;
   onSave: (patch: Partial<TripItem>) => void;
   onClose: () => void;
@@ -62,10 +68,31 @@ export function ItemEditor({
 }) {
   const language = useTripLanguage();
   const text = useTripText();
-  const [draft, setDraftState] = useState(item);
-  const [arrivalTime, setArrivalTime] = useState(() =>
-    arrivalTimeFor(item.startTime, item.durationMinutes),
-  );
+  const [draft, setDraft] = useState(item);
+  const [arrivalDraft, setArrivalDraft] = useState<string | null>(null);
+  const { dayId, startTime, lodging, timeChoice, durationMinutes, type } = draft;
+  const timing = useMemo(() => {
+    const issue = itemTimeIssue({ dayId, startTime, lodging }, timeZone);
+    const clock = dayId ? { date: dayId, timeZone, choice: timeChoice ?? null } : undefined;
+    const arrivalTime =
+      arrivalDraft ??
+      (type === "transport" ? arrivalTimeFor(startTime, durationMinutes, clock) : "");
+    if (arrivalDraft && startTime) {
+      try {
+        return {
+          issue,
+          arrivalTime,
+          durationMinutes: durationBetween(startTime, arrivalDraft, clock),
+        };
+      } catch (error) {
+        if (!(error instanceof LocalTimeError)) throw error;
+        return { issue: error, arrivalTime, durationMinutes };
+      }
+    }
+    return { issue, arrivalTime, durationMinutes };
+  }, [arrivalDraft, dayId, durationMinutes, lodging, startTime, timeChoice, timeZone, type]);
+  const { issue, arrivalTime } = timing;
+  const invalidTime = issue !== null && (!issue.offsets || !timeChoice);
   const [preview, setPreview] = useState(false);
   const initialLabel = useRef("");
   const savedDraft = useRef(item);
@@ -78,18 +105,6 @@ export function ItemEditor({
   const titleBlur = useRef<number | null>(null);
   const editor = useRef<HTMLElement>(null);
   const titleButton = useRef<HTMLButtonElement>(null);
-  const setDraft = (next: SetStateAction<TripItem>) => {
-    if (typeof next !== "function") {
-      pendingDraft.current = next;
-      setDraftState(next);
-      return;
-    }
-    setDraftState((current) => {
-      const value = next(current);
-      pendingDraft.current = value;
-      return value;
-    });
-  };
   const editingTitle = titleDraft !== null;
   const draftIds = [draft.place, draft.transport?.from, draft.transport?.to].flatMap((place) =>
     place && !places.has(place.placeId) ? [place.placeId] : [],
@@ -125,14 +140,13 @@ export function ItemEditor({
     draft.type === "transport" && transport.mode === "custom" && !transport.customMode.trim();
   const missingTransportArrival =
     draft.type === "transport" && draft.startTime !== null && arrivalTime === "";
-  const missingReservationDay = draft.type === "reservation" && !draft.dayId;
   const missingReservationTime = draft.type === "reservation" && !draft.startTime;
   const invalidDraft =
     (!optionalTitle && !editedTitle) ||
     invalidStay ||
     outsideTrip ||
     missingPlace ||
-    missingReservationDay ||
+    invalidTime ||
     missingReservationTime ||
     invalidTransport ||
     missingTransportArrival;
@@ -144,7 +158,7 @@ export function ItemEditor({
       saveTimer.current = null;
     }
     const next = pendingDraft.current;
-    if (!next) return;
+    if (!next || invalidDraft || paused) return;
     pendingDraft.current = null;
     const patch = changedItemFields(savedDraft.current, next);
     if (Object.keys(patch).length === 0) return;
@@ -168,13 +182,10 @@ export function ItemEditor({
   );
   useEffect(() => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
-    const next = { ...draft, title: editedTitle };
-    if (invalidDraft || Object.keys(changedItemFields(savedDraft.current, next)).length === 0) {
-      pendingDraft.current = null;
-      saveTimer.current = null;
-      return;
-    }
-    pendingDraft.current = next;
+    const next = { ...draft, title: editedTitle, durationMinutes: timing.durationMinutes };
+    const changed = Object.keys(changedItemFields(savedDraft.current, next)).length > 0;
+    pendingDraft.current = changed || (arrivalDraft !== null && invalidDraft) ? next : null;
+    if (!changed || invalidDraft || paused) return;
     saveTimer.current = window.setTimeout(() => {
       saveTimer.current = null;
       flushRef.current();
@@ -182,13 +193,13 @@ export function ItemEditor({
     return () => {
       if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     };
-  }, [draft, editedTitle, invalidDraft]);
+  }, [arrivalDraft, draft, editedTitle, invalidDraft, paused, timing.durationMinutes]);
 
   useEffect(() => {
     if (pendingDraft.current) return;
     savedDraft.current = item;
-    setDraftState(item);
-    setArrivalTime(arrivalTimeFor(item.startTime, item.durationMinutes));
+    setDraft(item);
+    setArrivalDraft(null);
   }, [item]);
   useEffect(() => {
     if (!editingTitle) return;
@@ -332,7 +343,7 @@ export function ItemEditor({
           </div>
         </div>
       </div>
-      {costControl}
+      <ExpenseCostControl {...costControl} />
       <div className="editor-grid">
         {(draft.type === "place" || draft.type === "reservation" || draft.type === "lodging") &&
         !draft.place ? (
@@ -405,15 +416,8 @@ export function ItemEditor({
                 value={draft.startTime ?? ""}
                 onChange={(event) => {
                   const departureTime = event.target.value || null;
-                  const nextArrivalTime = departureTime ? arrivalTime || departureTime : "";
-                  setArrivalTime(nextArrivalTime);
-                  setDraft({
-                    ...draft,
-                    startTime: departureTime,
-                    durationMinutes: departureTime
-                      ? durationBetween(departureTime, nextArrivalTime)
-                      : draft.durationMinutes,
-                  });
+                  setArrivalDraft(departureTime ? arrivalTime || departureTime : "");
+                  setDraft({ ...draft, startTime: departureTime, timeChoice: null });
                 }}
               />
             </label>
@@ -426,13 +430,9 @@ export function ItemEditor({
                 disabled={draft.startTime === null}
                 value={arrivalTime}
                 onChange={(event) => {
-                  const nextArrivalTime = event.target.value;
-                  setArrivalTime(nextArrivalTime);
-                  if (draft.startTime && nextArrivalTime) {
-                    setDraft({
-                      ...draft,
-                      durationMinutes: durationBetween(draft.startTime, nextArrivalTime),
-                    });
+                  setArrivalDraft(event.target.value);
+                  if (timeChoice && issue?.time !== draft.startTime) {
+                    setDraft({ ...draft, timeChoice: null });
                   }
                 }}
               />
@@ -445,9 +445,11 @@ export function ItemEditor({
               <input
                 type="time"
                 required={draft.type === "reservation"}
-                aria-invalid={draft.type === "reservation" && !draft.startTime}
+                aria-invalid={missingReservationTime || invalidTime}
                 value={draft.startTime ?? ""}
-                onChange={(event) => setDraft({ ...draft, startTime: event.target.value || null })}
+                onChange={(event) =>
+                  setDraft({ ...draft, startTime: event.target.value || null, timeChoice: null })
+                }
               />
             </label>
             <label className="field">
@@ -474,9 +476,34 @@ export function ItemEditor({
                 ...draft,
                 lodging,
                 dayId: draft.dayId === null ? null : lodging.startDate,
+                timeChoice: null,
               })
             }
           />
+        ) : null}
+        {issue?.offsets ? (
+          <div className="field field-wide">
+            <span>
+              {text("repeatedTime", { date: issue.date, time: issue.time, zone: issue.timeZone })}
+            </span>
+            <Dropdown
+              label={text("timeChoice")}
+              required
+              value={timeChoice ?? ""}
+              options={[
+                { value: "earlier", label: text("earlierTime", { offset: issue.offsets[0] }) },
+                { value: "later", label: text("laterTime", { offset: issue.offsets[1] }) },
+              ]}
+              onChange={(value) => {
+                if (value === "earlier" || value === "later")
+                  setDraft({ ...draft, timeChoice: value });
+              }}
+            />
+          </div>
+        ) : issue ? (
+          <p className="field-error field-wide" role="alert">
+            {text("missingTime", { date: issue.date, time: issue.time, zone: issue.timeZone })}
+          </p>
         ) : null}
         <div className="field field-wide">
           <div className="field-line">
@@ -523,9 +550,6 @@ export function ItemEditor({
         {missingPlace ? (
           <p className="field-error field-wide">{text("choosePlaceSaving")}</p>
         ) : null}
-        {missingReservationDay ? (
-          <p className="field-error field-wide">{text("scheduleReservation")}</p>
-        ) : null}
         {missingReservationTime ? (
           <p className="field-error field-wide">{text("chooseStartSaving")}</p>
         ) : null}
@@ -544,6 +568,12 @@ function changedItemFields(before: TripItem, after: TripItem): Partial<TripItem>
     ...(before.details !== after.details ? { details: after.details } : {}),
     ...(before.dayId !== after.dayId ? { dayId: after.dayId } : {}),
     ...(before.startTime !== after.startTime ? { startTime: after.startTime } : {}),
+    ...(before.timeChoice !== after.timeChoice ||
+    before.dayId !== after.dayId ||
+    before.startTime !== after.startTime ||
+    before.lodging !== after.lodging
+      ? { timeChoice: after.timeChoice ?? null }
+      : {}),
     ...(before.durationMinutes !== after.durationMinutes
       ? { durationMinutes: after.durationMinutes }
       : {}),
@@ -602,13 +632,13 @@ function LodgingFields({
   const lodging = value ?? lodgingForDates(days[0]?.date ?? "", days.at(-1)?.date ?? "");
   return (
     <div className={`${styles.stayFields} field-wide`}>
-      {editDate ? (
+      {editDate && lodging.leaveTimes[editDate] ? (
         <label className="field field-wide">
           <span>{text("leaveAt")}</span>
           <input
             type="time"
             required
-            value={lodgingLeaveTime(lodging, editDate)}
+            value={lodging.leaveTimes[editDate]}
             onChange={(event) => {
               if (!event.target.value) return;
               onChange({

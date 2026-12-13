@@ -1,88 +1,85 @@
 import type { RouteLeg } from "~/features/routing/route-legs";
+import {
+  calendarDayMinutes,
+  calendarMinuteForTime,
+  timeForCalendarMinute,
+} from "~/features/trip/calendar-layout";
 import { createTripText } from "~/features/trip/language";
-import { resolveLocalTime, type TripItem, type TripLanguage } from "~/features/trip/model";
+import {
+  type CalendarStartHour,
+  resolveLocalTime,
+  type TripItem,
+  type TripLanguage,
+} from "~/features/trip/model";
+
+type Interval = { start: number; end: number; title: string };
 
 export function buildScheduleWarnings(
   items: TripItem[],
   legs: RouteLeg[],
   date: string,
-  defaultTimeZone: string,
+  timeZone: string,
   language: TripLanguage,
+  calendarStartHour: CalendarStartHour,
 ): Map<string, string[]> {
   const warnings = new Map<string, string[]>();
   const text = createTripText(language);
   const add = (id: string, message: string) =>
     warnings.set(id, [...(warnings.get(id) ?? []), message]);
-  const epochMinute = (item: TripItem): number => {
-    const value = resolveLocalTime(date, item.startTime ?? "00:00", defaultTimeZone);
-    return Date.parse(value.replace(/\[[^\]]+\]$/, "")) / 60_000;
-  };
-  let previous: TripItem | null = null;
+  const intervals = legs.length ? new Map<string, Interval>() : null;
+  let previous: Interval | null = null;
   for (const item of items) {
     if (!item.startTime) continue;
-    let itemMinute: number;
+    let start: number;
     try {
-      itemMinute = epochMinute(item);
-    } catch {
+      const instant = resolveLocalTime(date, item.startTime, timeZone, item.timeChoice ?? "reject");
+      // The calendar rolls at its start hour, but the saved civil date determines the UTC offset.
+      const rolled = Number(item.startTime.slice(0, 2)) < calendarStartHour;
+      start = Date.parse(instant) / 60_000 + (rolled ? calendarDayMinutes : 0);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
       add(item.id, text("invalidLocalTime"));
       continue;
     }
-    if (previous?.startTime) {
-      try {
-        const previousEnd = epochMinute(previous) + (previous.durationMinutes ?? 0);
-        if (previousEnd > itemMinute) add(item.id, text("overlapsItem", { title: previous.title }));
-      } catch {
-        // The prior item reports its own invalid local time.
-      }
-    }
-    previous = item;
+    if (previous && previous.end > start)
+      add(item.id, text("overlapsItem", { title: previous.title }));
+    previous = { start, end: start + item.durationMinutes, title: item.title };
+    intervals?.set(item.id, previous);
   }
   for (const leg of legs) {
     if (leg.durationMinutes === null) continue;
-    const from = items.find((item) => item.id === leg.fromId);
-    const to = items.find((item) => item.id === leg.toId);
-    if (!from?.startTime || !to?.startTime) continue;
-    try {
-      const arrival = epochMinute(from) + (from.durationMinutes ?? 0) + leg.durationMinutes;
-      if (arrival > epochMinute(to)) {
-        add(to.id, text("travelCannotFinish", { title: from.title }));
-      }
-    } catch {
-      // Invalid local times are reported by the item pass above.
+    const from = intervals?.get(leg.fromId);
+    const to = intervals?.get(leg.toId);
+    if (from && to && from.end + leg.durationMinutes > to.start) {
+      add(leg.toId, text("travelCannotFinish", { title: from.title }));
     }
   }
   return warnings;
 }
 
-export function timeForPosition(items: TripItem[], position: number): string {
+export function timeForPosition(
+  items: TripItem[],
+  position: number,
+  calendarStartHour: CalendarStartHour,
+): string {
   const moved = items[position];
   if (!moved?.startTime) return "12:00";
 
-  const previous = items
-    .slice(0, position)
-    .toReversed()
-    .find((item) => item.startTime);
-  const next = items.slice(position + 1).find((item) => item.startTime);
-  const previousMinute = previous?.startTime ? parseTime(previous.startTime) : null;
-  const nextMinute = next?.startTime ? parseTime(next.startTime) : null;
-  if (previousMinute !== null && nextMinute !== null) {
-    return formatTime(previousMinute + Math.max(1, Math.floor((nextMinute - previousMinute) / 2)));
+  const previous = items.findLast((item, index) => index < position && item.startTime);
+  const next = items.find((item, index) => index > position && item.startTime);
+  const at = (minute: number) =>
+    timeForCalendarMinute(Math.max(0, Math.min(calendarDayMinutes - 1, minute)), calendarStartHour);
+  if (previous?.startTime) {
+    const start = calendarMinuteForTime(previous.startTime, calendarStartHour);
+    const delta = next?.startTime
+      ? Math.floor((calendarMinuteForTime(next.startTime, calendarStartHour) - start) / 2)
+      : previous.durationMinutes;
+    return at(start + Math.max(1, delta));
   }
-  if (previousMinute !== null) {
-    return formatTime(previousMinute + Math.max(1, previous?.durationMinutes ?? 1));
-  }
-  if (nextMinute !== null) {
-    return formatTime(nextMinute - Math.max(1, moved.durationMinutes ?? 1));
+  if (next?.startTime) {
+    return at(
+      calendarMinuteForTime(next.startTime, calendarStartHour) - Math.max(1, moved.durationMinutes),
+    );
   }
   return moved.startTime;
-}
-
-function parseTime(time: string): number {
-  const [hour = "0", minute = "0"] = time.split(":");
-  return Number(hour) * 60 + Number(minute);
-}
-
-function formatTime(minutes: number): string {
-  const bounded = Math.max(0, Math.min(23 * 60 + 59, minutes));
-  return `${String(Math.floor(bounded / 60)).padStart(2, "0")}:${String(bounded % 60).padStart(2, "0")}`;
 }
