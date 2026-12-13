@@ -181,7 +181,7 @@ test("credentials protect external reads, expire on revocation, and never replac
         idempotencyKey: randomUUID(),
         title: "Shared test itinerary",
         startDate: "2027-05-01",
-        endDate: "2027-05-01",
+        endDate: "2027-05-14",
         destination: { placeId: "test-place" },
         timeZone: "UTC",
       })
@@ -192,6 +192,34 @@ test("credentials protect external reads, expire on revocation, and never replac
       await rpc(fresh.access_token, "trip.read", { select: { kind: "snapshot" } }, trip)
     ).json();
     expect(read.result.snapshot.id).toBe(trip);
+    // The first sync can deliver the dates before the signed-in planner mounts.
+    for (const day of ["01", "03", "05", "07", "14"]) {
+      const created = await (
+        await rpc(
+          key,
+          "item.create",
+          {
+            idempotencyKey: randomUUID(),
+            item: {
+              id: randomUUID(),
+              type: "note",
+              title: `Itinerary day ${day}`,
+              dayId: `2027-05-${day}`,
+              startTime: null,
+              durationMinutes: 0,
+              details: "",
+              place: null,
+              transport: null,
+              reservation: null,
+              lodging: null,
+              travelMode: "WALKING",
+            },
+          },
+          trip,
+        )
+      ).json();
+      expect(created.result?.record.dayId).toBe(`2027-05-${day}`);
+    }
     // A full-power external key cannot read live browser collaboration data.
     const syncHandshake = (headers: Record<string, string>) =>
       new Promise<number>((resolve, reject) => {
@@ -214,11 +242,22 @@ test("credentials protect external reads, expire on revocation, and never replac
     expect([401, 403]).toContain(await syncHandshake({ Authorization: `Bearer ${key}` }));
     const tripUrl = `${origin}/trips/${trip}`;
     await page.route("https://maps.googleapis.com/**", (route) => route.abort());
+    await page.setViewportSize({ width: 1680, height: 1568 });
     await page.goto(tripUrl);
     const join = page.getByRole("dialog", { name: "Who are you on this trip?" });
     await join.getByRole("textbox", { name: "New tripmate" }).fill("Private member record");
     await join.getByRole("button", { name: "Create tripmate" }).click();
     await expect(join).toHaveCount(0);
+    for (const day of ["01", "03", "05", "07"]) {
+      await expect(
+        page.getByRole("button", { name: `Itinerary day ${day}`, exact: true }),
+      ).toBeInViewport();
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.locator('[data-day-id="2027-05-14"]').scrollIntoViewIfNeeded();
+    await expect(
+      page.getByRole("button", { name: "Itinerary day 14", exact: true }),
+    ).toBeInViewport();
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "API keys", exact: true })).toBeVisible();
     await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();

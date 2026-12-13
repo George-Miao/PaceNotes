@@ -1446,9 +1446,8 @@ test("map place additions choose the nearest day and open the editor", async ({ 
     expect(iconBox).not.toBeNull();
     expect(titleBox).not.toBeNull();
     expect(timeBox).not.toBeNull();
+    expect(timeBox?.x).toBeLessThan(iconBox?.x ?? 0);
     expect(iconBox?.x).toBeLessThan(titleBox?.x ?? 0);
-    expect(iconBox?.x).toBeLessThan(timeBox?.x ?? 0);
-    expect(timeBox?.x).toBeGreaterThan(titleBox?.x ?? Number.POSITIVE_INFINITY);
     await listEditor.getByRole("button", { name: "Close editor" }).click();
 
     await page.getByRole("button", { name: "Calendar", exact: true }).click();

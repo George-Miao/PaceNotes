@@ -2,6 +2,7 @@ import {
   type Dispatch,
   type SetStateAction,
   startTransition,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -76,46 +77,53 @@ export function usePlannerNavigation({
     }
   }, [activeDay, snapshot.days]);
 
-  useEffect(() => {
-    if (plannerContent !== "itinerary") return;
-    const root = itineraryRef.current;
-    if (!root || !snapshot.id || !dayKey) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        setVisibleDays((current) => {
-          const next = new Set(current);
-          let changed = false;
-          for (const entry of entries) {
-            const id = (entry.target as HTMLElement).dataset.dayId;
-            if (!id) continue;
-            if (entry.isIntersecting && !next.has(id)) {
-              next.add(id);
-              changed = true;
-            } else if (!entry.isIntersecting && next.delete(id)) changed = true;
-          }
-          return changed ? next : current;
-        });
-      },
-      { root, rootMargin: "120px" },
-    );
-    for (const section of root.querySelectorAll("[data-day-id]")) observer.observe(section);
-    const measure = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (!(entry.target instanceof HTMLElement) || entry.target.dataset.rendered !== "true")
-          continue;
-        const id = entry.target.dataset.dayId;
-        const height =
-          entry.borderBoxSize[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
-        if (id && height > 0)
-          dayHeights.current.set(id, { layout: entry.target.dataset.layout ?? "", height });
+  // Signed-in sync can supply all dates while the loading screen still has no list.
+  // Attach on mount and replace the observers when the set of day sections changes.
+  const attachItinerary = useCallback(
+    (root: HTMLDivElement | null) => {
+      itineraryRef.current = root;
+      if (!root || plannerContent !== "itinerary" || !dayKey) return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          setVisibleDays((current) => {
+            const next = new Set(current);
+            let changed = false;
+            for (const entry of entries) {
+              const id = (entry.target as HTMLElement).dataset.dayId;
+              if (!id) continue;
+              if (entry.isIntersecting && !next.has(id)) {
+                next.add(id);
+                changed = true;
+              } else if (!entry.isIntersecting && next.delete(id)) changed = true;
+            }
+            return changed ? next : current;
+          });
+        },
+        { root, rootMargin: "120px" },
+      );
+      const measure = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          if (!(entry.target instanceof HTMLElement) || entry.target.dataset.rendered !== "true")
+            continue;
+          const id = entry.target.dataset.dayId;
+          const height =
+            entry.borderBoxSize[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
+          if (id && height > 0)
+            dayHeights.current.set(id, { layout: entry.target.dataset.layout ?? "", height });
+        }
+      });
+      for (const section of root.querySelectorAll("[data-day-id]")) {
+        observer.observe(section);
+        measure.observe(section);
       }
-    });
-    for (const section of root.querySelectorAll("[data-day-id]")) measure.observe(section);
-    return () => {
-      observer.disconnect();
-      measure.disconnect();
-    };
-  }, [dayKey, plannerContent, snapshot.id]);
+      return () => {
+        itineraryRef.current = null;
+        observer.disconnect();
+        measure.disconnect();
+      };
+    },
+    [dayKey, plannerContent],
+  );
 
   const changePlannerContent = (content: "itinerary" | "calendar" | "expenses") => {
     if (view !== "map" && content === plannerContent) {
@@ -320,6 +328,7 @@ export function usePlannerNavigation({
   const jumpToInbox = () => {
     closeEditor();
     cancelCreation();
+    if (plannerContent !== "itinerary") changePlannerContent("itinerary");
     cancelDayJump();
     setNavigationDay(null);
     setInboxOpen(true);
@@ -354,7 +363,7 @@ export function usePlannerNavigation({
     calendarFocusRequest,
     currentDay,
     mapDestinationDay,
-    itineraryRef,
+    itineraryRef: attachItinerary,
     inboxRef,
     dayHeights,
     visibleDays,

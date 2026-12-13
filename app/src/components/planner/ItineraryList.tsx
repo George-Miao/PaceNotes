@@ -6,12 +6,13 @@ import routeIcon from "@iconify-icons/lucide/route";
 import trashIcon from "@iconify-icons/lucide/trash-2";
 import {
   type CSSProperties,
+  lazy,
   Profiler,
   type ProfilerOnRenderCallback,
   type ReactNode,
+  Suspense,
   useRef,
 } from "react";
-import { Dropdown } from "~/components/ui/Dropdown";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
 import { googleMapsRouteUrl } from "~/features/google/route-export";
@@ -33,6 +34,10 @@ import {
   travelModes,
 } from "~/features/trip/model";
 import { iconForItem, iconForTravelMode } from "./item-icon";
+
+const TravelModeDropdown = lazy(() =>
+  import("~/components/ui/Dropdown").then(({ Dropdown }) => ({ default: Dropdown })),
+);
 
 export type ItineraryDrop = {
   itemId: string;
@@ -312,16 +317,14 @@ export function ItineraryList({
                           }}
                           className={`itinerary-entry${boundary ? " lodging-boundary" : ""}${selectedId === item.id ? " is-selected" : ""}${state.isDragging ? " is-dragging" : ""}`}
                         >
+                          <time>
+                            {boundary === "start" && item.lodging && boundaryDate
+                              ? `${text("leaveAt")} ${lodgingLeaveTime(item.lodging, boundaryDate)}`
+                              : (item.startTime ?? (boundary ? text(boundary) : ""))}
+                          </time>
                           <span className="entry-type-icon" aria-hidden="true">
                             <Icon icon={iconForItem(item)} />
                           </span>
-                          {boundary ? (
-                            <time className="entry-boundary">
-                              {boundary === "start" && item.lodging && boundaryDate
-                                ? `${text("leaveAt")} ${lodgingLeaveTime(item.lodging, boundaryDate)}`
-                                : text(boundary === "start" ? "start" : "end")}
-                            </time>
-                          ) : null}
                           <div className="entry-copy">
                             <button
                               type="button"
@@ -346,7 +349,6 @@ export function ItineraryList({
                               {text("confirmed")}
                             </span>
                           ) : null}
-                          {!boundary ? <time>{item.startTime ?? ""}</time> : null}
                           <div className="entry-actions">
                             {!boundary ? (
                               <>
@@ -465,18 +467,20 @@ function TransportLeg(
           </a>
         ) : null}
       </span>
-      <Dropdown
-        className="leg-mode"
-        compact
-        label={text("travelMode")}
-        value={leg.mode}
-        options={travelModes.map((mode) => ({
-          value: mode,
-          label: travelModeLabel(language, mode),
-          icon: <Icon icon={iconForTravelMode(mode)} />,
-        }))}
-        onChange={(mode) => onTravelMode(mode as TravelMode)}
-      />
+      <Suspense fallback={<i className="leg-mode-placeholder" aria-hidden="true" />}>
+        <TravelModeDropdown
+          className="leg-mode"
+          compact
+          label={text("travelMode")}
+          value={leg.mode}
+          options={travelModes.map((mode) => ({
+            value: mode,
+            label: travelModeLabel(language, mode),
+            icon: <Icon icon={iconForTravelMode(mode)} />,
+          }))}
+          onChange={(mode) => onTravelMode(mode as TravelMode)}
+        />
+      </Suspense>
     </div>
   );
 }

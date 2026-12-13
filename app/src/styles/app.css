@@ -1261,7 +1261,7 @@
     position: relative;
     display: grid;
     min-height: 3.25rem;
-    grid-template-columns: 1.75rem minmax(0, 1fr) auto 5.25rem;
+    grid-template-columns: auto 1.75rem minmax(0, 1fr) auto auto;
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-1) var(--space-2);
@@ -1272,9 +1272,6 @@
       border-color var(--transition),
       background var(--transition),
       box-shadow var(--transition);
-  }
-  .itinerary-entry.lodging-boundary {
-    grid-template-columns: 1.75rem auto minmax(0, 1fr) 1.75rem;
   }
   .itinerary-entry:hover {
     background: var(--accent-soft);
@@ -1294,20 +1291,12 @@
     box-shadow: var(--shadow-panel);
   }
   .itinerary-entry time {
-    grid-row: 1;
-    grid-column: 4;
     color: var(--muted);
     font-size: 0.6875rem;
     font-weight: 680;
     font-variant-numeric: tabular-nums;
-    text-align: right;
     text-transform: uppercase;
-    justify-self: end;
-    transition: opacity var(--transition);
-  }
-  .lodging-boundary .entry-boundary {
-    grid-column: 2;
-    justify-self: start;
+    white-space: nowrap;
   }
   .entry-type-icon {
     display: grid;
@@ -1315,14 +1304,6 @@
     height: 1.75rem;
     place-items: center;
     color: var(--accent-ink);
-    grid-column: 1;
-  }
-  .entry-actions {
-    grid-row: 1;
-    position: relative;
-    z-index: 1;
-    grid-column: 4;
-    justify-self: end;
   }
   .entry-type-icon svg {
     width: 1rem;
@@ -1331,13 +1312,6 @@
   .entry-copy {
     display: grid;
     min-width: 0;
-    grid-column: 2;
-  }
-  .lodging-boundary .entry-copy {
-    grid-column: 3;
-  }
-  .lodging-boundary .entry-actions {
-    grid-column: 4;
   }
   .entry-select,
   .entry-copy small {
@@ -1409,15 +1383,14 @@
     background: currentColor;
   }
   .entry-actions {
+    position: relative;
+    z-index: 1;
     display: flex;
+    grid-column: -2;
+    grid-row: 1;
     pointer-events: none;
     opacity: 0;
     transition: opacity var(--transition);
-  }
-  .itinerary-entry:hover time:not(.entry-boundary),
-  .itinerary-entry:focus-within time:not(.entry-boundary),
-  .itinerary-entry.is-selected time:not(.entry-boundary) {
-    opacity: 0;
   }
   .itinerary-entry:hover .entry-actions,
   .itinerary-entry:focus-within .entry-actions,
@@ -2120,29 +2093,13 @@
       }
     }
     .itinerary-entry {
-      grid-template-columns: 1.5rem minmax(0, 1fr) 5.25rem;
+      grid-template-columns: auto 1.5rem minmax(0, 1fr) auto;
     }
-    .itinerary-entry.lodging-boundary {
-      grid-template-columns: 1.5rem auto minmax(0, 1fr) 1.75rem;
-    }
-    .lodging-boundary .entry-boundary {
-      grid-column: 2;
-    }
-    .lodging-boundary .entry-copy {
-      grid-column: 3;
-    }
-    .lodging-boundary .entry-actions {
-      grid-column: 4;
-    }
-    .itinerary-entry time {
-      grid-column: 3;
+    .entry-type-icon {
+      width: 1.5rem;
     }
     .itinerary-entry .status-pill {
       display: none;
-    }
-    .entry-actions {
-      grid-column: 3;
-      justify-content: flex-end;
     }
     .route-endpoint,
     .transport-leg {
