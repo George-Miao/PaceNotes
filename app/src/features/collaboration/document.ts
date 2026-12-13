@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import { z } from "zod";
 import {
   currencySchema,
   type Expense,
@@ -13,6 +14,7 @@ import {
   calendarStartHourSchema,
   defaultCalendarStartHour,
   distanceUnitSchema,
+  type ItineraryItem,
   lodgingForDates,
   placeReferenceSchema,
   type TripItem,
@@ -148,6 +150,78 @@ export function readTripDocument(document: Y.Doc): TripSnapshot {
     settlements,
   };
 }
+
+const publicDay = z.object({ id: z.string().max(32), date: z.iso.date() });
+
+/** Only this allowlist crosses the public web boundary. Never return a Yjs update,
+ * the snapshot, unparsed day objects, or private reservation/ledger data here. */
+export function readPublicItinerary(document: Y.Doc): PublicItinerary {
+  const metadata = document.getMap<unknown>(metadataKey);
+  const title = metadata.get("title");
+  const timeZone = metadata.get("timeZone");
+  const language = tripLanguageSchema.safeParse(
+    metadata.get("tripLanguage") ?? metadata.get("language"),
+  );
+  const destination = placeReferenceSchema.safeParse(metadata.get("destination"));
+  const days = document
+    .getArray<unknown>(daysKey)
+    .toArray()
+    .flatMap((value) => {
+      const day = publicDay.safeParse(value);
+      return day.success ? [day.data] : [];
+    });
+  const items: PublicItinerary["items"] = [];
+  const records = document.getMap<unknown>(itemsKey);
+  const seen = new Set<string>();
+  for (const key of document.getArray<unknown>(orderKey).toArray()) {
+    if (typeof key !== "string" || seen.has(key)) continue;
+    seen.add(key);
+    const record = records.get(key);
+    if (!(record instanceof Y.Map)) continue;
+    const parsed = tripItemSchema.safeParse(record.toJSON());
+    if (!parsed.success || parsed.data.id !== key) continue;
+    const item = parsed.data;
+    items.push({
+      id: item.id,
+      type: item.type,
+      dayId: item.dayId,
+      title: item.title,
+      details: item.details,
+      startTime: item.startTime,
+      durationMinutes: item.durationMinutes,
+      travelMode: item.travelMode,
+      place: item.place ? { placeId: item.place.placeId } : null,
+      lodging: item.lodging && {
+        startDate: item.lodging.startDate,
+        endDate: item.lodging.endDate,
+        leaveTimes: item.lodging.leaveTimes,
+      },
+      transport: item.transport && {
+        mode: item.transport.mode,
+        customMode: item.transport.customMode,
+        from: item.transport.from && { placeId: item.transport.from.placeId },
+        to: item.transport.to && { placeId: item.transport.to.placeId },
+      },
+    });
+  }
+  return {
+    title: typeof title === "string" ? title : "",
+    timeZone: typeof timeZone === "string" ? timeZone : "UTC",
+    destinationPlaceId: destination.success ? destination.data.placeId : "",
+    tripLanguage: language.success ? language.data : null,
+    days,
+    items,
+  };
+}
+
+export type PublicItinerary = {
+  title: string;
+  timeZone: string;
+  destinationPlaceId: string;
+  tripLanguage: TripSnapshot["tripLanguage"];
+  days: TripSnapshot["days"];
+  items: ItineraryItem[];
+};
 
 export function setTripField(
   document: Y.Doc,

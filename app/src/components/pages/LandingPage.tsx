@@ -1,7 +1,6 @@
 import { Icon } from "@iconify/react";
 import arrowIcon from "@iconify-icons/lucide/arrow-right";
 import copyIcon from "@iconify-icons/lucide/copy";
-import githubIcon from "@iconify-icons/lucide/github";
 import mapIcon from "@iconify-icons/lucide/map";
 import routeIcon from "@iconify-icons/lucide/route";
 import sparkIcon from "@iconify-icons/lucide/sparkles";
@@ -10,10 +9,13 @@ import usersIcon from "@iconify-icons/lucide/users";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { DestinationPicker } from "~/components/places/DestinationPicker";
-import { Brand } from "~/components/ui/Brand";
 import type { GooglePlaceSelection } from "~/features/google/google";
 import { useTripTitle } from "~/features/google/use-trip-title";
+import { useTripText } from "~/features/trip/language";
 import { createTrip, deleteTrip, getExistingTripIds } from "~/features/trip/trip.functions";
+import type { WebAccess } from "~/features/trip/web-access.server";
+import styles from "./LandingPage.module.css";
+import { SiteFrame } from "./SiteFrame";
 
 type RecentTrip = {
   id: string;
@@ -23,7 +25,8 @@ type RecentTrip = {
   openedAt: string;
 };
 
-export function LandingPage() {
+export function LandingPage({ access }: { access: WebAccess }) {
+  const text = useTripText();
   const navigate = useNavigate();
   const today = new Date();
   const [startDate, setStartDate] = useState(today.toISOString().slice(0, 10));
@@ -35,6 +38,7 @@ export function LandingPage() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   useEffect(() => {
+    if (access === "anonymous") return;
     const stored = readRecent();
     let active = true;
     void getExistingTripIds({ data: { ids: stored.map((trip) => trip.id) } })
@@ -47,12 +51,12 @@ export function LandingPage() {
         setRecent(next);
       })
       .catch(() => {
-        if (active) setRecent(stored);
+        if (active) setRecent(access === "unconfigured" ? stored : []);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [access]);
   const selectDestination = useCallback(
     (place: GooglePlaceSelection | null) => setDestination(place),
     [],
@@ -90,141 +94,135 @@ export function LandingPage() {
   };
 
   return (
-    <main className="landing">
-      <header className="site-header">
-        <Brand />
-        <nav aria-label="Main navigation">
-          <a
-            className="icon-button"
-            href="https://github.com/George-Miao/PaceNotes"
-            rel="noreferrer"
-            aria-label="GitHub repository"
-          >
-            <Icon icon={githubIcon} />
-          </a>
-        </nav>
-      </header>
-      <section className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow">Fast plans for real trips</span>
-          <h1>
-            Build the day.
-            <br />
-            <span>Keep the map moving.</span>
-          </h1>
-          <p>
-            PaceNotes is an open source itinerary planner for people who edit together. Put places,
-            reservations, stays, notes, and transport in one fast schedule.
-          </p>
-          <a className="text-link" href="https://github.com/George-Miao/PaceNotes" rel="noreferrer">
-            View on GitHub <Icon icon={arrowIcon} />
-          </a>
-        </div>
-        <div className="hero-create">
-          <form id="create" className="create-card" onSubmit={submit}>
-            <div className="section-heading">
-              <h2>Create a trip</h2>
-              <span>No account needed</span>
-            </div>
-            <div className="date-field-row">
-              <label className="field">
-                <span>Start date</span>
-                <input
-                  required
-                  type="date"
-                  value={startDate}
-                  onChange={(event) => {
-                    setStartDate(event.target.value);
-                    if (event.target.value > endDate) setEndDate(event.target.value);
-                  }}
-                />
-              </label>
-              <label className="field">
-                <span>End date</span>
-                <input
-                  required
-                  type="date"
-                  min={startDate}
-                  value={endDate}
-                  onChange={(event) => setEndDate(event.target.value)}
-                />
-              </label>
-            </div>
-            <DestinationPicker label="Where does the trip go?" onSelect={selectDestination} />
-            {error ? <p className="field-error">{error}</p> : null}
-            <button
-              type="submit"
-              className="primary-button large-button"
-              disabled={creating || !destination}
-            >
-              {creating ? "Creating trip" : "Create trip"}
-              <Icon icon={arrowIcon} />
-            </button>
-            <p className="form-note">
-              Anyone with the random trip URL can view, edit, share, or delete the trip.
-            </p>
-          </form>
-        </div>
-      </section>
-
-      <section id="features" className="feature-grid" aria-label="Features">
-        <article>
-          <Icon icon={mapIcon} />
-          <h2>Map and list together</h2>
-          <p>Select from the map or the itinerary. Numbered stops and route legs stay linked.</p>
-        </article>
-        <article>
-          <Icon icon={usersIcon} />
-          <h2>Edit together</h2>
-          <p>Shared changes in real time.</p>
-        </article>
-        <article>
-          <Icon icon={routeIcon} />
-          <h2>Plan the whole day</h2>
-          <p>Mix places, notes, bookings, stays, and transport in one ordered schedule.</p>
-        </article>
-        <article>
-          <Icon icon={sparkIcon} />
-          <h2>Stay fast at scale</h2>
-          <p>Built for all your tripmates.</p>
-        </article>
-      </section>
-
-      <section className="recent-section" aria-labelledby="recent-title">
-        <div className="section-heading">
-          <h2 id="recent-title">Recent trips</h2>
-          <span>Stored in this browser</span>
-        </div>
-        {recent === null ? null : recent.length ? (
-          <div className="recent-list">
-            {recent.map((trip) => (
-              <RecentTripCard key={trip.id} trip={trip} onForget={forget} onDelete={remove} />
-            ))}
-          </div>
+    <SiteFrame signedIn={access === "signed-in"}>
+      <main className="landing-content">
+        {access === "anonymous" ? (
+          <section className={styles.signIn}>
+            <h1>{text("landingPlanTrip")}</h1>
+            <p>{text("webSignInCreate")}</p>
+            <a className="primary-button" href="/auth/login?returnTo=%2F">
+              {text("webSignIn")}
+            </a>
+          </section>
         ) : (
-          <div className="empty-state">
-            <Icon icon={mapIcon} aria-hidden="true" />
-            <strong>No recent trips.</strong>
-            <p>Trips you open appear here. You can also open any shared trip URL directly.</p>
-          </div>
-        )}
-      </section>
+          <>
+            <section className="hero">
+              <div className="hero-copy">
+                <span className="eyebrow">Fast plans for real trips</span>
+                <h1>
+                  Build the day.
+                  <br />
+                  <span>Keep the map moving.</span>
+                </h1>
+                <p>
+                  PaceNotes is an open source itinerary planner for people who edit together. Put
+                  places, reservations, stays, notes, and transport in one fast schedule.
+                </p>
+                <a
+                  className="text-link"
+                  href="https://github.com/George-Miao/PaceNotes"
+                  rel="noreferrer"
+                >
+                  View on GitHub <Icon icon={arrowIcon} />
+                </a>
+              </div>
+              <div className="hero-create">
+                <form id="create" className="create-card" onSubmit={submit}>
+                  <div className="section-heading">
+                    <h2>Create a trip</h2>
+                    {access === "unconfigured" ? <span>No account needed</span> : null}
+                  </div>
+                  <div className="date-field-row">
+                    <label className="field">
+                      <span>Start date</span>
+                      <input
+                        required
+                        type="date"
+                        value={startDate}
+                        onChange={(event) => {
+                          setStartDate(event.target.value);
+                          if (event.target.value > endDate) setEndDate(event.target.value);
+                        }}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>End date</span>
+                      <input
+                        required
+                        type="date"
+                        min={startDate}
+                        value={endDate}
+                        onChange={(event) => setEndDate(event.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <DestinationPicker label="Where does the trip go?" onSelect={selectDestination} />
+                  {error ? <p className="field-error">{error}</p> : null}
+                  <button
+                    type="submit"
+                    className="primary-button large-button"
+                    disabled={creating || !destination}
+                  >
+                    {creating ? "Creating trip" : "Create trip"}
+                    <Icon icon={arrowIcon} />
+                  </button>
+                  <p className="form-note">
+                    {access === "signed-in"
+                      ? text("webEditors")
+                      : "Anyone with the random trip URL can view, edit, share, or delete the trip."}
+                  </p>
+                </form>
+              </div>
+            </section>
 
-      <footer className="site-footer">
-        <div>
-          <strong>PaceNotes</strong>
-          <span>Open source trip planning.</span>
-        </div>
-        <nav aria-label="Footer navigation">
-          <a href="https://github.com/George-Miao/PaceNotes" rel="noreferrer">
-            Source
-          </a>
-          <a href="/privacy">Privacy</a>
-          <a href="/terms">Terms</a>
-          <a href="/license">License</a>
-        </nav>
-      </footer>
-    </main>
+            <section id="features" className="feature-grid" aria-label="Features">
+              <article>
+                <Icon icon={mapIcon} />
+                <h2>Map and list together</h2>
+                <p>
+                  Select from the map or the itinerary. Numbered stops and route legs stay linked.
+                </p>
+              </article>
+              <article>
+                <Icon icon={usersIcon} />
+                <h2>Edit together</h2>
+                <p>Shared changes in real time.</p>
+              </article>
+              <article>
+                <Icon icon={routeIcon} />
+                <h2>Plan the whole day</h2>
+                <p>Mix places, notes, bookings, stays, and transport in one ordered schedule.</p>
+              </article>
+              <article>
+                <Icon icon={sparkIcon} />
+                <h2>Stay fast at scale</h2>
+                <p>Built for all your tripmates.</p>
+              </article>
+            </section>
+
+            <section className="recent-section" aria-labelledby="recent-title">
+              <div className="section-heading">
+                <h2 id="recent-title">Recent trips</h2>
+                <span>Stored in this browser</span>
+              </div>
+              {recent === null ? null : recent.length ? (
+                <div className="recent-list">
+                  {recent.map((trip) => (
+                    <RecentTripCard key={trip.id} trip={trip} onForget={forget} onDelete={remove} />
+                  ))}
+                </div>
+              ) : (
+                <div className="empty-state">
+                  <Icon icon={mapIcon} aria-hidden="true" />
+                  <strong>No recent trips.</strong>
+                  <p>Trips you open appear here. You can also open any shared trip URL directly.</p>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+    </SiteFrame>
   );
 }
 

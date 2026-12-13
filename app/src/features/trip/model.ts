@@ -64,6 +64,22 @@ export type TripItem = {
   timeChoice?: "earlier" | "later" | null;
 };
 
+/** The itinerary and map need no private booking record or ledger. */
+export type ItineraryItem = Pick<
+  TripItem,
+  | "id"
+  | "type"
+  | "title"
+  | "details"
+  | "dayId"
+  | "startTime"
+  | "durationMinutes"
+  | "place"
+  | "lodging"
+  | "transport"
+  | "travelMode"
+>;
+
 export type TripDay = {
   id: string;
   date: string;

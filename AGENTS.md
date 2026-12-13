@@ -16,8 +16,8 @@
 ## Product contract
 
 - The MVP builds a fixed-date day itinerary for up to 30 days, 500 places, and 10 editors.
-- A trip URL is the only access control. Anyone with the URL can view, edit, share, or delete the trip.
-- There is no authentication, role, trip discovery, offline editing contract, or public trip index.
+- Without configured sign-in, the trip URL grants view, edit, share, and delete access. With sign-in configured, follow the web, anonymous itinerary, and external credential rules in `docs/security.md`.
+- There are no trip roles, memberships, discovery, offline editing contract, or public trip index.
 - Trip pages must use `noindex` and `no-referrer` policies.
 - Places to visit and unscheduled items stay in the planning inbox until an editor assigns a day.
 - Item times use the trip IANA time zone. Reject daylight-saving gaps. Ask the editor to resolve duplicated times.

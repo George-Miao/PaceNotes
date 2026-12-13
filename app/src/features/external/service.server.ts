@@ -402,10 +402,17 @@ function readSelection(snapshot: TripSnapshot, select: Input<"trip.read">["selec
   }
 }
 
+export type ExternalContext = {
+  tripId: string | null;
+  clientAddress: string;
+  baseUrl: string;
+  credentialId: string | null;
+};
+
 async function dispatch(
   method: ExternalMethod,
   input: unknown,
-  context: { tripId: string | null; clientAddress: string; baseUrl: string },
+  context: ExternalContext,
 ): Promise<unknown> {
   if (method === "place.search") {
     const p = input as Input<"place.search">;
@@ -413,9 +420,11 @@ async function dispatch(
   }
   if (method === "trip.create") {
     const p = input as Input<"trip.create">;
-    const scope = `ip:${hash(`${process.env.RATE_LIMIT_SALT ?? "pacenotes-local"}:${context.clientAddress}`)}`;
+    const clientHash = hash(
+      `${process.env.RATE_LIMIT_SALT ?? "pacenotes-local"}:${context.clientAddress}`,
+    );
+    const scope = context.credentialId ? `credential:${context.credentialId}` : `ip:${clientHash}`;
     return idempotent(method, scope, p.idempotencyKey, p, async (tx) => {
-      const clientHash = scope.slice(3);
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`create:${clientHash}`}, 0))`;
       const recent = await tx`
         SELECT count(*)::integer AS value FROM creation_events
@@ -806,7 +815,7 @@ async function dispatch(
 export async function executeExternalMethod(
   method: ExternalMethod,
   params: unknown,
-  context: { tripId: string | null; clientAddress: string; baseUrl: string },
+  context: ExternalContext,
 ): Promise<unknown> {
   const schema = externalMethods[method];
   if (!schema) throw new ExternalError("INVALID_PARAMS", "Unknown method");

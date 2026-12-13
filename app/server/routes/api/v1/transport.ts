@@ -2,17 +2,13 @@ import {
   ExternalError,
   type ExternalMethod,
   externalMethods,
-  tripIdSchema,
 } from "../../../../src/features/external/contract";
-import { executeExternalMethod } from "../../../../src/features/external/service.server";
+import {
+  type ExternalContext,
+  executeExternalMethod,
+} from "../../../../src/features/external/service.server";
 
 export const maxRpcBytes = 1024 * 1024;
-
-export type RpcContext = {
-  tripId: string | null;
-  clientAddress: string;
-  baseUrl: string;
-};
 
 type RpcId = string | number | null;
 
@@ -53,17 +49,6 @@ export function invalidRpcRequest(message: string): RpcResponse {
   return rpcError(null, -32600, message);
 }
 
-export function bearerTripId(headers: Headers): string | null {
-  const authorization = headers.get("authorization");
-  if (authorization === null) return null;
-  const match = /^Bearer ([A-Za-z0-9_-]{20,32})$/i.exec(authorization);
-  const tripId = match?.[1];
-  if (!tripId || !tripIdSchema.safeParse(tripId).success) {
-    throw new ExternalError("FORBIDDEN", "A valid trip bearer token is required");
-  }
-  return tripId;
-}
-
 export function externalEnabled(): boolean {
   return process.env.PACENOTES_EXTERNAL_ENABLED === "true";
 }
@@ -99,7 +84,7 @@ export function jsonResponse(
 
 export async function handleRpcText(
   text: string,
-  context: RpcContext,
+  context: ExternalContext,
   authError?: unknown,
 ): Promise<RpcResponse> {
   let request: unknown;
@@ -113,7 +98,7 @@ export async function handleRpcText(
 
 async function handleRpcRequest(
   request: unknown,
-  context: RpcContext,
+  context: ExternalContext,
   authError?: unknown,
 ): Promise<RpcResponse> {
   if (request === null || typeof request !== "object" || Array.isArray(request)) {

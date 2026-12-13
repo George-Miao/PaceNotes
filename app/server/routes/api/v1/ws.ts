@@ -1,10 +1,10 @@
 import { defineHandler, defineWebSocketHandler } from "nitro";
+import { externalAccess, selectedTrip } from "../../../../src/features/external/access.server";
 import { ExternalError, tripChangeSchema } from "../../../../src/features/external/contract";
 import { subscribeTripChanges } from "../../../../src/features/external/events.server";
 import {
   allowedWebSocketOrigin,
   baseUrl,
-  bearerTripId,
   externalEnabled,
   externalRpcError,
   handleRpcText,
@@ -15,7 +15,9 @@ import {
 type Connection = {
   tripId: string | null;
   closed: boolean;
+  ready: Promise<void>;
   unsubscribe: (() => Promise<void>) | null;
+  unwatch?: () => void;
 };
 
 const connections = new Map<string, Connection>();
@@ -34,6 +36,7 @@ async function releaseConnection(id: string): Promise<void> {
   if (!connection) return;
   connections.delete(id);
   connection.closed = true;
+  connection.unwatch?.();
   const unsubscribe = connection.unsubscribe;
   connection.unsubscribe = null;
   if (unsubscribe) await unsubscribe().catch(() => {});
@@ -53,23 +56,39 @@ function closePeer(
 }
 
 const handler = defineWebSocketHandler({
-  upgrade(request) {
+  async upgrade(request) {
     if (!externalEnabled()) return wsRejection("Not Found", 404);
     if (!allowedWebSocketOrigin(request)) return wsRejection("Forbidden", 403);
     if (new URL(request.url).search) return wsRejection("Query parameters are not accepted", 400);
     try {
-      bearerTripId(request.headers);
+      const access = await externalAccess(request.headers, wsHeaders);
+      if (access instanceof Response) return access;
+      selectedTrip(request.headers, access);
     } catch {
       return wsRejection("Forbidden", 403);
     }
     return { headers: wsHeaders };
   },
   async open(peer) {
-    const tripId = bearerTripId(peer.request.headers);
-    const connection: Connection = { tripId, closed: false, unsubscribe: null };
+    const ready = Promise.withResolvers<void>();
+    const connection: Connection = {
+      tripId: null,
+      closed: false,
+      unsubscribe: null,
+      ready: ready.promise,
+    };
     connections.set(peer.id, connection);
-    if (tripId === null) return;
     try {
+      const access = await externalAccess(peer.request.headers);
+      if (connection.closed) return;
+      if (access instanceof Response) return closePeer(peer, 1008, "Unauthorized");
+      const tripId = selectedTrip(peer.request.headers, access);
+      connection.tripId = tripId;
+      if (access) {
+        connection.unwatch = await access.watch(() => closePeer(peer, 1008, "Unauthorized"));
+        if (connection.closed) return connection.unwatch();
+      }
+      if (tripId === null) return;
       const unsubscribe = await subscribeTripChanges(tripId, (change) => {
         if (connection.closed) return;
         const parsed = tripChangeSchema.safeParse(change);
@@ -99,11 +118,19 @@ const handler = defineWebSocketHandler({
         // The error response is unavailable after the socket closes.
       }
       closePeer(peer, error instanceof ExternalError ? 1008 : 1011, "Trip unavailable");
+    } finally {
+      ready.resolve();
     }
   },
   async message(peer, message) {
     const connection = connections.get(peer.id);
     if (!connection || connection.closed) return;
+    await connection.ready;
+    if (connection.closed) return;
+    const access = await externalAccess(peer.request.headers);
+    if (access instanceof Response) {
+      return closePeer(peer, 1008, "Unauthorized");
+    }
     let text: string;
     try {
       const bytes = message.uint8Array();
@@ -122,8 +149,9 @@ const handler = defineWebSocketHandler({
     }
     const response = await handleRpcText(text, {
       tripId: connection.tripId,
+      credentialId: access?.id ?? null,
       clientAddress: peer.remoteAddress ?? "unknown",
-      baseUrl: baseUrl(peer.request),
+      baseUrl: access?.origin ?? baseUrl(peer.request),
     });
     if (connection.closed) return;
     if (peer.bufferedAmount > maxRpcBytes) {

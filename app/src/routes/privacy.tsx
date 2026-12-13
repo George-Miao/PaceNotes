@@ -1,13 +1,20 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLoaderData } from "@tanstack/react-router";
 import { StaticPage } from "~/components/pages/StaticPage";
+import { useTripText } from "~/features/trip/language";
 
 export const Route = createFileRoute("/privacy")({ component: Privacy });
 
 function Privacy() {
+  const { authEnabled } = useLoaderData({ from: "__root__" });
+  const text = useTripText();
   return (
     <StaticPage
       title="Privacy"
-      intro="PaceNotes has no user accounts. A random trip URL gives full edit access."
+      intro={
+        authEnabled
+          ? text("webAccountPrivacy")
+          : "PaceNotes has no user accounts. A random trip URL gives full edit access."
+      }
     >
       <h2>Trip data</h2>
       <p>
@@ -15,6 +22,7 @@ function Privacy() {
         settings. Editors can permanently delete a trip. A browser that already received data can
         keep its own copy.
       </p>
+      {authEnabled ? <p>{text("webPrivateSharing")}</p> : null}
       <h2>Browser data</h2>
       <p>
         This browser stores recent trip links, the local display name, share-warning state, and

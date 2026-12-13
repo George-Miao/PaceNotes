@@ -28,6 +28,7 @@ import { TripmateJoinDialog } from "~/components/tripmates/TripmateJoinDialog";
 import { Brand } from "~/components/ui/Brand";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
+import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
 import {
   addTripDay,
   addTripItem,
@@ -61,6 +62,7 @@ import { buildDayRouteExport, type DayRouteExportReason } from "~/features/googl
 import { useGooglePlaceViews } from "~/features/google/use-place-views";
 import { useTripTitle } from "~/features/google/use-trip-title";
 import type { MapStop, RouteLeg } from "~/features/routing/route-legs";
+import { preferredUiLanguage, uiLanguageStorageKey } from "~/features/trip/browser-language";
 import { calendarOrder } from "~/features/trip/calendar-layout";
 import { buildDayPlans } from "~/features/trip/day-plan";
 import { createTripText, TripLanguageProvider, UiLanguageProvider } from "~/features/trip/language";
@@ -72,7 +74,6 @@ import {
   reorder,
   type TripItem,
   type TripLanguage,
-  tripLanguages,
 } from "~/features/trip/model";
 import {
   defaultTravelModeForPlacement,
@@ -125,10 +126,9 @@ type CalendarChange = {
 };
 
 const emphasizedTitleToken = "\uE000";
-const uiLanguageStorageKey = "pacenotes-ui-language";
 const guestIdentity = "guest";
 
-export function Planner({ tripId }: { tripId: string }) {
+export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolean }) {
   const navigate = useNavigate();
   const {
     document,
@@ -141,7 +141,7 @@ export function Planner({ tripId }: { tripId: string }) {
     redo,
     canUndo,
     canRedo,
-  } = useTripDocument(tripId);
+  } = useTripDocument(tripId, signedIn);
   const [uiLanguage, setUiLanguage] = useState<TripLanguage>("en");
   const tripLanguage = effectiveTripLanguage(uiLanguage, snapshot.tripLanguage);
   const [view, setView] = useState<ViewMode>("split");
@@ -498,7 +498,7 @@ export function Planner({ tripId }: { tripId: string }) {
     }));
   };
 
-  if (!snapshot.id) {
+  if (!snapshot.id || (signedIn && !hasSynced)) {
     return (
       <UiLanguageProvider language={uiLanguage}>
         <TripLanguageProvider language={tripLanguage}>
@@ -1346,6 +1346,9 @@ export function Planner({ tripId }: { tripId: string }) {
                   </button>
                 </div>
               </div>
+              {signedIn ? (
+                <WebAccountLinks access="signed-in" returnTo={`/trips/${tripId}`} />
+              ) : null}
               <button type="button" className="secondary-button" onClick={share}>
                 <Icon icon={shareIcon} />
                 {text("share")}
@@ -1835,7 +1838,11 @@ export function Planner({ tripId }: { tripId: string }) {
                   selectedId={selectedId}
                   editingPlace={editingPlace}
                   selectedPlaceId={mapPlaceId}
-                  mapPlacement={mapPlacement}
+                  editActions={{
+                    placement: mapPlacement,
+                    add: addMapPlace,
+                    remove: removeMapPlaceFromDay,
+                  }}
                   onSelectPlace={(placeId) => {
                     if (plannerContent === "expenses" && placeId) {
                       const item = orderedItems.find(
@@ -1863,8 +1870,6 @@ export function Planner({ tripId }: { tripId: string }) {
                     if (placeId && placeId !== mapPlaceId) closeEditor();
                     setMapPlaceId(placeId);
                   }}
-                  onAddPlace={addMapPlace}
-                  onRemoveFromDay={removeMapPlaceFromDay}
                 />
               </Suspense>
             </section>
@@ -1872,6 +1877,7 @@ export function Planner({ tripId }: { tripId: string }) {
 
           {settingsOpen ? (
             <TripSettingsDialog
+              publicViewTripId={signedIn ? tripId : null}
               settings={{
                 startDate: snapshot.startDate,
                 endDate: snapshot.endDate,
@@ -1953,8 +1959,11 @@ export function Planner({ tripId }: { tripId: string }) {
             />
           ) : null}
           {shareOpen ? (
-            <Modal title={text("shareTitle")} onClose={() => setShareOpen(false)}>
-              <p>{text("shareBody")}</p>
+            <Modal
+              title={text(signedIn ? "share" : "shareTitle")}
+              onClose={() => setShareOpen(false)}
+            >
+              <p>{text(signedIn ? "webEditors" : "shareBody")}</p>
               <div className={modalStyles.actions}>
                 <button type="button" className="ghost-button" onClick={() => setShareOpen(false)}>
                   {text("cancel")}
@@ -2005,19 +2014,6 @@ export function Planner({ tripId }: { tripId: string }) {
       </TripLanguageProvider>
     </UiLanguageProvider>
   );
-}
-
-function preferredUiLanguage(): TripLanguage {
-  const stored = localStorage.getItem(uiLanguageStorageKey);
-  if (stored && tripLanguages.includes(stored as TripLanguage)) return stored as TripLanguage;
-  for (const requested of navigator.languages) {
-    const normalized = requested.toLowerCase();
-    if (normalized === "zh-tw" || normalized === "zh-hk") return "zh-TW";
-    if (normalized.startsWith("zh")) return "zh-CN";
-    const base = normalized.split("-")[0];
-    if (base && tripLanguages.includes(base as TripLanguage)) return base as TripLanguage;
-  }
-  return "en";
 }
 
 async function copyOrShare(title: string): Promise<void> {

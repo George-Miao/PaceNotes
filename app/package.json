@@ -44,6 +44,7 @@
     "micromark-extension-gfm-autolink-literal": "2.1.0",
     "micromark-extension-gfm-strikethrough": "2.1.0",
     "micromark-extension-gfm-task-list-item": "2.1.0",
+    "openid-client": "6.9.1",
     "postgres": "3.4.9",
     "react": "19.2.4",
     "react-dom": "19.2.4",

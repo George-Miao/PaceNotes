@@ -1,8 +1,8 @@
 import { defineHandler } from "nitro";
 import { getRequestIP } from "nitro/h3";
+import { externalAccess, selectedTrip } from "../../../../src/features/external/access.server";
 import {
   baseUrl,
-  bearerTripId,
   externalEnabled,
   handleRpcText,
   invalidRpcRequest,
@@ -13,7 +13,7 @@ import {
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, X-PaceNotes-Trip-Id",
   "Cache-Control": "no-store",
   "Referrer-Policy": "no-referrer",
 };
@@ -43,6 +43,8 @@ export default defineHandler(async (event) => {
   if (!externalEnabled()) return new Response("Not Found", { status: 404, headers: corsHeaders });
   if (event.req.method === "OPTIONS")
     return new Response(null, { status: 204, headers: corsHeaders });
+  const access = await externalAccess(event.req.headers, corsHeaders);
+  if (access instanceof Response) return access;
   if (event.req.method !== "POST") {
     return jsonResponse(invalidRpcRequest("POST is required"), 405, {
       ...corsHeaders,
@@ -75,7 +77,7 @@ export default defineHandler(async (event) => {
   let tripId: string | null = null;
   let authError: unknown;
   try {
-    tripId = bearerTripId(event.req.headers);
+    tripId = selectedTrip(event.req.headers, access);
   } catch (error) {
     authError = error;
   }
@@ -84,9 +86,10 @@ export default defineHandler(async (event) => {
     text,
     {
       tripId,
+      credentialId: access?.id ?? null,
       clientAddress:
         event.runtime?.node?.req.socket?.remoteAddress ?? getRequestIP(event) ?? "unknown",
-      baseUrl: baseUrl(event.req),
+      baseUrl: access?.origin ?? baseUrl(event.req),
     },
     authError,
   );

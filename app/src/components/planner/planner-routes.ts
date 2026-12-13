@@ -6,26 +6,27 @@ import { dayColor } from "~/features/trip/day-colors";
 import type { DayPlan } from "~/features/trip/day-plan";
 import { createTripText } from "~/features/trip/language";
 import {
+  type ItineraryItem,
   lodgingLeaveTime,
   resolveLocalTime,
   type TripDay,
-  type TripItem,
   type TripLanguage,
   type TripSnapshot,
 } from "~/features/trip/model";
 
 export function usePlannerRoutes(
   dayPlans: DayPlan[],
-  inboxItems: TripItem[],
-  orderedItems: TripItem[],
+  inboxItems: ItineraryItem[],
+  orderedItems: ItineraryItem[],
   placeViews: ReadonlyMap<string, GooglePlaceView>,
   snapshot: Pick<TripSnapshot, "days" | "timeZone">,
   tripLanguage: TripLanguage,
+  allowMotis = true,
 ) {
   const markerItems = useMemo(() => {
-    const entries: Array<{ item: TripItem; key: string }> = [];
+    const entries: Array<{ item: ItineraryItem; key: string }> = [];
     const itemIds = new Set<string>();
-    const append = (items: readonly TripItem[]) => {
+    const append = (items: readonly ItineraryItem[]) => {
       for (const item of items) {
         if (itemIds.has(item.id)) continue;
         itemIds.add(item.id);
@@ -70,7 +71,7 @@ export function usePlannerRoutes(
       );
       exportStops.set(plan.day.id, ownedStops);
       const previous = dayPlans[dayIndex - 1];
-      let predecessor: { item: TripItem; key: string } | null = null;
+      let predecessor: { item: ItineraryItem; key: string } | null = null;
       if (previous && plan.start.length === 0 && previous.end.length === 0) {
         const entries = previous.items.map((item) => ({ item, key: item.id }));
         for (let index = entries.length - 1; index >= 0; index -= 1) {
@@ -101,7 +102,7 @@ export function usePlannerRoutes(
     });
     return { plans, exportStops, predecessorDayIds };
   }, [dayPlans, placeViews, snapshot.days, snapshot.timeZone, tripLanguage]);
-  const routeLegs = useRouteLegs(routeData.plans, tripLanguage);
+  const routeLegs = useRouteLegs(routeData.plans, tripLanguage, allowMotis);
   const nextTransports = useMemo<MapTransport[]>(() => {
     const items = orderedItems.filter((item) => item.type === "transport");
     return items.map((item) => ({
@@ -174,7 +175,7 @@ function sameTransportPlace(left: GooglePlaceView | null, right: GooglePlaceView
 }
 
 function buildMapStops(
-  entries: Array<{ item: TripItem; key: string }>,
+  entries: Array<{ item: ItineraryItem; key: string }>,
   places: ReadonlyMap<string, GooglePlaceView>,
   dayIds: string[],
   language: TripLanguage,
@@ -184,7 +185,7 @@ function buildMapStops(
   const text = createTripText(language);
   const stops: MapStop[] = [];
   const placeIds = new Set<string>();
-  const add = (item: TripItem, id: string, place: GooglePlaceView, label: string) => {
+  const add = (item: ItineraryItem, id: string, place: GooglePlaceView, label: string) => {
     if (placeIds.has(place.placeId)) return;
     placeIds.add(place.placeId);
     if (item.dayId !== stopDayId) {
@@ -226,7 +227,7 @@ function buildMapStops(
 }
 
 export function buildRouteStops(
-  entries: Array<{ item: TripItem; key: string }>,
+  entries: Array<{ item: ItineraryItem; key: string }>,
   places: ReadonlyMap<string, GooglePlaceView>,
   days: TripDay[],
   routeDayId: string,
@@ -242,7 +243,7 @@ export function buildRouteStops(
   const text = createTripText(language);
   const dateByDayId = new Map(days.map((day) => [day.id, day.date]));
   const routeDate = dateByDayId.get(routeDayId);
-  const departureTime = (item: TripItem, key: string) => {
+  const departureTime = (item: ItineraryItem, key: string) => {
     const startTime =
       item.type === "lodging" && item.lodging && key.endsWith(":start")
         ? lodgingLeaveTime(item.lodging, routeDayId)
@@ -330,7 +331,7 @@ export function buildRouteStops(
   });
 }
 
-export function placeReferences(item: TripItem): string[] {
+export function placeReferences(item: ItineraryItem): string[] {
   const ids: string[] = [];
   if (item.place) ids.push(item.place.placeId);
   if (item.transport?.from) ids.push(item.transport.from.placeId);

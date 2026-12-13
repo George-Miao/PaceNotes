@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createTestIssuer } from "../../../tests/support/identity-provider";
+import type { AuthConfig } from "./config.server";
+import { beginOidcLogin, finishOidcLogin } from "./oidc.server";
+
+const issuer = createTestIssuer("https://issuer.test");
+const config: AuthConfig = {
+  origin: "http://127.0.0.1:3000",
+  issuer: issuer.origin,
+  clientId: issuer.client,
+  clientSecret: issuer.secret,
+  claim: { name: "groups", value: "editors" },
+  admissionPolicy: "test",
+};
+
+function useIssuer(handle: (request: Request) => Promise<Response>) {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    handle(new Request(input, init)),
+  );
+}
+
+beforeEach(() => useIssuer(issuer.handle));
+afterEach(() => vi.unstubAllGlobals());
+
+async function authorize(settings: AuthConfig) {
+  const transaction = await beginOidcLogin(settings);
+  const response = await fetch(transaction.url, { redirect: "manual" });
+  const location = response.headers.get("location");
+  if (!location) throw new Error("Test issuer did not return an authorization code");
+  return { transaction, search: new URL(location).search };
+}
+
+it("uses the stable subject and accepts only an exact string or group member", async () => {
+  const login = await authorize(config);
+  const identity = await finishOidcLogin(config, login.search, login.transaction);
+  expect(identity).toEqual({ subject: expect.any(String), admitted: true });
+  for (const [claim, admitted] of [
+    [{ name: "sub", value: identity.subject }, true],
+    [{ name: "groups", value: "Editors" }, false],
+    [{ name: "missing-claim", value: "undefined" }, false],
+  ] as const) {
+    const settings = { ...config, claim };
+    const next = await authorize(settings);
+    expect(await finishOidcLogin(settings, next.search, next.transaction)).toEqual({
+      subject: identity.subject,
+      admitted,
+    });
+  }
+});
+
+it.each(["state", "nonce", "verifier"] as const)("rejects a mismatched %s", async (field) => {
+  const { transaction, search } = await authorize(config);
+  await expect(
+    finishOidcLogin(config, search, { ...transaction, [field]: "a".repeat(43) }),
+  ).rejects.toThrow();
+});
+
+it("can sign in with a confidential issuer that advertises only client_secret_post", async () => {
+  const settings = { ...config };
+  useIssuer(async (request) => {
+    if (request.url === `${issuer.origin}/token` && request.headers.has("authorization")) {
+      return Response.json({ error: "invalid_client" }, { status: 401 });
+    }
+    const response = await issuer.handle(request);
+    if (!request.url.endsWith("/.well-known/openid-configuration")) return response;
+    return Response.json({
+      ...(await response.json()),
+      token_endpoint_auth_methods_supported: ["client_secret_post"],
+    });
+  });
+  const { transaction, search } = await authorize(settings);
+  expect((await finishOidcLogin(settings, search, transaction)).admitted).toBe(true);
+});
+
+it.each([{ iss: "https://other-issuer.test" }, { aud: "different-client" }, { exp: 1 }])(
+  "rejects a signed ID token with invalid issuer, audience, or expiry: %o",
+  async (claims) => {
+    const invalid = createTestIssuer(issuer.origin, claims);
+    useIssuer(invalid.handle);
+    const settings = { ...config, clientSecret: invalid.secret };
+    const { transaction, search } = await authorize(settings);
+    await expect(finishOidcLogin(settings, search, transaction)).rejects.toThrow();
+  },
+);
+
+it("rejects an ID token with valid claims but a signature that does not verify", async () => {
+  const { transaction, search } = await authorize(config);
+  const upstream = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const response = await upstream(request);
+    if (request.url !== `${config.issuer}/token`) return response;
+    const tokens = await response.json();
+    const lastDot = tokens.id_token.lastIndexOf(".");
+    return Response.json({ ...tokens, id_token: `${tokens.id_token.slice(0, lastDot)}.AA` });
+  });
+  await expect(finishOidcLogin(config, search, transaction)).rejects.toMatchObject({
+    code: "OAUTH_INVALID_RESPONSE",
+  });
+});

@@ -1,6 +1,7 @@
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
+import { getWebAccess } from "../trip/trip.functions";
 import { normalizeTripDocument, readTripDocument } from "./document";
 
 export type SyncState = "connecting" | "synced" | "offline";
@@ -21,7 +22,7 @@ const trackedOrigins = new Set([
   "calendar-item",
 ]);
 
-export function useTripDocument(tripId: string) {
+export function useTripDocument(tripId: string, signedIn: boolean) {
   const [document] = useState(() => new Y.Doc());
   const [syncState, setSyncState] = useState<SyncState>("connecting");
   const [hasSynced, setHasSynced] = useState(false);
@@ -54,8 +55,33 @@ export function useTripDocument(tripId: string) {
   }, [undoManager]);
 
   useEffect(() => {
+    let disposed = false;
+    let checkingSession = false;
+    const checkSession = async () => {
+      if (!signedIn || disposed || checkingSession) return;
+      checkingSession = true;
+      try {
+        if ((await getWebAccess()) === "anonymous" && !disposed) window.location.reload();
+      } catch {
+        // A network interruption is not a logout. The server authenticates every reconnect.
+      } finally {
+        checkingSession = false;
+      }
+    };
     const syncUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/sync`;
-    const provider = new HocuspocusProvider({ url: syncUrl, name: tripId, document });
+    const provider = new HocuspocusProvider({
+      url: syncUrl,
+      name: tripId,
+      document,
+      onAuthenticationFailed: checkSession,
+      onDisconnect: ({ event }) => {
+        if (!signedIn || disposed) return;
+        setHasSynced(false);
+        if (event.code === 4401) window.location.reload();
+        else void checkSession();
+      },
+    });
+    if (signedIn) window.addEventListener("pageshow", checkSession);
     providerRef.current = provider;
     provider.on("status", ({ status }: { status: string }) => {
       setSyncState(status === "connected" || status === "connecting" ? "connecting" : "offline");
@@ -65,7 +91,6 @@ export function useTripDocument(tripId: string) {
       setSyncState("synced");
       setHasSynced(true);
     });
-    let disposed = false;
     let queuedNormalization = false;
     const onUpdate = (_update: Uint8Array, origin: unknown) => {
       if (origin === "normalize-document" || queuedNormalization) return;
@@ -103,12 +128,13 @@ export function useTripDocument(tripId: string) {
 
     return () => {
       disposed = true;
+      if (signedIn) window.removeEventListener("pageshow", checkSession);
       document.off("update", onUpdate);
       provider.awareness?.off("change", readAwareness);
       provider.destroy();
       providerRef.current = null;
     };
-  }, [document, tripId]);
+  }, [document, signedIn, tripId]);
 
   const subscribeHistory = useCallback(
     (notify: () => void) => {

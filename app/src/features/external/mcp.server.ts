@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { type ExternalAccess, externalAccess } from "./access.server";
 import {
   ExternalError,
   type ExternalMethod,
@@ -40,6 +41,7 @@ type RpcRequest = {
   params?: Record<string, unknown>;
 };
 type LegacySession = {
+  credentialId: string | null;
   tripId: string | null;
   resources: Set<string>;
   streams: Set<() => void>;
@@ -125,7 +127,11 @@ function decodeHeader(value: string | null): string | null {
   return Buffer.from(encoded, "base64").toString("utf8");
 }
 
-function sessionFor(request: Request, tripId: string | null): LegacySession | null {
+function sessionFor(
+  request: Request,
+  tripId: string | null,
+  access: ExternalAccess | null,
+): LegacySession | null {
   const key = request.headers.get("mcp-session-id");
   if (!key) return null;
   const session = legacySessions.get(key);
@@ -135,7 +141,7 @@ function sessionFor(request: Request, tripId: string | null): LegacySession | nu
     releaseSession(session);
     return null;
   }
-  if (session.tripId !== tripId) return null;
+  if (session.tripId !== tripId || session.credentialId !== (access?.id ?? null)) return null;
   session.expires = Date.now() + 30 * 60_000;
   return session;
 }
@@ -148,6 +154,7 @@ function releaseSession(session: LegacySession) {
 function makeSse(
   request: Request,
   tripId: string,
+  access: ExternalAccess | null,
   notify: (change: TripChange, send: (message: unknown) => void) => void,
   initial?: unknown,
   session?: LegacySession,
@@ -157,15 +164,17 @@ function makeSse(
     const change = tripChangeSchema.parse(rawChange);
     lastChanges.set(tripId, change);
     notify(change, sendMessage);
-  }).then((unsubscribe) => {
+  }).then(async (unsubscribe) => {
     liveTripStreams.set(tripId, (liveTripStreams.get(tripId) ?? 0) + 1);
     const encoder = new TextEncoder();
     let closed = false;
+    let unwatch: (() => void) | undefined;
     let keepAlive: ReturnType<typeof setInterval> | undefined;
     let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
     const close = () => {
       if (closed) return;
       closed = true;
+      unwatch?.();
       if (keepAlive) clearInterval(keepAlive);
       request.signal.removeEventListener("abort", close);
       session?.streams.delete(close);
@@ -182,6 +191,18 @@ function makeSse(
         /* A cancelled stream is already closed. */
       }
     };
+    if (access) {
+      try {
+        unwatch = await access.watch(close);
+      } catch (error) {
+        close();
+        throw error;
+      }
+      if (closed) {
+        unwatch();
+        return new Response(null, { status: 401, headers: responseHeaders });
+      }
+    }
     const stream = new ReadableStream<Uint8Array>({
       start(streamController) {
         controller = streamController;
@@ -190,6 +211,7 @@ function makeSse(
             streamController.enqueue(encoder.encode(`data: ${JSON.stringify(message)}\n\n`));
         };
         if (initial) sendMessage(initial);
+        else streamController.enqueue(encoder.encode(": connected\n\n"));
         keepAlive = setInterval(() => {
           if (!closed) streamController.enqueue(encoder.encode(": keepalive\n\n"));
         }, 20_000);
@@ -216,6 +238,7 @@ async function dispatch(
   tripId: string | null,
   clientAddress: string,
   modern: boolean,
+  access: ExternalAccess | null,
   session?: LegacySession,
 ): Promise<Response> {
   const id = body.id ?? null;
@@ -257,8 +280,9 @@ async function dispatch(
         }
         const value = await executeExternalMethod(name, params.arguments ?? {}, {
           tripId,
+          credentialId: access?.id ?? null,
           clientAddress,
-          baseUrl: new URL(request.url).origin,
+          baseUrl: access?.origin ?? new URL(request.url).origin,
         });
         const result = externalResults[name].parse(value);
         return success(
@@ -343,6 +367,7 @@ async function dispatch(
         return await makeSse(
           request,
           tripId,
+          access,
           (_change, send) =>
             send({
               jsonrpc: "2.0",
@@ -363,13 +388,14 @@ async function handleMcpRequestInternal(
   request: Request,
   tripId: string | null,
   clientAddress: string,
+  access: ExternalAccess | null,
 ): Promise<Response> {
   if (new URL(request.url).search) {
     return rpcError(null, -32600, "Query parameters are not accepted", undefined, 400);
   }
 
   if (request.method === "DELETE" || request.method === "GET") {
-    const session = sessionFor(request, tripId);
+    const session = sessionFor(request, tripId, access);
     if (!session) return new Response(null, { status: 404, headers: responseHeaders });
     if (request.headers.get("mcp-protocol-version") === modernVersion) {
       return new Response(null, { status: 405, headers: responseHeaders });
@@ -387,6 +413,7 @@ async function handleMcpRequestInternal(
       return await makeSse(
         request,
         tripId,
+        access,
         (_change, send) => {
           if (session.resources.has(resourceUri)) {
             send({
@@ -469,22 +496,23 @@ async function handleMcpRequestInternal(
       const key = randomUUID();
       const session: LegacySession = {
         tripId,
+        credentialId: access?.id ?? null,
         resources: new Set(),
         streams: new Set(),
         expires: Date.now() + 30 * 60_000,
       };
       legacySessions.set(key, session);
-      const result = await dispatch(request, body, tripId, clientAddress, false, session);
+      const result = await dispatch(request, body, tripId, clientAddress, false, access, session);
       result.headers.set("Mcp-Session-Id", key);
       return result;
     }
     if (!request.headers.has("mcp-session-id")) {
       return rpcError(id, -32003, "MCP session is required", undefined, 400);
     }
-    const session = sessionFor(request, tripId);
+    const session = sessionFor(request, tripId, access);
     if (!session) return rpcError(id, -32003, "MCP session is missing or expired", undefined, 404);
     if (body.id === undefined) return new Response(null, { status: 202, headers: responseHeaders });
-    return dispatch(request, body, tripId, clientAddress, false, session);
+    return dispatch(request, body, tripId, clientAddress, false, access, session);
   }
   if (version === null) {
     return rpcError(id, -32020, "MCP-Protocol-Version header is required", undefined, 400);
@@ -525,7 +553,7 @@ async function handleMcpRequestInternal(
     );
   }
   if (body.id === undefined) return new Response(null, { status: 202, headers: responseHeaders });
-  return dispatch(request, body, tripId, clientAddress, true);
+  return dispatch(request, body, tripId, clientAddress, true, access);
 }
 
 /** Handle a single trip-scoped or public bootstrap Streamable HTTP endpoint. */
@@ -557,16 +585,20 @@ export async function handleMcpRequest(
         "Access-Control-Allow-Origin": origin,
         "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS",
         "Access-Control-Allow-Headers":
-          "Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id",
+          "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id",
         "Access-Control-Max-Age": "600",
         Vary: "Origin",
       },
     });
   }
-  const response = await handleMcpRequestInternal(request, tripId, clientAddress);
+  const access = await externalAccess(request.headers, responseHeaders);
+  const response =
+    access instanceof Response
+      ? access
+      : await handleMcpRequestInternal(request, tripId, clientAddress, access);
   if (origin !== null) {
     response.headers.set("Access-Control-Allow-Origin", origin);
-    response.headers.set("Access-Control-Expose-Headers", "Mcp-Session-Id");
+    response.headers.set("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");
     response.headers.set("Vary", "Origin");
   }
   return response;

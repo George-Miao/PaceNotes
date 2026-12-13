@@ -1,0 +1,130 @@
+/* Standalone, script-free documents. This sheet never enters the planner's client bundle. */
+:root {
+  color-scheme: light dark;
+  font:
+    100% / 1.5 system-ui,
+    sans-serif;
+  background: light-dark(#f2f6fa, #121a22);
+  color: light-dark(#1c2935, #edf2f7);
+  --panel: light-dark(#fff, #1c2732);
+  --border: light-dark(#94aabd, #637b8f);
+  --link: light-dark(#0069aa, #83c7ff);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: clamp(0.75rem, 4vw, 2.5rem);
+}
+body[data-account] {
+  padding: 0;
+  font:
+    0.875rem / 1.45 Inter,
+    ui-sans-serif,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+}
+main {
+  max-width: 38rem;
+  margin: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+}
+body[data-account] main {
+  width: min(calc(100% - 2rem), 38rem);
+  margin-block: 2rem auto;
+}
+h1 {
+  margin: 0.5rem 0;
+  font-size: 1.7rem;
+}
+h2 {
+  margin: 0;
+  font-size: 1.16rem;
+}
+details,
+section {
+  margin-top: 1.75rem;
+}
+summary {
+  width: fit-content;
+  color: var(--link);
+  cursor: pointer;
+}
+p {
+  margin: 0.5rem 0 1rem;
+}
+main a {
+  color: var(--link);
+}
+main header a {
+  font-weight: 650;
+}
+dt {
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+dd {
+  margin: 0;
+}
+strong,
+bdi,
+code,
+button {
+  overflow-wrap: anywhere;
+}
+label {
+  display: block;
+  margin-block: 0.65rem;
+  font-weight: 600;
+}
+:where(main) input,
+:where(main) button {
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.45rem 0.65rem;
+}
+input {
+  display: block;
+  max-width: 100%;
+}
+button {
+  max-width: 100%;
+  cursor: pointer;
+}
+button[data-primary] {
+  border-color: #0068a5;
+  background: #0068a5;
+  color: white;
+  font-weight: 600;
+}
+:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+li {
+  margin-block: 1rem;
+}
+li form {
+  margin-top: 0.35rem;
+}
+code[id] {
+  display: block;
+  margin-top: 0.6rem;
+  padding: 0.75rem;
+  background: light-dark(#edf4fa, #14202a);
+  user-select: all;
+}

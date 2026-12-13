@@ -5,7 +5,7 @@ import { readPublicConfig } from "~/features/config/public-config";
 import { type GooglePlaceView, loadMapsLibrary, loadMarkerLibrary } from "~/features/google/google";
 import type { MapStop, MapTransport, RouteLeg } from "~/features/routing/route-legs";
 import { useTripLanguage, useTripText } from "~/features/trip/language";
-import { MapPlaceDetails } from "./MapPlaceDetails";
+import { type MapEditActions, MapPlaceDetails } from "./MapPlaceDetails";
 
 type MapRuntime = {
   map: google.maps.Map;
@@ -24,12 +24,10 @@ export function TripMap({
   selectedId,
   editingPlace,
   selectedPlaceId,
-  mapPlacement,
-  onAddPlace,
-  onRemoveFromDay,
+  editActions,
   onSelectPlace,
 }: {
-  tripId: string;
+  tripId: string | null;
   destination: GooglePlaceView | undefined;
   stops: MapStop[];
   transports: MapTransport[];
@@ -39,9 +37,7 @@ export function TripMap({
   selectedId: string | null;
   editingPlace: GooglePlaceView | undefined;
   selectedPlaceId: string | null;
-  mapPlacement: { itemId: string; dayNumber: number } | null;
-  onAddPlace: (placeId: string) => Promise<void>;
-  onRemoveFromDay: (itemId: string) => void;
+  editActions: MapEditActions | null;
   onSelectPlace: (placeId: string | null) => void;
 }) {
   const language = useTripLanguage();
@@ -114,7 +110,7 @@ export function TripMap({
         if (disposed) return;
         const mapId = readPublicConfig().googleMapId;
         if (!mapId) throw new Error("GOOGLE_MAP_ID is required");
-        const savedViewport = readMapViewport(tripId);
+        const savedViewport = tripId ? readMapViewport(tripId) : null;
         map = new GoogleMap(host, {
           zoom: savedViewport?.zoom ?? 12,
           ...(savedViewport
@@ -143,16 +139,14 @@ export function TripMap({
             }
           },
         );
-        map.addListener("idle", () => {
-          const center = map?.getCenter();
-          const zoom = map?.getZoom();
-          if (!center || zoom === undefined) return;
-          saveMapViewport(tripId, {
-            latitude: center.lat(),
-            longitude: center.lng(),
-            zoom,
+        if (tripId) {
+          map.addListener("idle", () => {
+            const center = map?.getCenter();
+            const zoom = map?.getZoom();
+            if (!center || zoom === undefined) return;
+            saveMapViewport(tripId, { latitude: center.lat(), longitude: center.lng(), zoom });
           });
-        });
+        }
         hasFocused.current = savedViewport !== null;
         hasFittedTrip.current = savedViewport !== null;
         setRuntime({ map, AdvancedMarkerElement, Polyline });
@@ -398,9 +392,7 @@ export function TripMap({
         <MapPlaceDetails
           placeId={selectedPlaceId}
           autoFocus={selectedId === null}
-          placement={mapPlacement}
-          onAddToTrip={onAddPlace}
-          onRemoveFromDay={onRemoveFromDay}
+          editActions={editActions}
           onClose={() => onSelectPlace(null)}
         />
       ) : null}

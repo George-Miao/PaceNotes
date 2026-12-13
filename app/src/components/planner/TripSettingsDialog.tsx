@@ -19,6 +19,7 @@ import {
   tripSettingsSchema,
 } from "~/features/trip/model";
 import { iconForTravelMode } from "./item-icon";
+import { PublicItinerarySetting } from "./PublicItinerarySetting";
 
 const languageLabels: Record<TripLanguage, string> = {
   en: "English",
@@ -45,12 +46,14 @@ function settingsMatch(left: TripSettingsForm, right: TripSettingsForm): boolean
 }
 
 export function TripSettingsDialog({
+  publicViewTripId,
   settings,
   currency,
   onCurrencyChange,
   onSave,
   onClose,
 }: {
+  publicViewTripId: string | null;
   settings: TripSettingsForm;
   currency: string | null;
   onCurrencyChange: (currency: string, settings: TripSettings) => Promise<boolean>;
@@ -249,6 +252,7 @@ export function TripSettingsDialog({
             </p>
           ) : null}
         </div>
+        {publicViewTripId ? <PublicItinerarySetting tripId={publicViewTripId} /> : null}
         <div className={modalStyles.actions}>
           <button type="button" className="ghost-button" onClick={requestClose}>
             {text("cancel")}

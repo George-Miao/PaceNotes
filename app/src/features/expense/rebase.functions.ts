@@ -7,6 +7,7 @@ import { trips } from "../../db/schema";
 import { hocuspocus } from "../../sync/hocuspocus";
 import { readTripDocument, setTripSettings, validateTripSettings } from "../collaboration/document";
 import { tripSettingsSchema } from "../trip/model";
+import { requireWebEditor } from "../trip/web-access.server";
 import { conversionFor } from "./exchange.server";
 import { currencySchema } from "./model";
 import { financialFingerprint } from "./revision";
@@ -40,6 +41,7 @@ async function serialize<T>(tripId: string, action: () => Promise<T>): Promise<T
 export const rebaseTripCurrency = createServerFn({ method: "POST" })
   .validator(inputSchema)
   .handler(async ({ data }) => {
+    await requireWebEditor();
     currencySchema.parse(data.currency);
     return serialize(data.tripId, async () => {
       const [trip] = await db

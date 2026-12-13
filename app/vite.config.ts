@@ -1,8 +1,10 @@
+import { resolve } from "node:path";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { type ManifestOptions, VitePWA } from "vite-plugin-pwa";
+import { authConfig } from "./src/features/auth/config.server";
 
 const manifest = {
   name: "PaceNotes",
@@ -27,6 +29,17 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   plugins: [
+    {
+      name: "pacenotes:dev-auth",
+      apply: "serve",
+      enforce: "pre",
+      config({ root, envDir }, { mode }) {
+        // Nitro copies process.env into its dev worker during its own config hook.
+        const dir = envDir === false ? false : resolve(root ?? ".", envDir ?? ".");
+        Object.assign(process.env, loadEnv(mode, dir, ["PACENOTES_AUTH_", "PACENOTES_OIDC_"]));
+        authConfig();
+      },
+    },
     tanstackStart({ srcDirectory: "src" }),
     viteReact(),
     VitePWA({

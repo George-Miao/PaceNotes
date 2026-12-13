@@ -1,13 +1,13 @@
-import type { TripDay, TripItem } from "./model";
+import type { ItineraryItem, TripDay } from "./model";
 
-export type DayPlan = {
+export type DayPlan<T extends ItineraryItem = ItineraryItem> = {
   day: TripDay;
-  items: TripItem[];
-  start: TripItem[];
-  end: TripItem[];
+  items: T[];
+  start: T[];
+  end: T[];
 };
 
-export function buildDayPlans(items: TripItem[], days: TripDay[]): DayPlan[] {
+export function buildDayPlans<T extends ItineraryItem>(items: T[], days: TripDay[]): DayPlan<T>[] {
   const stays = items.filter(
     (item) =>
       item.type === "lodging" &&
@@ -18,7 +18,7 @@ export function buildDayPlans(items: TripItem[], days: TripDay[]): DayPlan[] {
       item.lodging.endDate >= (days[0]?.date ?? ""),
   );
   const stayIds = new Set(stays.map((item) => item.id));
-  const ordinary = new Map<string, TripItem[]>();
+  const ordinary = new Map<string, T[]>();
   for (const item of items) {
     if (!item.dayId || stayIds.has(item.id)) continue;
     const group = ordinary.get(item.dayId);
@@ -38,7 +38,7 @@ export function buildDayPlans(items: TripItem[], days: TripDay[]): DayPlan[] {
     ),
   }));
 }
-function orderDayItems(items: TripItem[]): TripItem[] {
+function orderDayItems<T extends ItineraryItem>(items: T[]): T[] {
   // All entries share a day and trip time zone. Keep invalid local times visible for correction.
   const timed = items
     .filter((item) => item.startTime)

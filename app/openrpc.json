@@ -10,7 +10,7 @@
       "name": "Version 1 HTTP JSON-RPC"
     }
   ],
-  "x-authorization": "For trip methods, send Authorization: Bearer <tripId>. The trip ID grants edit access.",
+  "x-authorization": "With sign-in enabled, send Authorization: Bearer <access token or API key> for every request and X-PaceNotes-Trip-Id for trip methods. Without sign-in, send Authorization: Bearer <tripId> for trip methods.",
   "methods": [
     {
       "name": "trip.create",

@@ -5,19 +5,21 @@ import { useTripText } from "~/features/trip/language";
 import styles from "./MapPlaceDetails.module.css";
 import { PlaceDetails } from "./PlaceDetails";
 
+export type MapEditActions = {
+  placement: { itemId: string; dayNumber: number } | null;
+  add: (placeId: string) => Promise<void>;
+  remove: (itemId: string) => void;
+};
+
 export function MapPlaceDetails({
   placeId,
   autoFocus,
-  placement,
-  onAddToTrip,
-  onRemoveFromDay,
+  editActions,
   onClose,
 }: {
   placeId: string;
-  placement: { itemId: string; dayNumber: number } | null;
+  editActions: MapEditActions | null;
   autoFocus: boolean;
-  onAddToTrip: (placeId: string) => Promise<void>;
-  onRemoveFromDay: (itemId: string) => void;
   onClose: () => void;
 }) {
   const text = useTripText();
@@ -56,15 +58,17 @@ export function MapPlaceDetails({
       <header className={styles.header}>
         <h2>{text("placeDetails")}</h2>
         <div className={styles.actions}>
-          {placement ? (
+          {editActions?.placement ? (
             <button
               type="button"
               className={`danger-button ${styles.add}`}
-              onClick={() => onRemoveFromDay(placement.itemId)}
+              onClick={() =>
+                editActions.placement && editActions.remove(editActions.placement.itemId)
+              }
             >
-              {text("removeFromDay", { day: placement.dayNumber })}
+              {text("removeFromDay", { day: editActions.placement.dayNumber })}
             </button>
-          ) : (
+          ) : editActions ? (
             <button
               type="button"
               className={`primary-button ${styles.add}`}
@@ -74,7 +78,7 @@ export function MapPlaceDetails({
                 if (adding) return;
                 setAdding(true);
                 try {
-                  await onAddToTrip(placeId);
+                  await editActions.add(placeId);
                 } finally {
                   setAdding(false);
                 }
@@ -82,7 +86,7 @@ export function MapPlaceDetails({
             >
               {text("addToTrip")}
             </button>
-          )}
+          ) : null}
           <button
             ref={closeRef}
             type="button"

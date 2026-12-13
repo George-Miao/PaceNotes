@@ -1,4 +1,5 @@
 import {
+  boolean,
   customType,
   index,
   integer,
@@ -22,6 +23,7 @@ export const trips = pgTable("trips", {
   destinationPlaceId: varchar("destination_place_id", { length: 255 }).notNull(),
   timeZone: varchar("time_zone", { length: 100 }).notNull(),
   state: varchar("state", { length: 16 }).notNull().default("active"),
+  publicItinerary: boolean("public_itinerary").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -74,3 +76,6 @@ export const dataMigrations = pgTable("data_migrations", {
   id: text("id").primaryKey(),
   completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export * from "./grants-schema.js";
+export * from "./identity-schema.js";

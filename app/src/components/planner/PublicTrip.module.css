@@ -1,0 +1,59 @@
+.page {
+  max-width: 90rem;
+  margin-inline: auto;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(18rem, 2fr) minmax(20rem, 3fr);
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.itinerary {
+  min-width: 0;
+  padding: var(--space-4);
+  border: var(--line) solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.itinerary h1 {
+  margin: 0;
+}
+.itinerary h2 {
+  font-size: 1rem;
+}
+.itinerary ol {
+  padding-inline-start: var(--space-5);
+}
+.itinerary li {
+  padding-block: var(--space-2);
+}
+.itinerary time {
+  font-variant-numeric: tabular-nums;
+}
+
+.map {
+  position: sticky;
+  top: var(--space-4);
+  min-height: 20rem;
+  height: calc(100dvh - 6rem);
+  overflow: hidden;
+  border: var(--line) solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+@media (max-width: 48rem) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map {
+    position: relative;
+    top: auto;
+    grid-row: 1;
+    height: 38dvh;
+  }
+}

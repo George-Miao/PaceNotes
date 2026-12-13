@@ -1,0 +1,339 @@
+import { spawn } from "node:child_process";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { expect, test } from "@playwright/test";
+import WebSocket from "ws";
+import { listenLocal, startTestIssuer } from "./support/identity-provider";
+
+test.use({ trace: "off" });
+
+// The regular browser suite uses a server with sign-in disabled. This test starts a
+// separate configured server against the test database and signs in through a real browser.
+test("credentials protect external reads, expire on revocation, and never replace browser sign-in", async ({
+  page,
+  playwright,
+}, info) => {
+  test.skip(
+    info.project.name !== "chromium",
+    "The access protocol does not depend on viewport size",
+  );
+  test.setTimeout(90_000);
+  page.setDefaultTimeout(10_000);
+  page.setDefaultNavigationTimeout(10_000);
+  const issuer = await startTestIssuer();
+  const receiver = createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
+    response.end("Local test client callback");
+  });
+  const redirect = `${await listenLocal(receiver)}/callback`;
+  const portProbe = createServer();
+  const origin = await listenLocal(portProbe);
+  await portProbe[Symbol.asyncDispose]();
+  const app = spawn(process.execPath, [".output/server/index.mjs"], {
+    env: {
+      ...process.env,
+      HOST: "127.0.0.1",
+      PORT: new URL(origin).port,
+      RATE_LIMIT_SALT: randomUUID(),
+      PACENOTES_EXTERNAL_ENABLED: "true",
+      PACENOTES_AUTH_ORIGIN: origin,
+      PACENOTES_OIDC_ISSUER: issuer.origin,
+      PACENOTES_OIDC_CLIENT_ID: issuer.client,
+      PACENOTES_OIDC_CLIENT_SECRET: issuer.secret,
+      PACENOTES_OIDC_CLAIM: "groups",
+      PACENOTES_OIDC_CLAIM_VALUE: "editors",
+    },
+    stdio: "ignore",
+  });
+  const exited = Promise.withResolvers<void>();
+  app.once("exit", () => exited.resolve());
+  const http = await playwright.request.newContext({ baseURL: origin });
+  try {
+    await expect
+      .poll(async () => (await http.get("/health/ready").catch(() => null))?.status(), {
+        timeout: 20_000,
+      })
+      .toBe(200);
+    const tripId = randomBytes(16).toString("base64url");
+    for (const path of [
+      "/mcp/v1/bootstrap",
+      `/mcp/v1/trips/${tripId}`,
+      "/api/v1/events",
+      "/api/v1/openrpc.json",
+    ]) {
+      const response = await http.get(path, { headers: { Authorization: `Bearer ${tripId}` } });
+      expect(response.status()).toBe(401);
+      expect(response.headers()["www-authenticate"]).toContain(
+        `${origin}/.well-known/oauth-protected-resource`,
+      );
+      expect(response.headers()["www-authenticate"]).not.toContain(tripId);
+    }
+    expect((await http.post("/api/v1/rpc")).status()).toBe(401);
+    await page.goto(`${origin}/auth/login?returnTo=/auth/account`);
+    await expect(page).toHaveURL(`${origin}/auth/account`);
+    const request = page.context().request;
+    const form = { action: "create", name: "Automation test", days: "1" };
+    const csrf = await request.post(`${origin}/auth/account`, {
+      headers: { Origin: "https://unrelated.invalid" },
+      form,
+      maxRedirects: 0,
+    });
+    expect(csrf.status()).toBe(403);
+    await expect(page.getByRole("textbox", { name: "Key name" })).toBeHidden();
+    await page.locator("summary").filter({ hasText: "Create an API key" }).click();
+    await page.getByRole("textbox", { name: "Key name" }).fill(form.name);
+    await page.getByRole("spinbutton", { name: "Valid for (days)" }).fill(form.days);
+    await page
+      .locator("form")
+      .getByRole("button", { name: "Create an API key", exact: true })
+      .click();
+    const key = (await page.locator("#issued-key").innerText()).trim();
+    if (!key) throw new Error("Account page did not show the new key");
+    await page.goto(`${origin}/auth/account`);
+    expect((await page.content()).includes(key)).toBe(false);
+    const resource = await (await http.get("/.well-known/oauth-protected-resource")).json();
+    expect(resource.resource).toBe(origin);
+    const metadata = await (await http.get("/.well-known/oauth-authorization-server")).json();
+    const registration = await http.post(metadata.registration_endpoint, {
+      data: {
+        client_name: "Test client",
+        redirect_uris: [redirect],
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+      },
+    });
+    expect(registration.status()).toBe(201);
+    const { client_id: clientId } = await registration.json();
+    const verifier = randomBytes(40).toString("base64url");
+    const authorize = new URL(metadata.authorization_endpoint);
+    const state = randomUUID();
+    authorize.search = new URLSearchParams({
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: redirect,
+      scope: "pacenotes",
+      resource: origin,
+      state,
+      code_challenge_method: "S256",
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    }).toString();
+    await page.goto(authorize.href);
+    const allow = page.locator('[name="decision"][value="allow"]');
+    await expect(allow).toBeVisible();
+    await allow.click();
+    await page.waitForURL(`${redirect}*`);
+    const callback = new URL(page.url());
+    expect(callback.searchParams.get("state")).toBe(state);
+    const code = callback.searchParams.get("code");
+    if (!code) throw new Error("Missing authorization code");
+    const tokenRequest = {
+      grant_type: "authorization_code",
+      client_id: clientId,
+      redirect_uri: redirect,
+      resource: origin,
+      code,
+      code_verifier: verifier,
+    };
+    const exchanged = await http.post(metadata.token_endpoint, { form: tokenRequest });
+    expect(exchanged.status()).toBe(200);
+    const tokens = await exchanged.json();
+    const renew = {
+      grant_type: "refresh_token",
+      client_id: clientId,
+      resource: origin,
+      refresh_token: tokens.refresh_token,
+    };
+    const refreshed = await http.post(metadata.token_endpoint, { form: renew });
+    expect(refreshed.status()).toBe(200);
+    const fresh = await refreshed.json();
+    expect(fresh.refresh_token !== tokens.refresh_token).toBe(true);
+    const rpc = (credential: string, method: string, params: unknown, trip?: string) =>
+      http.post("/api/v1/rpc", {
+        headers: {
+          Authorization: `Bearer ${credential}`,
+          ...(trip ? { "X-PaceNotes-Trip-Id": trip } : {}),
+        },
+        data: { jsonrpc: "2.0", id: 1, method, params },
+      });
+    const result = await (
+      await rpc(key, "trip.create", {
+        idempotencyKey: randomUUID(),
+        title: "Shared test itinerary",
+        startDate: "2027-05-01",
+        endDate: "2027-05-01",
+        destination: { placeId: "test-place" },
+        timeZone: "UTC",
+      })
+    ).json();
+    expect(typeof result.result?.id).toBe("string");
+    const trip: string = result.result.id;
+    const read = await (
+      await rpc(fresh.access_token, "trip.read", { select: { kind: "snapshot" } }, trip)
+    ).json();
+    expect(read.result.snapshot.id).toBe(trip);
+    // A full-power external key cannot read live browser collaboration data.
+    const syncHandshake = (headers: Record<string, string>) =>
+      new Promise<number>((resolve, reject) => {
+        const peer = new WebSocket(`${origin.replace(/^http/, "ws")}/sync`, {
+          origin,
+          headers,
+          handshakeTimeout: 5_000,
+        });
+        peer.once("unexpected-response", (_request, response) => {
+          resolve(response.statusCode ?? 0);
+          response.destroy();
+          peer.terminate();
+        });
+        peer.once("open", () => {
+          peer.close();
+          resolve(101);
+        });
+        peer.once("error", reject);
+      });
+    expect([401, 403]).toContain(await syncHandshake({ Authorization: `Bearer ${key}` }));
+    const tripUrl = `${origin}/trips/${trip}`;
+    await page.route("https://maps.googleapis.com/**", (route) => route.abort());
+    await page.goto(tripUrl);
+    const join = page.getByRole("dialog", { name: "Who are you on this trip?" });
+    await join.getByRole("textbox", { name: "New tripmate" }).fill("Private member record");
+    await join.getByRole("button", { name: "Create tripmate" }).click();
+    await expect(join).toHaveCount(0);
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await expect(page.getByRole("link", { name: "API keys", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+    await page.goto(
+      `${origin}/auth/login?returnTo=${encodeURIComponent(new URL(tripUrl).pathname)}`,
+    );
+    await expect(page).toHaveURL(tripUrl);
+    await page.getByRole("button", { name: "Trip settings", exact: true }).click();
+    const visible = page.getByRole("checkbox", { name: "Public itinerary", exact: true });
+    await expect(visible).not.toBeChecked();
+    const browser = page.context().browser();
+    if (!browser) throw new Error("Browser required");
+    const guest = await browser.newContext();
+    try {
+      await guest.route("https://maps.googleapis.com/**", (route) => route.abort());
+      const visitor = await guest.newPage();
+      await visitor.goto(tripUrl);
+      await expect(
+        visitor.getByRole("link", { name: "Sign in", exact: true }).first(),
+      ).toBeVisible();
+      await visible.check();
+      await expect(visible).toBeEnabled();
+      await visitor.reload();
+      await expect(
+        visitor.getByText("Shared test itinerary", { exact: true }).first(),
+      ).toBeVisible();
+      await expect(visitor.getByText("Private member record")).toHaveCount(0);
+      expect((await visitor.content()).includes("Private member record")).toBe(false);
+      expect((await http.get(`/mcp/v1/trips/${trip}`)).status()).toBe(401);
+      await visible.uncheck();
+      await expect(visible).toBeEnabled();
+      await expect(visitor.getByText("Shared test itinerary", { exact: true })).toHaveCount(0, {
+        timeout: 20_000,
+      });
+      await expect(
+        visitor.getByRole("link", { name: "Sign in", exact: true }).first(),
+      ).toBeVisible();
+    } finally {
+      await guest.close();
+    }
+    expect(
+      (
+        await http.get("/auth/account", {
+          headers: { Authorization: `Bearer ${key}` },
+          maxRedirects: 0,
+        })
+      ).status(),
+    ).not.toBe(200);
+    const ws = new WebSocket(`${origin.replace(/^http/, "ws")}/api/v1/ws`, {
+      headers: { Authorization: `Bearer ${fresh.access_token}`, "X-PaceNotes-Trip-Id": trip },
+    });
+    const connected = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
+    ws.once("open", connected.resolve);
+    ws.once("error", connected.reject);
+    ws.once("close", () => closed.resolve());
+    try {
+      await connected.promise;
+      const sse = await fetch(`${origin}/api/v1/events`, {
+        headers: { Authorization: `Bearer ${fresh.access_token}`, "X-PaceNotes-Trip-Id": trip },
+        signal: AbortSignal.timeout(30_000),
+      });
+      expect(sse.status).toBe(200);
+      const endOfEvents = sse.text();
+      const mcpVersion = "2025-11-25";
+      const mcpPath = `/mcp/v1/trips/${trip}`;
+      const headers = {
+        Authorization: `Bearer ${fresh.access_token}`,
+        Accept: "application/json, text/event-stream",
+        "Mcp-Protocol-Version": mcpVersion,
+      };
+      const init = await http.post(mcpPath, {
+        headers,
+        data: {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: mcpVersion },
+        },
+      });
+      const sessionId = init.headers()["mcp-session-id"];
+      if (!sessionId) throw new Error("Missing MCP session");
+      const wrongClient = await http.post(mcpPath, {
+        headers: { ...headers, Authorization: `Bearer ${key}`, "Mcp-Session-Id": sessionId },
+        data: { jsonrpc: "2.0", id: 2, method: "tools/list" },
+      });
+      expect(wrongClient.status()).toBe(404);
+      const notices = await fetch(origin + mcpPath, {
+        headers: { ...headers, "Mcp-Session-Id": sessionId },
+        signal: AbortSignal.timeout(30_000),
+      });
+      expect(notices.status).toBe(200);
+      const endOfMcp = notices.text();
+      // Reuse of the spent refresh token revokes this grant, not the independent API key.
+      expect((await http.post(metadata.token_endpoint, { form: renew })).status()).toBe(400);
+      await Promise.all([closed.promise, endOfEvents, endOfMcp]);
+      expect(
+        (
+          await rpc(fresh.access_token, "trip.read", { select: { kind: "snapshot" } }, trip)
+        ).status(),
+      ).toBe(401);
+      expect((await rpc(key, "trip.read", { select: { kind: "snapshot" } }, trip)).status()).toBe(
+        200,
+      );
+    } finally {
+      ws.terminate();
+    }
+    const Cookie = (await page.context().cookies(origin))
+      .map(({ name, value }) => `${name}=${value}`)
+      .join("; ");
+    const live = new WebSocket(`${origin.replace(/^http/, "ws")}/sync`, {
+      origin,
+      headers: { Cookie },
+    });
+    try {
+      const revoked = new Promise<number>((resolve) => live.once("close", resolve));
+      await new Promise<void>((resolve, reject) =>
+        live.once("open", resolve).once("error", reject),
+      );
+      issuer.deny();
+      await page.goto(`${origin}/auth/login?returnTo=/auth/account`);
+      expect(await revoked).toBe(4401);
+      expect([401, 403]).toContain(await syncHandshake({ Cookie }));
+      expect((await rpc(key, "trip.read", { select: { kind: "snapshot" } }, trip)).status()).toBe(
+        401,
+      );
+    } finally {
+      live.terminate();
+    }
+  } finally {
+    await http.dispose();
+    app.kill("SIGKILL");
+    await exited.promise;
+    await issuer.close();
+    await receiver[Symbol.asyncDispose]();
+  }
+});

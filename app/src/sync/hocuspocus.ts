@@ -3,14 +3,18 @@ import { Hocuspocus } from "@hocuspocus/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, sql } from "../db/client.js";
 import { documents, trips } from "../db/schema.js";
+import { WebSessions } from "./web-sessions.js";
 
 // The WebSocket route and server functions must use the same live document cache.
 const shared = globalThis as typeof globalThis & {
   __paceNotesSync?: {
     server: Hocuspocus;
+    sessions: WebSessions;
     deletionPoll: NodeJS.Timeout;
   };
 };
+
+export const syncSessions = shared.__paceNotesSync?.sessions ?? new WebSessions();
 
 export const hocuspocus =
   shared.__paceNotesSync?.server ??
@@ -18,6 +22,7 @@ export const hocuspocus =
     debounce: 500,
     maxDebounce: 1_500,
     extensions: [
+      syncSessions,
       new Database({
         fetch: async ({ documentName }) => {
           const [row] = await db
@@ -62,7 +67,7 @@ const deletionPoll =
     for (const row of rows) hocuspocus.closeConnections(row.id);
   }, 500);
 deletionPoll.unref();
-shared.__paceNotesSync ??= { server: hocuspocus, deletionPoll };
+shared.__paceNotesSync ??= { server: hocuspocus, sessions: syncSessions, deletionPoll };
 
 let shutdownPromise: Promise<void> | undefined;
 

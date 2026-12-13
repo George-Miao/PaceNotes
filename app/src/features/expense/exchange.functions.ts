@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireWebEditor } from "../trip/web-access.server";
 import { conversionFor } from "./exchange.server";
 import { type Conversion, currencySchema } from "./model";
 
@@ -12,10 +13,10 @@ const requestSchema = z.object({
 
 const requestConversion = createServerFn({ method: "POST" })
   .validator(requestSchema)
-  .handler(
-    async ({ data }): Promise<Conversion> =>
-      conversionFor(data.amountMinor, data.currency, data.tripCurrency, data.date),
-  );
+  .handler(async ({ data }): Promise<Conversion> => {
+    await requireWebEditor();
+    return conversionFor(data.amountMinor, data.currency, data.tripCurrency, data.date);
+  });
 
 export async function convertExpense(
   amountMinor: number,
@@ -26,9 +27,10 @@ export async function convertExpense(
   return requestConversion({ data: { amountMinor, currency, tripCurrency, date } });
 }
 
-const readSettlementTimestamp = createServerFn({ method: "POST" }).handler(
-  async (): Promise<string> => new Date().toISOString(),
-);
+const readSettlementTimestamp = createServerFn({ method: "POST" }).handler(async () => {
+  await requireWebEditor();
+  return new Date().toISOString();
+});
 
 export async function settlementTimestamp(): Promise<string> {
   return readSettlementTimestamp();

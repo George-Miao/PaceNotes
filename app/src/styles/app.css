@@ -427,15 +427,62 @@
     flex-wrap: wrap;
     gap: var(--space-4);
   }
-  .site-header nav a,
+  .site-header nav > a,
   .site-footer a {
     color: var(--muted);
     font-size: 0.75rem;
     text-decoration: none;
   }
   .site-footer a:hover,
-  .site-header nav a:hover {
+  .site-header nav > a:hover {
     color: var(--ink);
+  }
+  .user-menu-trigger {
+    anchor-name: --user-menu-trigger;
+  }
+  .user-menu {
+    position: fixed;
+    inset: 3.5rem var(--space-3) auto auto;
+    margin: 0;
+    min-width: 10rem;
+    padding: var(--space-1);
+    border: var(--line) solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: var(--shadow-panel);
+  }
+  @supports (top: anchor(bottom)) {
+    .user-menu {
+      position-anchor: --user-menu-trigger;
+      top: calc(anchor(bottom) + var(--space-1));
+      right: anchor(right);
+      position-try-fallbacks: flip-inline, flip-block;
+    }
+  }
+  .user-menu a,
+  .user-menu button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-s);
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.5;
+    text-align: start;
+    text-decoration: none;
+  }
+  .user-menu button {
+    color: var(--danger);
+  }
+  .user-menu :is(a, button):hover {
+    background: var(--hover-surface);
   }
 
   .landing {
@@ -443,6 +490,11 @@
     min-height: 100dvh;
     flex-direction: column;
     background: var(--surface);
+  }
+  .landing-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
   }
   .hero {
     position: relative;

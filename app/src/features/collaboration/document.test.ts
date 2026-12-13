@@ -11,6 +11,7 @@ import {
   initializeTripDocument,
   moveTripItem,
   normalizeTripDocument,
+  readPublicItinerary,
   readTripDocument,
   removeExpense,
   removeSettlement,
@@ -99,6 +100,47 @@ function financialDocument(): Y.Doc {
 }
 
 describe("collaboration document", () => {
+  it("publishes itinerary notes and map stops without ledger, tripmate or booking records", () => {
+    const document = financialDocument();
+    const day = "2027-01-01";
+    addTripItem(
+      document,
+      itemForCreate("reservation", day, {
+        id: "lunch",
+        startTime: "12:00",
+        place: { placeId: "tokyo-cafe" },
+        title: "Lunch in Tokyo",
+        details: "Meet outside",
+        reservation: { provider: "Private booking account", confirmation: "PRIVATE-BOOKING-42" },
+      }),
+    );
+    upsertExpense(document, {
+      ...expenseFor(financeIds.meal, "lunch"),
+      description: "PRIVATE-LEDGER-42",
+    });
+    // Extra properties from other Yjs clients must not leak through valid itinerary records.
+    const days = document.getArray("days");
+    days.delete(0);
+    days.insert(0, [{ id: day, date: day, wallet: "PRIVATE-WALLET-42" }]);
+    updateTripItem(document, "lunch", { details: "Meet inside instead" });
+    const result = readPublicItinerary(document);
+    expect(result.days[0]).toEqual({ id: day, date: day });
+    expect(result.items[0]).toMatchObject({
+      title: "Lunch in Tokyo",
+      details: "Meet inside instead",
+      startTime: "12:00",
+      place: { placeId: "tokyo-cafe" },
+    });
+    expect(result.items[0]).not.toHaveProperty("reservation");
+    for (const key of ["currency", "friends", "expenses", "settlements"]) {
+      expect(result).not.toHaveProperty(key);
+    }
+    const wire = JSON.stringify(result);
+    expect(wire).not.toContain("PRIVATE-");
+    expect(wire).not.toContain(financeIds.alice);
+    expect(wire).not.toContain("Alice");
+    document.destroy();
+  });
   it("uses default settings for documents without settings metadata", () => {
     expect(readTripDocument(new Y.Doc())).toMatchObject({
       destination: { placeId: "" },

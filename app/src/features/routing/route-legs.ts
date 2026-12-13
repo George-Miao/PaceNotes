@@ -36,8 +36,9 @@ export function routeDepartureTime(
 export function useRouteLegs(
   plans: RouteLegPlan[],
   language: TripLanguage,
+  allowMotis: boolean,
 ): ReadonlyMap<string, RouteLeg[]> {
-  const routeKey = routePlansInputKey(plans, language);
+  const routeKey = routePlansInputKey(plans, language, allowMotis);
   const [routeState, setRouteState] = useState<{
     key: string;
     legs: ReadonlyMap<string, RouteLeg[]>;
@@ -57,7 +58,7 @@ export function useRouteLegs(
   );
 
   useEffect(() => {
-    if (routeKey !== routePlansInputKey(plansRef.current, language)) return;
+    if (routeKey !== routePlansInputKey(plansRef.current, language, allowMotis)) return;
     if (completedKey.current === routeKey || task.current?.key === routeKey) return;
     task.current?.cancel();
     completedKey.current = null;
@@ -77,7 +78,7 @@ export function useRouteLegs(
 
     let cancelled = false;
     const timeout = window.setTimeout(async () => {
-      const eligible = pairs.filter(isMotisPair);
+      const eligible = allowMotis ? pairs.filter(isMotisPair) : [];
       let motisResults = new Map<string, MotisRouteResult>();
       if (eligible.length > 0) {
         try {
@@ -143,7 +144,7 @@ export function useRouteLegs(
         window.clearTimeout(timeout);
       },
     };
-  }, [routeKey, language]);
+  }, [routeKey, language, allowMotis]);
 
   useEffect(() => {
     if (colorKey !== routePlansColorKey(plansRef.current)) return;
@@ -310,8 +311,12 @@ function motisDeparture(from: MapStop, to: MapStop): { departureTime?: string } 
   return departure ? { departureTime: departure.toISOString() } : {};
 }
 
-function routePlansInputKey(plans: RouteLegPlan[], language: TripLanguage): string {
-  return `${language}:${JSON.stringify(plans.map((plan) => [plan.id, routePlanInputKey(plan)]))}`;
+function routePlansInputKey(
+  plans: RouteLegPlan[],
+  language: TripLanguage,
+  allowMotis: boolean,
+): string {
+  return `${allowMotis}:${language}:${JSON.stringify(plans.map((plan) => [plan.id, routePlanInputKey(plan)]))}`;
 }
 
 function routePlanInputKey(plan: RouteLegPlan): string {
