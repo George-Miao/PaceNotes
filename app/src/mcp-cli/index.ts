@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
 import { createInterface } from "node:readline";
 import appPackage from "../../package.json" with { type: "json" };
+import { createGrantStore } from "./credentials";
+import { createMcpTransport, type McpTransport } from "./transport";
 
 type RpcMessage = {
   jsonrpc: "2.0";
@@ -9,50 +11,95 @@ type RpcMessage = {
   params?: Record<string, unknown>;
 };
 
-if (process.argv.includes("--version")) {
-  process.stdout.write(`${appPackage.version}\n`);
-} else {
-  const base = process.env.PACENOTES_MCP_BASE_URL;
-  const tripId = process.env.PACENOTES_MCP_TRIP_ID;
-  const bootstrap =
-    process.env.PACENOTES_MCP_BOOTSTRAP === "1" || process.argv.includes("--bootstrap");
-  if (!base || !!tripId === bootstrap || (tripId && !/^[A-Za-z0-9_-]{20,32}$/.test(tripId))) {
-    process.stderr.write(
-      "Set PACENOTES_MCP_BASE_URL and exactly one of PACENOTES_MCP_TRIP_ID or PACENOTES_MCP_BOOTSTRAP=1.\n",
-    );
-    process.exitCode = 2;
-  } else {
-    try {
-      const parsed = new URL(base);
-      if (
-        parsed.username ||
-        parsed.password ||
-        parsed.search ||
-        parsed.hash ||
-        (parsed.protocol !== "https:" &&
-          !(
-            parsed.protocol === "http:" &&
-            ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname)
-          ))
-      ) {
-        throw new Error("Invalid remote origin");
-      }
-      const prefix = parsed.pathname.replace(/\/$/, "");
-      const endpoint = new URL(
-        `${prefix}/mcp/v1/${bootstrap ? "bootstrap" : `trips/${tripId}`}`,
-        parsed.origin,
-      );
-      runProxy(endpoint);
-    } catch {
-      process.stderr.write(
-        "PACENOTES_MCP_BASE_URL must be an HTTPS base URL (HTTP is allowed for loopback).\n",
-      );
-      process.exitCode = 2;
-    }
-  }
+const usage = `Usage: pacenotes-mcp [--bootstrap] | --logout | --version | --help
+
+Set PACENOTES_MCP_BASE_URL to your HTTPS PaceNotes server (HTTP only on loopback).
+Set PACENOTES_MCP_TRIP_ID for a known trip, or PACENOTES_MCP_BOOTSTRAP=1 / --bootstrap
+for creation and place search. Do not put the trip ID or a key in the base URL.
+Set PACENOTES_API_KEY for unattended use. Without a key the proxy signs in through
+your browser only if the server challenges it; no credentials are needed for legacy mode.
+Refresh tokens use the OS credential store, or process memory if it is unavailable.
+Only PACENOTES_MCP_ALLOW_PLAINTEXT=1 permits a private plaintext file as fallback.
+Stop other proxies and use --logout with just the base URL to forget local authorization.
+Revoke a grant or key under /auth/account on the server to invalidate it everywhere.
+`;
+
+function notice(text: string) {
+  process.stderr.write(`${text}\n`);
 }
 
-function runProxy(endpoint: URL) {
+async function main() {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === "--version") {
+    process.stdout.write(`${appPackage.version}\n`);
+    return;
+  }
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    process.stdout.write(usage);
+    return;
+  }
+  const logout = args.length === 1 && args[0] === "--logout";
+  if (args.length && !logout && !(args.length === 1 && args[0] === "--bootstrap")) {
+    notice(usage);
+    process.exitCode = 2;
+    return;
+  }
+  const base = URL.parse(process.env.PACENOTES_MCP_BASE_URL ?? "");
+  if (
+    !base ||
+    base.username ||
+    base.password ||
+    base.search ||
+    base.hash ||
+    (base.protocol !== "https:" &&
+      !(base.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)))
+  ) {
+    notice("PACENOTES_MCP_BASE_URL must be an HTTPS base URL (HTTP is allowed for loopback).");
+    process.exitCode = 2;
+    return;
+  }
+  const store = createGrantStore(base.origin, {
+    allowPlaintext: process.env.PACENOTES_MCP_ALLOW_PLAINTEXT === "1",
+    notice,
+  });
+  if (logout) {
+    if (await store.logout()) notice("Forgot this server's locally stored OAuth credentials.");
+    else {
+      notice(
+        "Plaintext cache removed. Unlock the OS credential store and repeat --logout to check it.",
+      );
+      process.exitCode = 1;
+    }
+    return;
+  }
+  const tripId = process.env.PACENOTES_MCP_TRIP_ID;
+  const bootstrap = process.env.PACENOTES_MCP_BOOTSTRAP === "1" || args.includes("--bootstrap");
+  if (!!tripId === bootstrap || (tripId && !/^[A-Za-z0-9_-]{20,32}$/.test(tripId))) {
+    notice("Set exactly one of PACENOTES_MCP_TRIP_ID or PACENOTES_MCP_BOOTSTRAP=1.");
+    process.exitCode = 2;
+    return;
+  }
+  // Assign the path; never resolve a base pathname beginning with // as a new authority.
+  const endpoint = new URL(base);
+  endpoint.pathname = `${base.pathname.replace(/\/$/, "")}/mcp/v1/${bootstrap ? "bootstrap" : `trips/${tripId}`}`;
+  const lifetime = new AbortController();
+  const apiKey = process.env.PACENOTES_API_KEY;
+  const send = createMcpTransport(endpoint, {
+    store,
+    signal: lifetime.signal,
+    ...(apiKey === undefined ? {} : { apiKey }),
+    notice,
+  });
+  runProxy(send, lifetime);
+}
+
+void main().catch(() => {
+  // Errors from URL, fetch, keyring and validation libraries can include secrets.
+  notice("Could not start the PaceNotes proxy. Check --help, credentials, and cache permissions.");
+  process.exitCode = 1;
+});
+
+function runProxy(forward: McpTransport, lifetime: AbortController) {
   let version = "2026-07-28";
   let sessionId: string | null = null;
   let legacyNotifications: AbortController | undefined;
@@ -134,7 +181,7 @@ function runProxy(endpoint: URL) {
     const abort = new AbortController();
     legacyNotifications = abort;
     try {
-      const response = await fetch(endpoint, {
+      const response = await forward({
         method: "GET",
         headers: {
           Accept: "text/event-stream",
@@ -177,7 +224,7 @@ function runProxy(endpoint: URL) {
       activeSubscriptions.set(message.id, abort);
     }
     try {
-      const response = await fetch(endpoint, {
+      const response = await forward({
         method: "POST",
         headers: headers(message),
         body: JSON.stringify(message),
@@ -240,6 +287,7 @@ function runProxy(endpoint: URL) {
     }
   });
   input.on("close", () => {
+    lifetime.abort();
     legacyNotifications?.abort();
     for (const abort of activeSubscriptions.values()) abort.abort();
   });
