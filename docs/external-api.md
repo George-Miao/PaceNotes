@@ -43,6 +43,8 @@ PaceNotes exposes a JSON-RPC v1 API, a Remote MCP server, a local MCP stdio prox
 2. With sign-in enabled, supply an API key or complete browser OAuth (interactive clients discover the server from the `401` `WWW-Authenticate` resource metadata URL, register, and use authorization code + PKCE).
 3. For browser-based MCP clients, add the exact client origin to `PACENOTES_EXTERNAL_ALLOWED_ORIGINS`. Server clients without an `Origin` header do not need an allowlist entry.
 
+For `tools/call`, check `result.isError` before you read `result.structuredContent`. If `isError` is `true`, parse `result.content[0].text` as JSON. It contains `code`, `message`, and optional `data`. For example, a version conflict has code `-32009` and includes the current record and version. Unknown tools and malformed requests return a JSON-RPC `error` instead.
+
 ### Local stdio proxy (`pacenotes-mcp`)
 
 1. Download the release executable for your platform (`SHA256SUMS` is attached to tagged releases) and verify its checksum before use.

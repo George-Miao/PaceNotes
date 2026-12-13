@@ -19,6 +19,19 @@ const legacyVersion = "2025-11-25";
 const resourceUri = "pacenotes://trip/changes";
 const serverInfo = { name: appPackage.name, version: appPackage.version };
 const supportedVersions = [modernVersion, legacyVersion];
+const requestMeta = z.object({
+  "io.modelcontextprotocol/protocolVersion": z.string(),
+  "io.modelcontextprotocol/clientCapabilities": z.object({}),
+  "io.modelcontextprotocol/clientInfo": z
+    .object({ name: z.string(), version: z.string() })
+    .optional(),
+});
+const subscriptionFilter = z.object({
+  toolsListChanged: z.boolean().optional(),
+  promptsListChanged: z.boolean().optional(),
+  resourcesListChanged: z.boolean().optional(),
+  resourceSubscriptions: z.array(z.string()).optional(),
+});
 const errorCodes = {
   INVALID_PARAMS: -32602,
   FORBIDDEN: -32003,
@@ -34,6 +47,12 @@ const responseHeaders = {
   "X-Content-Type-Options": "nosniff",
 };
 
+const streamHeaders = {
+  ...responseHeaders,
+  "Content-Type": "text/event-stream; charset=utf-8",
+  "X-Accel-Buffering": "no",
+};
+
 type RpcId = string | number | null;
 type RpcRequest = {
   jsonrpc: "2.0";
@@ -42,12 +61,15 @@ type RpcRequest = {
   params?: Record<string, unknown>;
 };
 type LegacySession = {
+  id: string;
   credentialId: string | null;
   tripId: string | null;
   resources: Set<string>;
-  streams: Set<() => void>;
+  closeStream?: () => void;
   expires: number;
+  timer: NodeJS.Timeout;
 };
+const sessionLifetime = 30 * 60_000;
 const legacySessions = new Map<string, LegacySession>();
 const lastChanges = new Map<string, TripChange>();
 const liveTripStreams = new Map<string, number>();
@@ -56,8 +78,14 @@ const toolDefinitions = (Object.keys(externalMethods) as ExternalMethod[]).map((
   name,
   description: `${name} on a PaceNotes trip.`,
   inputSchema: z.toJSONSchema(externalMethods[name]),
-  outputSchema: z.toJSONSchema(externalResults[name]),
+  // Session-based clients require an object root even for the trip.read union.
+  outputSchema: { type: "object", ...z.toJSONSchema(externalResults[name]) },
 }));
+
+const bootstrapTools = toolDefinitions.filter(
+  ({ name }) => name === "trip.create" || name === "place.search",
+);
+const tripTools = toolDefinitions.filter(({ name }) => name !== "trip.create");
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -106,17 +134,11 @@ function externalError(id: RpcId, error: unknown): Response {
   return rpcError(id, -32603, "Internal error");
 }
 
-function resourceCapabilities(tripId: string | null, modern: boolean) {
+function resourceCapabilities(tripId: string | null) {
   return {
     tools: {},
-    ...(tripId ? { resources: modern ? {} : { subscribe: true, listChanged: false } } : {}),
+    ...(tripId ? { resources: { subscribe: true, listChanged: false } } : {}),
   };
-}
-
-function tools(tripId: string | null) {
-  return toolDefinitions.filter(({ name }) =>
-    tripId ? name !== "trip.create" : name === "trip.create" || name === "place.search",
-  );
 }
 
 function decodeHeader(value: string | null): string | null {
@@ -137,19 +159,21 @@ function sessionFor(
   if (!key) return null;
   const session = legacySessions.get(key);
   if (!session) return null;
-  if (session.expires < Date.now()) {
-    legacySessions.delete(key);
+  const now = Date.now();
+  if (session.expires <= now) {
     releaseSession(session);
     return null;
   }
   if (session.tripId !== tripId || session.credentialId !== (access?.id ?? null)) return null;
-  session.expires = Date.now() + 30 * 60_000;
+  session.expires = now + sessionLifetime;
+  session.timer.refresh();
   return session;
 }
 
 function releaseSession(session: LegacySession) {
-  for (const close of session.streams) close();
-  session.streams.clear();
+  legacySessions.delete(session.id);
+  clearTimeout(session.timer);
+  session.closeStream?.();
 }
 
 function makeSse(
@@ -178,7 +202,7 @@ function makeSse(
       unwatch?.();
       if (keepAlive) clearInterval(keepAlive);
       request.signal.removeEventListener("abort", close);
-      session?.streams.delete(close);
+      if (session?.closeStream === close) delete session.closeStream;
       const remaining = (liveTripStreams.get(tripId) ?? 1) - 1;
       if (remaining) liveTripStreams.set(tripId, remaining);
       else {
@@ -204,6 +228,15 @@ function makeSse(
         return new Response(null, { status: 401, headers: responseHeaders });
       }
     }
+    if (session) {
+      // A DELETE or idle timeout can race the asynchronous listener setup.
+      if (!legacySessions.has(session.id)) {
+        close();
+        return new Response(null, { status: 404, headers: responseHeaders });
+      }
+      session.closeStream?.();
+      session.closeStream = close;
+    }
     const stream = new ReadableStream<Uint8Array>({
       start(streamController) {
         controller = streamController;
@@ -217,19 +250,11 @@ function makeSse(
           if (!closed) streamController.enqueue(encoder.encode(": keepalive\n\n"));
         }, 20_000);
         request.signal.addEventListener("abort", close, { once: true });
-        session?.streams.add(close);
         if (request.signal.aborted) close();
       },
       cancel: close,
     });
-    return new Response(stream, {
-      headers: {
-        ...responseHeaders,
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "X-Accel-Buffering": "no",
-        Connection: "keep-alive",
-      },
-    });
+    return new Response(stream, { headers: streamHeaders });
   });
 }
 
@@ -244,96 +269,93 @@ async function dispatch(
 ): Promise<Response> {
   const id = body.id ?? null;
   const params = body.params ?? {};
-  const complete = <T extends object>(value: T) => ({
-    ...(modern ? { resultType: "complete" } : {}),
-    ...value,
-  });
-  const success = (value: unknown) => json({ jsonrpc: "2.0", id, result: value });
+  const tools = tripId ? tripTools : bootstrapTools;
+  const success = (result: object) => json({ jsonrpc: "2.0", id, result });
+  const toolResult = (value: unknown, isError: boolean) =>
+    success({
+      ...(modern ? { resultType: "complete" } : {}),
+      content: [{ type: "text", text: JSON.stringify(value) }],
+      ...(isError ? { isError: true } : { structuredContent: value }),
+    });
+  const cacheable = (result: object) =>
+    success(
+      modern ? { resultType: "complete", ttlMs: 0, cacheScope: "private", ...result } : result,
+    );
   try {
     switch (body.method) {
       case "server/discover":
         if (!modern) break;
-        return success({
-          resultType: "complete",
+        return cacheable({
           supportedVersions,
-          capabilities: resourceCapabilities(tripId, true),
+          capabilities: resourceCapabilities(tripId),
           _meta: { "io.modelcontextprotocol/serverInfo": serverInfo },
         });
       case "initialize":
         if (modern) break;
         return success({
           protocolVersion: legacyVersion,
-          capabilities: resourceCapabilities(tripId, false),
+          capabilities: resourceCapabilities(tripId),
           serverInfo,
         });
+      case "ping":
+        if (modern) break;
+        return success({});
       case "tools/list":
-        return success(complete({ tools: tools(tripId) }));
+        return cacheable({ tools });
       case "tools/call": {
-        if (typeof params.name !== "string" || !Object.hasOwn(externalMethods, params.name)) {
-          return rpcError(id, -32602, "Unknown tool name");
+        const tool = tools.find(({ name }) => name === params.name);
+        if (!tool) return rpcError(id, -32602, "Unknown tool name");
+        const args = params.arguments;
+        if (args !== undefined && (!args || typeof args !== "object" || Array.isArray(args))) {
+          return rpcError(id, -32602, "Tool arguments must be an object");
         }
-        const name = params.name as ExternalMethod;
-        if (
-          (tripId === null && name !== "trip.create" && name !== "place.search") ||
-          (tripId !== null && name === "trip.create")
-        ) {
-          return rpcError(id, -32601, "Tool not available at this endpoint");
-        }
-        const value = await executeExternalMethod(name, params.arguments ?? {}, {
+        const value = await executeExternalMethod(tool.name, args ?? {}, {
           tripId,
           credentialId: access?.id ?? null,
           clientAddress,
           baseUrl: access?.origin ?? new URL(request.url).origin,
         });
-        const result = externalResults[name].parse(value);
-        return success(
-          complete({
-            content: [{ type: "text", text: JSON.stringify(result) }],
-            structuredContent: result,
-          }),
-        );
+        return toolResult(value, false);
       }
       case "resources/list":
-        return success(
-          complete({
-            resources: tripId
-              ? [
-                  {
-                    uri: resourceUri,
-                    name: "Trip changes",
-                    mimeType: "application/json",
-                    description:
-                      "Recent changed record IDs. Use trip.read to get the current saved state.",
-                  },
-                ]
-              : [],
-          }),
-        );
+        return cacheable({
+          resources: tripId
+            ? [
+                {
+                  uri: resourceUri,
+                  name: "Trip changes",
+                  mimeType: "application/json",
+                  description:
+                    "Recent changed record IDs. Use trip.read to get the current saved state.",
+                },
+              ]
+            : [],
+        });
+      case "resources/templates/list":
+        return cacheable({ resourceTemplates: [] });
       case "resources/read": {
         if (!tripId || params.uri !== resourceUri)
-          return rpcError(id, -32004, "Resource not found");
+          return rpcError(id, modern ? -32602 : -32002, "Resource not found", { uri: params.uri });
         const unsubscribeRead = await subscribeTripChanges(tripId, () => {});
         await unsubscribeRead();
-        return success(
-          complete({
-            contents: [
-              {
-                uri: resourceUri,
-                mimeType: "application/json",
-                text: JSON.stringify({
-                  change: lastChanges.get(tripId) ?? null,
-                  readTool: "trip.read",
-                }),
-              },
-            ],
-          }),
-        );
+        return cacheable({
+          contents: [
+            {
+              uri: resourceUri,
+              mimeType: "application/json",
+              text: JSON.stringify({
+                change: lastChanges.get(tripId) ?? null,
+                readTool: "trip.read",
+              }),
+            },
+          ],
+        });
       }
       case "resources/subscribe":
       case "resources/unsubscribe":
         if (modern) break;
         if (!tripId || params.uri !== resourceUri || !session)
-          return rpcError(id, -32004, "Resource not found");
+          return rpcError(id, -32002, "Resource not found", { uri: params.uri });
         if (body.method === "resources/subscribe") {
           // Check the trip before an idle notification stream is accepted.
           const unsubscribe = await subscribeTripChanges(tripId, () => {});
@@ -342,29 +364,27 @@ async function dispatch(
         } else session.resources.delete(resourceUri);
         return success({});
       case "subscriptions/listen": {
-        if (!modern) break;
-        const notifications = params.notifications;
-        if (
-          !tripId ||
-          typeof notifications !== "object" ||
-          notifications === null ||
-          !Array.isArray(
-            (notifications as { resourceSubscriptions?: unknown }).resourceSubscriptions,
-          ) ||
-          !(notifications as { resourceSubscriptions: unknown[] }).resourceSubscriptions.includes(
-            resourceUri,
-          )
-        ) {
-          return rpcError(id, -32602, "A trip change resource subscription is required");
-        }
+        if (!modern || !tripId) break;
+        const filter = subscriptionFilter.safeParse(params.notifications);
+        if (!filter.success) return rpcError(id, -32602, "Invalid subscription filter");
+        const subscribed = filter.data.resourceSubscriptions?.includes(resourceUri);
+        const _meta = { "io.modelcontextprotocol/subscriptionId": id };
         const acknowledgement = {
           jsonrpc: "2.0",
           method: "notifications/subscriptions/acknowledged",
           params: {
-            _meta: { "io.modelcontextprotocol/subscriptionId": id },
-            notifications: { resourceSubscriptions: [resourceUri] },
+            _meta,
+            notifications: subscribed ? { resourceSubscriptions: [resourceUri] } : {},
           },
         };
+        if (!subscribed) {
+          // No matching notification can arrive. End the stream without opening the trip.
+          const end = { jsonrpc: "2.0", id, result: { resultType: "complete", _meta } };
+          return new Response(
+            `data: ${JSON.stringify(acknowledgement)}\n\ndata: ${JSON.stringify(end)}\n\n`,
+            { headers: streamHeaders },
+          );
+        }
         return await makeSse(
           request,
           tripId,
@@ -373,7 +393,7 @@ async function dispatch(
             send({
               jsonrpc: "2.0",
               method: "notifications/resources/updated",
-              params: { uri: resourceUri, _meta: { "io.modelcontextprotocol/subscriptionId": id } },
+              params: { uri: resourceUri, _meta },
             }),
           acknowledgement,
         );
@@ -381,6 +401,13 @@ async function dispatch(
     }
     return rpcError(id, -32601, "Method not found", undefined, modern ? 404 : 200);
   } catch (error) {
+    if (body.method === "tools/call" && error instanceof ExternalError) {
+      // Only successful calls match the tool's outputSchema.
+      return toolResult(
+        { code: errorCodes[error.code], message: error.message, data: error.data },
+        true,
+      );
+    }
     return externalError(id, error);
   }
 }
@@ -403,14 +430,12 @@ async function handleMcpRequestInternal(
     }
     if (request.method === "DELETE") {
       releaseSession(session);
-      legacySessions.delete(request.headers.get("mcp-session-id") ?? "");
       return new Response(null, { status: 204, headers: responseHeaders });
     }
     if (!tripId || !request.headers.get("accept")?.includes("text/event-stream")) {
       return new Response(null, { status: 405, headers: responseHeaders });
     }
     try {
-      releaseSession(session);
       return await makeSse(
         request,
         tripId,
@@ -496,11 +521,12 @@ async function handleMcpRequestInternal(
       }
       const key = randomUUID();
       const session: LegacySession = {
+        id: key,
         tripId,
         credentialId: access?.id ?? null,
         resources: new Set(),
-        streams: new Set(),
-        expires: Date.now() + 30 * 60_000,
+        expires: Date.now() + sessionLifetime,
+        timer: setTimeout(() => releaseSession(session), sessionLifetime).unref(),
       };
       legacySessions.set(key, session);
       const result = await dispatch(request, body, tripId, clientAddress, false, access, session);
@@ -527,19 +553,11 @@ async function handleMcpRequestInternal(
       400,
     );
   }
-  const meta = body.params?._meta;
-  const metadata = meta as Record<string, unknown> | undefined;
-  const clientInfo = metadata?.["io.modelcontextprotocol/clientInfo"];
-  const clientCapabilities = metadata?.["io.modelcontextprotocol/clientCapabilities"];
+  const metadata = requestMeta.safeParse(body.params?._meta);
+  if (!metadata.success)
+    return rpcError(id, -32602, "Invalid MCP request metadata", undefined, 400);
   if (
-    !metadata ||
-    Array.isArray(metadata) ||
-    metadata["io.modelcontextprotocol/protocolVersion"] !== version ||
-    (clientInfo !== undefined &&
-      (typeof clientInfo !== "object" || clientInfo === null || Array.isArray(clientInfo))) ||
-    typeof clientCapabilities !== "object" ||
-    clientCapabilities === null ||
-    Array.isArray(clientCapabilities) ||
+    metadata.data["io.modelcontextprotocol/protocolVersion"] !== version ||
     request.headers.get("mcp-method") !== body.method ||
     ((body.method === "tools/call" || body.method === "resources/read") &&
       decodeHeader(request.headers.get("mcp-name")) !==
