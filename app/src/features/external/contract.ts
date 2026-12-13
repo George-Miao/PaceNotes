@@ -57,21 +57,21 @@ export const paymentInputSchema = z.object({
 });
 
 const readSelector = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("snapshot") }),
-  z.object({
+  z.strictObject({ kind: z.literal("snapshot") }),
+  z.strictObject({
     kind: z.literal("items"),
     dayId: date.nullable().optional(),
     type: z.enum(["place", "note", "reservation", "lodging", "transport"]).optional(),
     ...page,
   }),
-  z.object({ kind: z.literal("item"), id: recordId }),
-  z.object({ kind: z.literal("tripmates"), ...page }),
-  z.object({ kind: z.literal("tripmate"), id: financialIdSchema }),
-  z.object({ kind: z.literal("expenses"), date: date.nullable().optional(), ...page }),
-  z.object({ kind: z.literal("expense"), id: financialIdSchema }),
-  z.object({ kind: z.literal("payments"), ...page }),
-  z.object({ kind: z.literal("payment"), id: financialIdSchema }),
-  z.object({ kind: z.literal("finance") }),
+  z.strictObject({ kind: z.literal("item"), id: recordId }),
+  z.strictObject({ kind: z.literal("tripmates"), ...page }),
+  z.strictObject({ kind: z.literal("tripmate"), id: financialIdSchema }),
+  z.strictObject({ kind: z.literal("expenses"), date: date.nullable().optional(), ...page }),
+  z.strictObject({ kind: z.literal("expense"), id: financialIdSchema }),
+  z.strictObject({ kind: z.literal("payments"), ...page }),
+  z.strictObject({ kind: z.literal("payment"), id: financialIdSchema }),
+  z.strictObject({ kind: z.literal("finance") }),
 ]);
 
 const tripPatch = z.object({
@@ -151,7 +151,7 @@ export const externalMethods = {
     query: z.string().trim().min(1).max(200),
     language: tripLanguageSchema.optional(),
   }),
-  "trip.read": z.object({ select: readSelector }),
+  "trip.read": z.strictObject({ select: readSelector }),
   "trip.update": z.object({ expected, patch: tripPatch }),
   "trip.setDates": z.object({ expected, startDate: date, endDate: date }),
   "trip.changeCurrency": z.object({ expected, currency: currencySchema }),

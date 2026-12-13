@@ -30,6 +30,12 @@ test("JSON-RPC creates once and reports browser edits by record ID", async ({
   const first = await rpc("trip.create", create);
   const tripId: string = first.result.id;
   expect((await rpc("trip.create", create)).result.id).toBe(tripId);
+  const typo = await rpc(
+    "trip.read",
+    { select: { kind: "items", dayID: create.startDate } },
+    tripId,
+  );
+  expect(typo.error.code).toBe(-32602);
   const item = {
     id: crypto.randomUUID(),
     type: "place",
