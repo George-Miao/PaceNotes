@@ -4,7 +4,15 @@ import { hocuspocus, syncSessions } from "../../src/sync/hocuspocus";
 
 type ClientConnection = ReturnType<typeof hocuspocus.handleConnection>;
 
-const connections = new Map<string, ClientConnection>();
+const connections = new WeakMap<Request, ClientConnection>();
+
+function closeConnection(request: Request, code = 1000, reason = "") {
+  const connection = connections.get(request);
+  if (!connection) return;
+  connections.delete(request);
+  connection.handleClose({ code, reason });
+  syncSessions.close(request);
+}
 
 export default defineWebSocketHandler({
   upgrade: (request) => syncSessions.upgrade(request),
@@ -14,8 +22,7 @@ export default defineWebSocketHandler({
       peer.context?.webAccountId,
       (code, reason) => {
         peer.close(code, reason);
-        connections.get(peer.id)?.handleClose({ code, reason });
-        connections.delete(peer.id);
+        closeConnection(peer.request, code, reason);
       },
     );
     if (!attached) return;
@@ -23,20 +30,17 @@ export default defineWebSocketHandler({
       peer.websocket as unknown as WebSocketLike,
       peer.request,
     );
-    connections.set(peer.id, connection);
+    connections.set(peer.request, connection);
   },
   message(peer, message) {
-    connections.get(peer.id)?.handleMessage(message.uint8Array());
+    connections.get(peer.request)?.handleMessage(message.uint8Array());
   },
   close(peer, details) {
-    syncSessions.detach(peer.request);
-    connections.get(peer.id)?.handleClose({ code: details.code, reason: details.reason });
-    connections.delete(peer.id);
+    closeConnection(peer.request, details.code, details.reason);
   },
   error(peer) {
-    syncSessions.detach(peer.request);
-    connections.get(peer.id)?.handleClose({ code: 1011, reason: "WebSocket error" });
-    connections.delete(peer.id);
+    closeConnection(peer.request, 1011, "WebSocket error");
+    peer.close(1011, "WebSocket error");
     console.error("Hocuspocus WebSocket error");
   },
 });

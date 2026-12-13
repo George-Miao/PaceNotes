@@ -1,5 +1,6 @@
 import type {
   beforeHandleMessagePayload,
+  connectedPayload,
   Extension,
   onAuthenticatePayload,
 } from "@hocuspocus/server";
@@ -7,9 +8,12 @@ import { sql } from "../db/client.js";
 import { authConfig } from "../features/auth/config.server.js";
 import { getSession } from "../features/auth/session.server.js";
 
+type Disconnect = (code: number, reason: string) => void;
+
 type PeerSession = {
   accountId: string;
-  disconnect: (code: number, reason: string) => void;
+  disconnect: Disconnect | null;
+  documents: number;
   checking: boolean;
 };
 
@@ -47,14 +51,14 @@ export class WebSessions implements Extension {
     }
   }
 
-  attach(request: Request, accountId: unknown, disconnect: PeerSession["disconnect"]): boolean {
+  attach(request: Request, accountId: unknown, disconnect: Disconnect): boolean {
     if (!authConfig()) return true;
     // accountId comes from the successful upgrade's server-side peer context only.
     if (typeof accountId !== "string") {
       disconnect(sessionEnded.code, sessionEnded.reason);
       return false;
     }
-    const peer = { accountId, disconnect, checking: false };
+    const peer = { accountId, disconnect, documents: 0, checking: false };
     this.peers.set(request, peer);
     this.timer ??= setInterval(this.recheck, 2_000).unref();
     // Cover a revocation between upgrade and open, before the first document message.
@@ -62,7 +66,27 @@ export class WebSessions implements Extension {
     return true;
   }
 
-  detach(request: Request) {
+  // A socket can close while several document queues still need the session.
+  // Stop new authentication, but keep the lease and its revocation checks.
+  close(request: Request) {
+    const peer = this.peers.get(request);
+    if (!peer) return;
+    peer.disconnect = null;
+    if (peer.documents === 0) this.detach(request);
+  }
+
+  async connected({ request, connection }: connectedPayload) {
+    const peer = this.peers.get(request);
+    if (!peer) return;
+    peer.documents++;
+    connection.onClose(async () => {
+      await connection.waitForPendingMessages();
+      peer.documents--;
+      if (!peer.disconnect && peer.documents === 0) this.detach(request);
+    });
+  }
+
+  private detach(request: Request) {
     this.peers.delete(request);
     if (!this.peers.size && this.timer) {
       clearInterval(this.timer);
@@ -80,7 +104,7 @@ export class WebSessions implements Extension {
     if (this.peers.get(request) !== peer) return false;
     if (!valid) {
       this.detach(request);
-      peer.disconnect(sessionEnded.code, sessionEnded.reason);
+      peer.disconnect?.(sessionEnded.code, sessionEnded.reason);
     }
     return valid;
   }
@@ -96,24 +120,29 @@ export class WebSessions implements Extension {
     }
   };
 
-  private async require(request: Request) {
+  private async require(request: Request, operation: "connect" | "message") {
     if (!authConfig()) return;
     const peer = this.peers.get(request);
-    if (!peer || !(await this.validate(request, peer))) throw sessionEnded;
+    if (
+      !peer ||
+      !(await this.validate(request, peer)) ||
+      (operation === "connect" && !peer.disconnect)
+    )
+      throw sessionEnded;
   }
 
   onAuthenticate({ request }: onAuthenticatePayload) {
-    return this.require(request);
+    return this.require(request, "connect");
   }
 
   beforeHandleMessage({ connection }: beforeHandleMessagePayload) {
-    return this.require(connection.request);
+    return this.require(connection.request, "message");
   }
 
   async onDestroy() {
     for (const [request, peer] of this.peers) {
       this.detach(request);
-      peer.disconnect(1001, "Server shutting down");
+      peer.disconnect?.(1001, "Server shutting down");
     }
     await (await this.listener)?.unlisten();
   }
