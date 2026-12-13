@@ -170,14 +170,7 @@
 
 .allDayCell {
   top: var(--calendar-header-height);
-  display: grid;
   min-height: max(3em, var(--calendar-lodging-height));
-  min-inline-size: 0;
-  align-content: start;
-  gap: 0.25em;
-  grid-row: 2;
-  margin: 0;
-  padding: 0.375em;
   border-right: var(--line) solid var(--border);
   border-bottom: var(--line) solid var(--border);
 }

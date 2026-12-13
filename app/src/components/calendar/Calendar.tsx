@@ -498,12 +498,11 @@ export function Calendar({
           <div className={styles.endHeader} aria-hidden="true" />
           <div className={styles.allDayLabel}>{text("allDay")}</div>
           {days.map((day, dayIndex) => (
-            <fieldset
+            <div
               className={styles.allDayCell}
               data-calendar-all-day={day.id}
               key={`all-day:${day.id}`}
               style={{ gridColumn: dayIndex + 2, gridRow: 2 }}
-              aria-label={dayLabels[dayIndex]}
             >
               <AddTrigger
                 allDay
@@ -512,7 +511,7 @@ export function Calendar({
                 expanded={calendarMenu?.type === "all-day" && calendarMenu.dayId === day.id}
                 onOpen={(minute, point) => openAddActions("all-day", day.id, minute, point)}
               />
-            </fieldset>
+            </div>
           ))}
           {lodgingLayout.bars.map((bar) => {
             const lodging = bar.lodging;
