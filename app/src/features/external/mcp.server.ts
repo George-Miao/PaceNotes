@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import appPackage from "../../../package.json" with { type: "json" };
 import { type ExternalAccess, externalAccess } from "./access.server";
 import {
   ExternalError,
@@ -16,7 +17,7 @@ import { executeExternalMethod } from "./service.server";
 const modernVersion = "2026-07-28";
 const legacyVersion = "2025-11-25";
 const resourceUri = "pacenotes://trip/changes";
-const serverInfo = { name: "pacenotes", version: "0.3.1" };
+const serverInfo = { name: appPackage.name, version: appPackage.version };
 const supportedVersions = [modernVersion, legacyVersion];
 const errorCodes = {
   INVALID_PARAMS: -32602,
