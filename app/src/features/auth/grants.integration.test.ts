@@ -161,7 +161,11 @@ describe.skipIf(!database)("PostgreSQL grant authority", () => {
     const owner = await browser();
     const stranger = await browser();
     const creation = await routes.account(
-      post("/auth/account", { action: "create", name: "Owner key" }, owner.headers),
+      post(
+        "/auth/account",
+        { action: "create", name: "Owner key" },
+        { ...owner.headers, "X-PaceNotes-Action": "keys" },
+      ),
     );
     expect(creation.headers.get("cache-control")).toBe("no-store");
     const key = /<code id="issued-key"[^>]*>([^<]+)<\/code>/.exec(await creation.text())?.[1];
@@ -177,7 +181,11 @@ describe.skipIf(!database)("PostgreSQL grant authority", () => {
     if (!identity) throw new Error("Expected an active key");
     expect(identity.expiresAt - Date.now()).toBeLessThanOrEqual(30 * 86_400_000);
     await routes.account(
-      post("/auth/account", { action: "revoke", id: identity.id }, stranger.headers),
+      post(
+        "/auth/account",
+        { action: "revoke", id: identity.id },
+        { ...stranger.headers, "X-PaceNotes-Action": "keys" },
+      ),
     );
     expect(await credentials.authenticateCredential(key)).not.toBeNull();
     // Register before a transaction on a separate PostgreSQL connection commits its denial.

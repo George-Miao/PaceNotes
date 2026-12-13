@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { Icon } from "@iconify/react";
+import keyIcon from "@iconify-icons/lucide/key";
+import trashIcon from "@iconify-icons/lucide/trash-2";
 import userIcon from "@iconify-icons/lucide/user";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -8,10 +10,10 @@ import { AccountAction } from "../../components/ui/AccountAction";
 import appCss from "../../styles/app.css?url";
 import { createTripText, UiLanguageProvider } from "../trip/language";
 import { type TripLanguage, tripLanguages } from "../trip/model";
+import accountActions from "./account-actions.js?raw";
 import sheet from "./GrantPages.module.css?inline";
 import type { GrantEntry } from "./grants.server";
 
-// Account documents do not load JavaScript. Keep both actions available as HTML.
 function accountNavigation(label: string) {
   return (
     <>
@@ -85,7 +87,7 @@ function page(
         <body data-account={account ? "" : undefined}>
           {account ? (
             <UiLanguageProvider language={lang}>
-              <SiteFrame account={accountNavigation(title)}>
+              <SiteFrame account={accountNavigation(createTripText(lang)("grantAccount"))}>
                 <main>
                   <h1>{title}</h1>
                   {content}
@@ -101,6 +103,7 @@ function page(
               {content}
             </main>
           )}
+          {account && <script nonce={nonce}>{accountActions}</script>}
         </body>
       </html>,
     )}`,
@@ -116,7 +119,7 @@ function page(
         "X-Frame-Options": "DENY",
         "X-Robots-Tag": "noindex, nofollow, noarchive",
         Vary: "Cookie, Accept-Language",
-        "Content-Security-Policy": `default-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'nonce-${nonce}'; img-src 'self'; form-action 'self'${callbackOrigin ? ` ${callbackOrigin}` : ""}`,
+        "Content-Security-Policy": `default-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'nonce-${nonce}'; img-src 'self'; ${account ? `script-src 'nonce-${nonce}'; connect-src 'self'; ` : ""}form-action 'self'${callbackOrigin ? ` ${callbackOrigin}` : ""}`,
       },
     },
   );
@@ -169,85 +172,132 @@ export function consentPage(
   );
 }
 
-export function accountPage(
-  request: Request,
-  entries: GrantEntry[],
-  enabled: boolean,
-  issued: string | null,
-): Response {
+export function accountPage(request: Request, entries: GrantEntry[], enabled: boolean): Response {
   const lang = language(request);
   const text = createTripText(lang);
-  const dates = new Intl.DateTimeFormat(lang, {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "UTC",
-  });
   return page(
     lang,
-    text("grantAccount"),
+    text("grantApiKey"),
     <>
+      <p
+        role="alert"
+        hidden
+        id="key-error"
+        data-invalid={text("grantInvalidKey")}
+        data-failed={text("grantRequestFailed")}
+      />
+      <div data-key-panels="">
+        <section aria-labelledby="create-key">
+          <h2 id="create-key">{text("grantNewKey")}</h2>
+          {enabled ? (
+            <>
+              <p>{text("grantKeyScope")}</p>
+              <form method="post" action="/auth/account" data-key-action="">
+                <input type="hidden" name="action" value="create" />
+                <label>
+                  {text("grantName")}
+                  <input type="text" name="name" maxLength={100} required autoComplete="off" />
+                </label>
+                <label>
+                  {text("grantDays")}
+                  <input type="number" name="days" min="1" max="365" defaultValue="90" required />
+                </label>
+                <button type="submit" data-primary="" disabled>
+                  {text("grantNewKey")}
+                </button>
+              </form>
+              <p>{text("grantFreshness")}</p>
+            </>
+          ) : (
+            <p>{text("grantDisabled")}</p>
+          )}
+          {keyReceipt(lang, null)}
+        </section>
+        <ExistingKeys lang={lang} entries={entries} />
+      </div>
+    </>,
+    { account: true },
+  );
+}
+
+function keyReceipt(lang: TripLanguage, issued: string | null) {
+  return (
+    <div id="key-receipt" hidden={!issued} tabIndex={-1}>
       {issued && (
-        <section aria-labelledby="new-secret">
-          <h2 id="new-secret">{text("grantSecret")}</h2>
+        <>
+          <p>{createTripText(lang)("grantSecret")}</p>
           <code id="issued-key" dir="ltr">
             {issued}
           </code>
-        </section>
+        </>
       )}
-      {enabled ? (
-        <details>
-          <summary>{text("grantNewKey")}</summary>
-          <p>{text("grantKeyScope")}</p>
-          <form method="post" action="/auth/account">
-            <input type="hidden" name="action" value="create" />
-            <label>
-              {text("grantName")}
-              <input type="text" name="name" maxLength={100} required autoComplete="off" />
-            </label>
-            <label>
-              {text("grantDays")}
-              <input type="number" name="days" min="1" max="365" defaultValue="90" required />
-            </label>
-            <button type="submit" data-primary="">
-              {text("grantNewKey")}
-            </button>
-          </form>
-          <p>{text("grantFreshness")}</p>
-        </details>
-      ) : (
-        <p>{text("grantDisabled")}</p>
-      )}
-      {entries.length > 0 && (
-        <section aria-labelledby="credentials">
-          <h2 id="credentials">{text("grantCredentials")}</h2>
-          <ul>
-            {entries.map((entry) => (
+    </div>
+  );
+}
+
+function ExistingKeys({ lang, entries }: { lang: TripLanguage; entries: GrantEntry[] }) {
+  const text = createTripText(lang);
+  return (
+    <section id="key-results" aria-labelledby="credentials" tabIndex={-1}>
+      <h2 id="credentials">
+        {text(
+          entries.some((entry) => entry.redirect_uri) ? "grantCredentials" : "grantExistingKeys",
+        )}
+      </h2>
+      {entries.length > 0 ? (
+        <ul>
+          {entries.map((entry) => {
+            const expires = new Date(entry.expiresAt).toISOString();
+            const revoke = text("grantRevoke", { name: entry.name });
+            return (
               <li key={entry.id}>
-                <strong>
-                  <bdi>{entry.name}</bdi>
-                </strong>
-                {entry.redirect_uri && (
-                  <div>
-                    {text("grantRedirect")}:{" "}
-                    <code dir="ltr">{new URL(entry.redirect_uri).host}</code>
-                  </div>
-                )}
                 <div>
-                  <time dateTime={new Date(entry.expiresAt).toISOString()}>
-                    {text("grantExpires", { date: dates.format(entry.expiresAt) })}
-                  </time>
+                  <strong>
+                    <bdi>{entry.name}</bdi>
+                  </strong>
+                  {entry.redirect_uri && (
+                    <div>
+                      {text("grantRedirect")}:{" "}
+                      <code dir="ltr">{new URL(entry.redirect_uri).host}</code>
+                    </div>
+                  )}
+                  <div>
+                    {text("grantExpires")} <time dateTime={expires}>{expires}</time>
+                  </div>
                 </div>
-                <form method="post" action="/auth/account">
+                <form method="post" action="/auth/account" data-key-action="">
                   <input type="hidden" name="action" value="revoke" />
                   <input type="hidden" name="id" value={entry.id} />
-                  <button type="submit">{text("grantRevoke", { name: entry.name })}</button>
+                  <button
+                    type="submit"
+                    className="icon-button danger-icon"
+                    aria-label={revoke}
+                    title={revoke}
+                    disabled
+                  >
+                    <Icon icon={trashIcon} ssr aria-hidden="true" />
+                  </button>
                 </form>
               </li>
-            ))}
-          </ul>
-        </section>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="empty-state">
+          <Icon icon={keyIcon} ssr aria-hidden="true" />
+          <strong>{text("grantNoKeys")}</strong>
+        </div>
       )}
+    </section>
+  );
+}
+
+export function keyResults(request: Request, entries: GrantEntry[], issued: string | null): string {
+  const lang = language(request);
+  return renderToStaticMarkup(
+    <>
+      {keyReceipt(lang, issued)}
+      <ExistingKeys lang={lang} entries={entries} />
     </>,
-    { account: true },
   );
 }

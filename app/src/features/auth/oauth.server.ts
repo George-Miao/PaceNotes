@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { authConfig } from "./config.server";
-import { accountPage, consentPage, rejectionPage } from "./grant-pages.server";
+import { accountPage, consentPage, keyResults, rejectionPage } from "./grant-pages.server";
 import {
   approveClient,
   createKey,
@@ -345,8 +345,10 @@ export async function account(request: Request): Promise<Response> {
   const session = await getSession(request.headers);
   if (!session) return login(request, "/auth/account");
   const enabled = externalGrantsEnabled();
-  let issued: string | null = null;
   if (request.method === "POST") {
+    let issued: string | null = null;
+    // A document POST must never issue a key.
+    if (request.headers.get("X-PaceNotes-Action") !== "keys") return rejectionPage(request, 400);
     const fields = await form(request);
     if (fields?.get("action") === "create" && enabled) {
       const label = name.safeParse(fields.get("name"));
@@ -360,8 +362,10 @@ export async function account(request: Request): Promise<Response> {
       const selected = id.safeParse(fields.get("id"));
       if (!selected.success) return rejectionPage(request, 400);
       await revokeGrant(session.id, selected.data, config);
-      return redirect("/auth/account");
     } else return rejectionPage(request, 400);
+    return new Response(keyResults(request, await listGrants(session.id, config), issued), {
+      headers: { ...responseHeaders, "Content-Type": "text/html; charset=utf-8" },
+    });
   }
-  return accountPage(request, await listGrants(session.id, config), enabled, issued);
+  return accountPage(request, await listGrants(session.id, config), enabled);
 }

@@ -1,4 +1,4 @@
-/* Standalone, script-free documents. This sheet never enters the planner's client bundle. */
+/* Standalone documents. This sheet never enters the planner's client bundle. */
 :root {
   color-scheme: light dark;
   font:
@@ -27,17 +27,26 @@ body[data-account] {
     "Segoe UI",
     sans-serif;
 }
-main {
+body:not([data-account]) main {
   max-width: 38rem;
   margin: auto;
+}
+body:not([data-account]) main,
+[data-key-panels] > section {
   padding: clamp(1rem, 4vw, 2rem);
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 0.375rem;
 }
 body[data-account] main {
-  width: min(calc(100% - 2rem), 38rem);
-  margin-block: 2rem auto;
+  width: min(calc(100% - 2rem), 60rem);
+  margin: 2rem auto;
+}
+[data-key-panels] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  align-items: start;
+  gap: 1rem;
 }
 h1 {
   margin: 0.5rem 0;
@@ -47,14 +56,9 @@ h2 {
   margin: 0;
   font-size: 1.16rem;
 }
-details,
-section {
-  margin-top: 1.75rem;
-}
-summary {
-  width: fit-content;
-  color: var(--link);
-  cursor: pointer;
+[data-key-panels] > section > :last-child,
+[data-key-panels] > section > p:last-of-type {
+  margin-bottom: 0;
 }
 p {
   margin: 0.5rem 0 1rem;
@@ -84,7 +88,7 @@ label {
   font-weight: 600;
 }
 :where(main) input,
-:where(main) button {
+:where(main) button:not(:global(.icon-button)) {
   font: inherit;
   color: inherit;
   background: var(--panel);
@@ -115,11 +119,12 @@ ul {
   margin: 0;
   padding: 0;
 }
-li {
+[data-key-panels] li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
   margin-block: 1rem;
-}
-li form {
-  margin-top: 0.35rem;
 }
 code[id] {
   display: block;

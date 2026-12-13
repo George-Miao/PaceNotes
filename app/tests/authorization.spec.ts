@@ -5,7 +5,8 @@ import { expect, test } from "@playwright/test";
 import WebSocket from "ws";
 import { listenLocal, startTestIssuer } from "./support/identity-provider";
 
-test.use({ trace: "off" });
+const browserTimeZone = "Asia/Kathmandu";
+test.use({ trace: "off", timezoneId: browserTimeZone });
 
 // The regular browser suite uses a server with sign-in disabled. This test starts a
 // separate configured server against the test database and signs in through a real browser.
@@ -76,22 +77,39 @@ test("credentials protect external reads, expire on revocation, and never replac
     const request = page.context().request;
     const form = { action: "create", name: "Automation test", days: "1" };
     const csrf = await request.post(`${origin}/auth/account`, {
-      headers: { Origin: "https://unrelated.invalid" },
+      headers: { Origin: "https://unrelated.invalid", "X-PaceNotes-Action": "keys" },
       form,
       maxRedirects: 0,
     });
     expect(csrf.status()).toBe(403);
-    await expect(page.getByRole("textbox", { name: "Key name" })).toBeHidden();
-    await page.locator("summary").filter({ hasText: "Create an API key" }).click();
-    await page.getByRole("textbox", { name: "Key name" }).fill(form.name);
-    await page.getByRole("spinbutton", { name: "Valid for (days)" }).fill(form.days);
-    await page
-      .locator("form")
-      .getByRole("button", { name: "Create an API key", exact: true })
-      .click();
-    const key = (await page.locator("#issued-key").innerText()).trim();
+    const createKeys = page.getByRole("region", { name: "Create an API key" });
+    const existingKeys = page.getByRole("region", { name: "Existing API keys" });
+    await expect(existingKeys.getByText("No API keys yet.")).toBeVisible();
+    await createKeys.getByRole("textbox", { name: "Key name" }).fill(form.name);
+    await createKeys.getByRole("spinbutton", { name: "Valid for (days)" }).fill(form.days);
+    const posted = page.waitForRequest(
+      (r) => r.url() === `${origin}/auth/account` && r.method() === "POST",
+    );
+    await createKeys.getByRole("button", { name: "Create an API key", exact: true }).click();
+    expect((await posted).resourceType()).toBe("fetch");
+    const key = (await createKeys.locator("#issued-key").innerText()).trim();
     if (!key) throw new Error("Account page did not show the new key");
-    await page.goto(`${origin}/auth/account`);
+    const keyEntry = existingKeys.getByText(form.name, { exact: true });
+    await expect(keyEntry).toHaveCount(1);
+    await expect(existingKeys.getByRole("button", { name: `Revoke ${form.name}` })).toBeEnabled();
+    const expiry = existingKeys.locator("time");
+    const instant = await expiry.getAttribute("datetime");
+    if (!instant) throw new Error("Missing key expiration");
+    const localClock = new Intl.DateTimeFormat("en", {
+      timeZone: browserTimeZone,
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(Date.parse(instant));
+    await expect(expiry).toContainText(localClock);
+    const reloaded = await page.reload();
+    expect(reloaded?.request().method()).toBe("GET");
+    await expect(keyEntry).toHaveCount(1);
+    await expect(expiry).toContainText(localClock);
     expect((await page.content()).includes(key)).toBe(false);
     const resource = await (await http.get("/.well-known/oauth-protected-resource")).json();
     expect(resource.resource).toBe(origin);

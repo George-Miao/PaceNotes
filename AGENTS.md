@@ -38,7 +38,7 @@
 
 - Use deep modules. Keep Yjs details behind `features/collaboration/document.ts`.
 - Split oversized component files at coherent state or behavior seams. Do not add thin wrappers only to reduce line count.
-- Use Base UI (`@base-ui/react`) for interactive React menus, selects, and dialogs. Reuse the shared controls and style them with project CSS. Use native HTML on script-free account and consent pages.
+- Use Base UI (`@base-ui/react`) for interactive React menus, selects, and dialogs. Reuse the shared controls and style them with project CSS. Use native HTML on account and consent pages. Submit key changes with fetch. Keep consent pages script-free.
 - Use small radii, crisp borders, dense neutral surfaces, quiet blue accents, and white text on primary blue controls.
 - Light and dark modes follow the system. Keep WCAG 2.2 AA contrast and visible keyboard focus.
 - Desktop uses a resizable itinerary and map split. Mobile uses a draggable bottom sheet. Keep Map, List, and Split modes.
