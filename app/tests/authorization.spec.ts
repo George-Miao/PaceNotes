@@ -204,7 +204,26 @@ test("credentials protect external reads, expire on revocation, and never replac
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "API keys", exact: true })).toBeVisible();
     await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
-    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in", exact: true }).first()).toBeVisible();
+    await page.goto(`${origin}/`);
+    const navSignIn = page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Sign in" });
+    await expect(navSignIn).toBeVisible();
+    await expect(navSignIn).toHaveAttribute("href", "/auth/login?returnTo=%2F");
+    await expect(page.getByRole("main").getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Build the day. Keep the map moving." }),
+    ).toBeVisible();
+    const features = page.getByRole("region", { name: "Features" });
+    await expect(features.getByRole("heading")).toHaveText([
+      "Map and list together",
+      "Edit together",
+      "Plan the whole day",
+      "Stay fast at scale",
+    ]);
+    await expect(page.getByRole("heading", { name: "Recent trips" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create trip" })).toHaveCount(0);
     await page.goto(
       `${origin}/auth/login?returnTo=${encodeURIComponent(new URL(tripUrl).pathname)}`,
     );

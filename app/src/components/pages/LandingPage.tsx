@@ -95,132 +95,125 @@ export function LandingPage({ access }: { access: WebAccess }) {
   };
 
   return (
-    <SiteFrame account={access === "signed-in" && <WebAccountLinks access={access} returnTo="/" />}>
+    <SiteFrame account={<WebAccountLinks access={access} returnTo="/" />}>
       <main className="landing-content">
-        {access === "anonymous" ? (
-          <section className={styles.signIn}>
-            <h1>{text("landingPlanTrip")}</h1>
-            <p>{text("webSignInCreate")}</p>
-            <a className="primary-button" href="/auth/login?returnTo=%2F">
-              {text("webSignIn")}
-            </a>
-          </section>
-        ) : (
-          <>
-            <section className="hero">
-              <div className="hero-copy">
-                <span className="eyebrow">Fast plans for real trips</span>
-                <h1>
-                  Build the day.
-                  <br />
-                  <span>Keep the map moving.</span>
-                </h1>
-                <p>
-                  PaceNotes is an open source itinerary planner for people who edit together. Put
-                  places, reservations, stays, notes, and transport in one fast schedule.
-                </p>
-                <a
-                  className="text-link"
-                  href="https://github.com/George-Miao/PaceNotes"
-                  rel="noreferrer"
-                >
-                  View on GitHub <Icon icon={arrowIcon} />
+        <section className={access === "anonymous" ? `hero ${styles.signedOutHero}` : "hero"}>
+          <div className="hero-copy">
+            <span className="eyebrow">{text("heroEyebrow")}</span>
+            <h1>
+              {text("heroHeading")}
+              <br />
+              <span>{text("heroHeadingAccent")}</span>
+            </h1>
+            <p>{text("heroDescription")}</p>
+            <div className={styles.heroActions}>
+              {access === "anonymous" && (
+                <a className={`primary-button ${styles.signIn}`} href="/auth/login?returnTo=%2F">
+                  {text("webSignIn")}
                 </a>
-              </div>
-              <div className="hero-create">
-                <form id="create" className="create-card" onSubmit={submit}>
-                  <div className="section-heading">
-                    <h2>Create a trip</h2>
-                    {access === "unconfigured" ? <span>No account needed</span> : null}
-                  </div>
-                  <div className="date-field-row">
-                    <label className="field">
-                      <span>Start date</span>
-                      <input
-                        required
-                        type="date"
-                        value={startDate}
-                        onChange={(event) => {
-                          setStartDate(event.target.value);
-                          if (event.target.value > endDate) setEndDate(event.target.value);
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>End date</span>
-                      <input
-                        required
-                        type="date"
-                        min={startDate}
-                        value={endDate}
-                        onChange={(event) => setEndDate(event.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <DestinationPicker label="Where does the trip go?" onSelect={selectDestination} />
-                  {error ? <p className="field-error">{error}</p> : null}
-                  <button
-                    type="submit"
-                    className="primary-button large-button"
-                    disabled={creating || !destination}
-                  >
-                    {creating ? "Creating trip" : "Create trip"}
-                    <Icon icon={arrowIcon} />
-                  </button>
-                  <p className="form-note">
-                    {access === "signed-in"
-                      ? text("webEditors")
-                      : "Anyone with the random trip URL can view, edit, share, or delete the trip."}
-                  </p>
-                </form>
-              </div>
-            </section>
-
-            <section id="features" className="feature-grid" aria-label="Features">
-              <article>
-                <Icon icon={mapIcon} />
-                <h2>Map and list together</h2>
-                <p>
-                  Select from the map or the itinerary. Numbered stops and route legs stay linked.
-                </p>
-              </article>
-              <article>
-                <Icon icon={usersIcon} />
-                <h2>Edit together</h2>
-                <p>Shared changes in real time.</p>
-              </article>
-              <article>
-                <Icon icon={routeIcon} />
-                <h2>Plan the whole day</h2>
-                <p>Mix places, notes, bookings, stays, and transport in one ordered schedule.</p>
-              </article>
-              <article>
-                <Icon icon={sparkIcon} />
-                <h2>Stay fast at scale</h2>
-                <p>Built for all your tripmates.</p>
-              </article>
-            </section>
-
-            <section className="recent-section" aria-labelledby="recent-title">
-              <div className="section-heading">
-                <h2 id="recent-title">Recent trips</h2>
-                <span>Stored in this browser</span>
-              </div>
-              {recent === null ? null : recent.length ? (
-                <div className="recent-list">
-                  {recent.map((trip) => (
-                    <RecentTripCard key={trip.id} trip={trip} onForget={forget} onDelete={remove} />
-                  ))}
-                </div>
-              ) : (
-                <div className="empty-state">
-                  <Icon icon={mapIcon} aria-hidden="true" />
-                  <strong>No recent trips.</strong>
-                  <p>Trips you open appear here. You can also open any shared trip URL directly.</p>
-                </div>
               )}
-            </section>
-          </>
+              <a
+                className="text-link"
+                href="https://github.com/George-Miao/PaceNotes"
+                rel="noreferrer"
+              >
+                {text("heroGithub")} <Icon icon={arrowIcon} />
+              </a>
+            </div>
+          </div>
+          {access !== "anonymous" && (
+            <div className="hero-create">
+              <form id="create" className="create-card" onSubmit={submit}>
+                <div className="section-heading">
+                  <h2>Create a trip</h2>
+                  {access === "unconfigured" ? <span>No account needed</span> : null}
+                </div>
+                <div className="date-field-row">
+                  <label className="field">
+                    <span>Start date</span>
+                    <input
+                      required
+                      type="date"
+                      value={startDate}
+                      onChange={(event) => {
+                        setStartDate(event.target.value);
+                        if (event.target.value > endDate) setEndDate(event.target.value);
+                      }}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>End date</span>
+                    <input
+                      required
+                      type="date"
+                      min={startDate}
+                      value={endDate}
+                      onChange={(event) => setEndDate(event.target.value)}
+                    />
+                  </label>
+                </div>
+                <DestinationPicker label="Where does the trip go?" onSelect={selectDestination} />
+                {error ? <p className="field-error">{error}</p> : null}
+                <button
+                  type="submit"
+                  className="primary-button large-button"
+                  disabled={creating || !destination}
+                >
+                  {creating ? "Creating trip" : "Create trip"}
+                  <Icon icon={arrowIcon} />
+                </button>
+                <p className="form-note">
+                  {access === "signed-in"
+                    ? text("webEditors")
+                    : "Anyone with the random trip URL can view, edit, share, or delete the trip."}
+                </p>
+              </form>
+            </div>
+          )}
+        </section>
+        <section id="features" className="feature-grid" aria-label={text("featuresLabel")}>
+          <article>
+            <Icon icon={mapIcon} />
+            <h2>{text("featureMapTitle")}</h2>
+            <p>{text("featureMapDetail")}</p>
+          </article>
+          <article>
+            <Icon icon={usersIcon} />
+            <h2>{text("featureEditTitle")}</h2>
+            <p>{text("featureEditDetail")}</p>
+          </article>
+          <article>
+            <Icon icon={routeIcon} />
+            <h2>{text("featureDayTitle")}</h2>
+            <p>{text("featureDayDetail")}</p>
+          </article>
+          <article>
+            <Icon icon={sparkIcon} />
+            <h2>{text("featureScaleTitle")}</h2>
+            <p>{text("featureScaleDetail")}</p>
+          </article>
+        </section>
+
+        {access !== "anonymous" && (
+          <section className="recent-section" aria-labelledby="recent-title">
+            <div className="section-heading">
+              <h2 id="recent-title">Recent trips</h2>
+              <span>Stored in this browser</span>
+            </div>
+            {recent === null ? null : recent.length ? (
+              <div className="recent-list">
+                {recent.map((trip) => (
+                  <RecentTripCard key={trip.id} trip={trip} onForget={forget} onDelete={remove} />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <Icon icon={mapIcon} aria-hidden="true" />
+                <strong>No recent trips.</strong>
+                <p>Trips you open appear here. You can also open any shared trip URL directly.</p>
+              </div>
+            )}
+          </section>
         )}
       </main>
     </SiteFrame>
