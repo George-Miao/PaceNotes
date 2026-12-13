@@ -56,12 +56,7 @@ test("credentials protect external reads, expire on revocation, and never replac
       })
       .toBe(200);
     const tripId = randomBytes(16).toString("base64url");
-    for (const path of [
-      "/mcp/v1/bootstrap",
-      `/mcp/v1/trips/${tripId}`,
-      "/api/v1/events",
-      "/api/v1/openrpc.json",
-    ]) {
+    for (const path of ["/mcp", "/api/v1/events", "/api/v1/openrpc.json"]) {
       const response = await http.get(path, { headers: { Authorization: `Bearer ${tripId}` } });
       expect(response.status()).toBe(401);
       expect(response.headers()["www-authenticate"]).toContain(
@@ -324,7 +319,7 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
       expect((await visitor.content()).includes("Private member record")).toBe(false);
-      expect((await http.get(`/mcp/v1/trips/${trip}`)).status()).toBe(401);
+      expect((await http.get("/mcp")).status()).toBe(401);
       await visible.uncheck();
       await expect(visible).toBeEnabled();
       await expect(itinerary).toHaveCount(0, { timeout: 20_000 });
@@ -364,7 +359,7 @@ test("credentials protect external reads, expire on revocation, and never replac
       expect(sse.status).toBe(200);
       const endOfEvents = sse.text();
       const mcpVersion = "2025-11-25";
-      const mcpPath = `/mcp/v1/trips/${trip}`;
+      const mcpPath = "/mcp";
       const mcpRead = (credential?: string) => {
         const version = "2026-07-28";
         const name = "trip.read";
@@ -387,7 +382,7 @@ test("credentials protect external reads, expire on revocation, and never replac
                 "io.modelcontextprotocol/clientCapabilities": {},
               },
               name,
-              arguments: { select: { kind: "snapshot" } },
+              arguments: { tripId: trip, select: { kind: "snapshot" } },
             },
           },
         });
@@ -417,6 +412,16 @@ test("credentials protect external reads, expire on revocation, and never replac
         data: { jsonrpc: "2.0", id: 2, method: "tools/list" },
       });
       expect(wrongClient.status()).toBe(404);
+      const subscription = await http.post(mcpPath, {
+        headers: { ...headers, "Mcp-Session-Id": sessionId },
+        data: {
+          jsonrpc: "2.0",
+          id: 3,
+          method: "resources/subscribe",
+          params: { uri: `pacenotes://trip/${trip}/changes` },
+        },
+      });
+      expect(await subscription.json()).toMatchObject({ id: 3, result: {} });
       const notices = await fetch(origin + mcpPath, {
         headers: { ...headers, "Mcp-Session-Id": sessionId },
         signal: AbortSignal.timeout(30_000),

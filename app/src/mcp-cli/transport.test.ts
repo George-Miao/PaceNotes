@@ -7,7 +7,7 @@ import { createMcpTransport } from "./transport";
 
 const origin = "https://notes.example";
 const trip = "a-sensitive-trip-capability";
-const endpoint = new URL(`/mcp/v1/trips/${trip}`, origin);
+const endpoint = new URL("/mcp", origin);
 const metadataPath = "/.well-known/oauth-protected-resource";
 const resource = { resource: origin, authorization_servers: [origin] };
 const server = {
@@ -19,7 +19,15 @@ const server = {
   authorization_response_iss_parameter_supported: true,
 };
 const signal = new AbortController().signal;
-const input = { method: "POST", body: '{"jsonrpc":"2.0","id":1,"method":"initialize"}' };
+const input = {
+  method: "POST",
+  body: JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name: "trip.read", arguments: { tripId: trip, select: { kind: "snapshot" } } },
+  }),
+};
 
 function challenge(metadata = `${origin}${metadataPath}`) {
   return new Response(null, {
@@ -188,12 +196,15 @@ describe("stdio remote authorization", () => {
         const at = new URL(String(url));
         const auth = new Headers(init?.headers).get("Authorization");
         if (at.pathname === endpoint.pathname) {
+          expect(at.href).toBe(endpoint.href);
+          expect(init?.body).toBe(input.body);
           remote.push(auth);
           if (!auth || (revoked && auth === "Bearer access-1")) return challenge();
           return Response.json({ result: "ok" });
         }
         expect(at.origin).toBe(origin);
         expect(at.href).not.toContain(trip);
+        expect(String(init?.body)).not.toContain(trip);
         expect(auth).toBeNull();
         expect(init?.redirect).toBe("error");
         if (at.pathname === metadataPath) return Response.json(resource);

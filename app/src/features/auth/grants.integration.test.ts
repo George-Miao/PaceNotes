@@ -145,7 +145,7 @@ describe.skipIf(!database)("PostgreSQL grant authority", () => {
         }),
       );
     expect((await redeem({ redirect_uri: otherUri })).status).toBe(400);
-    expect((await redeem({ resource: `${origin}/mcp/v1/trips/unknown` })).status).toBe(400);
+    expect((await redeem({ resource: `${origin}/mcp` })).status).toBe(400);
     expect((await redeem({ code_verifier: "z".repeat(43) })).status).toBe(400);
     const exchanges = await Promise.all([redeem(), redeem()]);
     expect(exchanges.map((response) => response.status).sort()).toEqual([200, 400]);

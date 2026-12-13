@@ -4,13 +4,13 @@ import { z } from "zod";
 import contract from "../../../openrpc.json" with { type: "json" };
 import {
   accept,
+  changesUri,
   connect,
   createTrip,
   legacy,
   mcpServer,
   meta,
   modern,
-  uri,
 } from "../../../tests/support/mcp";
 
 const headers = {
@@ -50,63 +50,91 @@ async function rejected(
 describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("PaceNotes MCP over HTTP", () => {
   const origin = mcpServer();
   function post(body: BodyInit, overrides: Record<string, string> = {}, suffix = "") {
-    return fetch(`${origin()}/mcp/v1/bootstrap${suffix}`, {
+    return fetch(`${origin()}/mcp${suffix}`, {
       method: "POST",
       headers: { ...headers, ...overrides },
       body,
     });
   }
+  it("serves MCP only at /mcp, not at the old bootstrap or trip paths", async () => {
+    const id = randomBytes(16).toString("base64url");
+    for (const suffix of ["/v1/bootstrap", `/v1/trips/${id}`]) {
+      const response = await post(JSON.stringify(list), {}, suffix);
+      expect(response.status).toBe(404);
+      await response.body?.cancel();
+    }
+  });
+
   for (const version of [modern, legacy] as const) {
-    it(`publishes only callable tools and the correct input fields for ${version}`, async () => {
-      const trip = await createTrip(origin());
-      const bootstrap = await connect(origin(), version);
-      const client = await connect(origin(), version, trip);
-      for (const endpoint of [bootstrap, client]) {
-        const result = await endpoint.rpc("tools/list");
-        if (version === modern)
-          expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private" });
-        else expect(Object.keys(result)).toEqual(["tools"]);
-        const tools = z.array(tool).parse(result.tools);
-        const methods = contract.methods.filter((method) =>
-          endpoint === bootstrap ? !method["x-requires-trip"] : method.name !== "trip.create",
+    it(`publishes all tools and requires tripId only for trip operations with ${version}`, async () => {
+      const client = await connect(origin(), version);
+      const result = await client.rpc("tools/list");
+      if (version === modern)
+        expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private" });
+      else expect(Object.keys(result)).toEqual(["tools"]);
+      const tools = z.array(tool).parse(result.tools);
+      expect(tools.map(({ name }) => name).sort()).toEqual(
+        contract.methods.map(({ name }) => name).sort(),
+      );
+      for (const method of contract.methods) {
+        const { name, params } = method;
+        const schema = tools.find((entry) => entry.name === name)?.inputSchema;
+        if (!schema) throw new Error(`No input schema for ${name}`);
+        const extra = method["x-requires-trip"] ? ["tripId"] : [];
+        expect(Object.keys(schema.properties).sort(), name).toEqual(
+          [...extra, ...params.map((param) => param.name)].sort(),
         );
-        expect(tools.map(({ name }) => name).sort()).toEqual(
-          methods.map(({ name }) => name).sort(),
+        expect(schema.required.sort(), name).toEqual(
+          [...extra, ...params.filter((param) => param.required).map((param) => param.name)].sort(),
         );
-        for (const { name, params } of methods) {
-          const schema = tools.find((entry) => entry.name === name)?.inputSchema;
-          if (!schema) throw new Error(`No input schema for ${name}`);
-          expect(Object.keys(schema.properties).sort(), name).toEqual(
-            params.map((param) => param.name).sort(),
-          );
-          expect(schema.required.sort(), name).toEqual(
-            params
-              .filter((param) => param.required)
-              .map((param) => param.name)
-              .sort(),
-          );
-        }
-        expect(await endpoint.error("place.search", { query: "  " }, -32602)).toMatchObject({
-          issues: [{ path: "query" }],
+      }
+      expect(await client.error("place.search", { query: "  " }, -32602)).toMatchObject({
+        issues: [{ path: "query" }],
+      });
+      await client.error("place.search", { query: "Station" }, -32052);
+      for (const name of ["trip.delete", "constructor"]) {
+        const response = await client.request("tools/call", { name, arguments: {} });
+        expect(await response.json()).toMatchObject({ error: { code: -32602 } });
+      }
+      for (const args of [null, [], "not an object"]) {
+        const response = await client.request("tools/call", {
+          name: "place.search",
+          arguments: args,
         });
-        await endpoint.error("place.search", { query: "Station" }, -32052);
-        const unavailable = endpoint === bootstrap ? "trip.read" : "trip.create";
-        for (const name of ["trip.delete", "constructor", unavailable]) {
-          const response = await endpoint.request("tools/call", { name, arguments: {} });
-          expect(await response.json()).toMatchObject({ error: { code: -32602 } });
-        }
-        for (const args of [null, [], "not an object"]) {
-          const response = await endpoint.request("tools/call", {
-            name: "place.search",
-            arguments: args,
-          });
-          expect(await response.json()).toMatchObject({ error: { code: -32602 } });
-        }
+        expect(await response.json()).toMatchObject({ error: { code: -32602 } });
       }
       const missing = "pacenotes://trip/missing";
       const response = await client.request("resources/read", { uri: missing });
       expect(await response.json()).toMatchObject({
         error: { code: version === modern ? -32602 : -32002, data: { uri: missing } },
+      });
+    });
+
+    it(`selects a trip on each call and never lists private links with ${version}`, async () => {
+      const client = await connect(origin(), version);
+      const select = { kind: "snapshot" };
+      const { id: tripId } = await client.call("trip.create", {
+        idempotencyKey: randomUUID(),
+        startDate: "2027-01-01",
+        endDate: "2027-01-02",
+        destination: { placeId: "station" },
+        timeZone: "UTC",
+      });
+      const other = await createTrip(origin());
+      for (const id of [tripId, other, tripId]) {
+        const result = await client.rpc("tools/call", {
+          name: "trip.read",
+          arguments: { tripId: id, select },
+        });
+        expect(result.structuredContent).toMatchObject({ snapshot: { id } });
+      }
+      for (const invalid of [undefined, "short", null, 7, `${origin()}/trips/${tripId}`]) {
+        await client.error("trip.read", { tripId: invalid, select }, -32602);
+      }
+      await client.error("place.search", { tripId, query: "Station" }, -32602);
+      expect(await client.rpc("resources/list")).toMatchObject({ resources: [] });
+      expect(await client.rpc("resources/templates/list")).toMatchObject({
+        resourceTemplates: [{ uriTemplate: "pacenotes://trip/{tripId}/changes" }],
       });
     });
   }
@@ -136,10 +164,9 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("PaceNotes MCP ove
     expect(snapshot.title).toBe("");
   });
 
-  it("keeps the trip in the path and rejects expired, missing or misdirected sessions", async () => {
-    const trip = await createTrip(origin());
-    const scoped = await connect(origin(), legacy, trip);
-    const other = await connect(origin(), legacy, await createTrip(origin()));
+  it("rejects unknown, expired or missing sessions without closing another session", async () => {
+    const scoped = await connect(origin(), legacy);
+    const other = await connect(origin(), legacy);
     const session = scoped.session;
     if (!session) throw new Error("Missing legacy session");
     const legacyHeaders = { ...headers, "Mcp-Protocol-Version": legacy };
@@ -151,15 +178,14 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("PaceNotes MCP ove
       -32003,
       0,
     );
-    for (const target of [other.url, `${origin()}/mcp/v1/bootstrap`]) {
-      await rejected(
-        await fetch(target, { method: "POST", headers: authenticated, body }),
-        404,
-        -32003,
-        0,
-      );
-      expect((await fetch(target, { method: "DELETE", headers: authenticated })).status).toBe(404);
-    }
+    const unknown = { ...legacyHeaders, "Mcp-Session-Id": randomUUID() };
+    await rejected(
+      await fetch(scoped.url, { method: "POST", headers: unknown, body }),
+      404,
+      -32003,
+      0,
+    );
+    expect((await fetch(scoped.url, { method: "DELETE", headers: unknown })).status).toBe(404);
     expect(await scoped.rpc("ping")).toEqual({});
     expect((await fetch(scoped.url, { method: "DELETE", headers: authenticated })).status).toBe(
       204,
@@ -171,14 +197,12 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("PaceNotes MCP ove
       0,
     );
     expect(await other.rpc("ping")).toEqual({});
-    const invalid = await connect(origin(), modern, "short");
-    expect((await invalid.request("tools/list")).status).toBe(404);
     const absent = await connect(origin(), modern, randomBytes(16).toString("base64url"));
     await absent.error("trip.read", { select: { kind: "snapshot" } }, -32004);
   });
 
   it("permits only configured origins and does not cache the private endpoint", async () => {
-    const url = `${origin()}/mcp/v1/bootstrap`;
+    const url = `${origin()}/mcp`;
     const preflight = await fetch(url, {
       method: "OPTIONS",
       headers: { Origin: origin(), "Access-Control-Request-Method": "POST" },
@@ -268,6 +292,17 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("PaceNotes MCP ove
     await rejected(await call(encoded.replace("?=", "!?=")), 400, -32020, list.id);
   });
 
+  it("rejects an oversized set of subscriptions before opening any trip", async () => {
+    const client = await connect(origin(), modern);
+    const resourceSubscriptions = Array.from({ length: 33 }, () =>
+      changesUri(randomBytes(16).toString("base64url")),
+    );
+    const response = await client.request("subscriptions/listen", {
+      notifications: { resourceSubscriptions },
+    });
+    await rejected(response, 200, -32602, 1);
+  });
+
   it("does not execute a tool sent as a notification", async () => {
     const trip = await createTrip(origin());
     const client = await connect(origin(), modern, trip);
@@ -282,7 +317,7 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("PaceNotes MCP ove
         params: {
           _meta: meta,
           name,
-          arguments: { expected: versions.trip, patch: { title: "Ignored" } },
+          arguments: { tripId: trip, expected: versions.trip, patch: { title: "Ignored" } },
         },
       }),
     });
@@ -290,7 +325,7 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("PaceNotes MCP ove
     expect(await response.text()).toBe("");
     expect((await client.read({ kind: "snapshot" })).versions.trip).toBe(versions.trip);
     const malformed = await client.request("subscriptions/listen", {
-      notifications: { resourceSubscriptions: [uri, 7] },
+      notifications: { resourceSubscriptions: [changesUri(trip), 7] },
     });
     await rejected(malformed, 200, -32602, 3);
   });

@@ -3,9 +3,9 @@ import { once } from "node:events";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createTrip, legacy, type McpVersion, mcpServer, modern } from "../../../tests/support/mcp";
+import { legacy, type McpVersion, mcpServer, modern } from "../../../tests/support/mcp";
 
 const check = z.object({
   id: z.string(),
@@ -30,6 +30,10 @@ function applicable(scenario: string, { id, status, details }: z.infer<typeof ch
   if (scenario === "caching" && id === "sep-2549-prompts-list-caching-hints") {
     return details?.error?.code !== -32601;
   }
+  // There is no public trip list. The stream suite expands the template and checks a real read.
+  if (scenario === "caching" && id === "sep-2549-resources-read-caching-hints") {
+    return status !== "SKIPPED";
+  }
   if (scenario !== "server-stateless") return true;
   if (diagnosticTools.has(id) && details?.untestable) return false;
   return !(
@@ -42,7 +46,6 @@ function applicable(scenario: string, { id, status, details }: z.infer<typeof ch
 async function runScenario(url: string, version: McpVersion, scenario: string) {
   const dir = await mkdtemp(join(tmpdir(), "pacenotes-conformance-"));
   try {
-    // Raw CLI output and reports can contain the private trip URL.
     const cli = spawn(
       "conformance",
       [
@@ -93,27 +96,17 @@ async function runScenario(url: string, version: McpVersion, scenario: string) {
 
 describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("Official MCP conformance", () => {
   const origin = mcpServer();
-  let trip: string;
-  beforeAll(async () => {
-    trip = await createTrip(origin());
-  });
   for (const version of [legacy, modern] as const) {
-    for (const scope of ["bootstrap", "trip"]) {
-      const scenarios = [
-        "tools-list",
-        "dns-rebinding-protection",
-        ...(version === legacy
-          ? ["server-initialize", "server-session-lifecycle", "ping"]
-          : ["http-header-validation"]),
-        ...(scope === "trip" ? ["resources-list"] : []),
-        ...(scope === "trip" && version === modern
-          ? ["sep-2164-resource-not-found", "caching", "server-stateless"]
-          : []),
-      ];
-      it.each(scenarios)(`${version} ${scope}: %s`, { timeout: 20_000 }, async (scenario) => {
-        const path = scope === "trip" ? `trips/${trip}` : "bootstrap";
-        await runScenario(`${origin()}/mcp/v1/${path}`, version, scenario);
-      });
-    }
+    const scenarios = [
+      "tools-list",
+      "resources-list",
+      "dns-rebinding-protection",
+      ...(version === legacy
+        ? ["server-initialize", "server-session-lifecycle", "ping"]
+        : ["http-header-validation", "sep-2164-resource-not-found", "caching", "server-stateless"]),
+    ];
+    it.each(scenarios)(`${version}: %s`, { timeout: 20_000 }, async (scenario) => {
+      await runScenario(`${origin()}/mcp`, version, scenario);
+    });
   }
 });

@@ -59,7 +59,7 @@ type TransportOptions = {
   notice?: (text: string) => void;
 };
 
-/** Only the MCP transport receives the trip path. Discovery and OAuth use the origin alone. */
+/** OAuth uses the server origin. Only MCP requests carry trip data. */
 export function createMcpTransport(endpoint: URL, options: TransportOptions): McpTransport {
   const origin = endpoint.origin;
   const target = endpoint.href;

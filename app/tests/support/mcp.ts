@@ -18,7 +18,9 @@ import { listenLocal } from "./identity-provider";
 export const modern = "2026-07-28";
 export const legacy = "2025-11-25";
 export type McpVersion = typeof modern | typeof legacy;
-export const uri = "pacenotes://trip/changes";
+export function changesUri(tripId: string) {
+  return `pacenotes://trip/${tripId}/changes`;
+}
 export const meta = {
   "io.modelcontextprotocol/protocolVersion": modern,
   "io.modelcontextprotocol/clientCapabilities": {},
@@ -89,7 +91,7 @@ const failure = z.object({
 const content = z.tuple([z.object({ type: z.literal("text"), text: z.string() })]);
 
 export async function connect(origin: string, version: McpVersion, tripId?: string) {
-  const url = `${origin}/mcp/v1/${tripId ? `trips/${tripId}` : "bootstrap"}`;
+  const url = `${origin}/mcp`;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Accept: accept,
@@ -129,11 +131,15 @@ export async function connect(origin: string, version: McpVersion, tripId?: stri
       .strictObject({ jsonrpc: z.literal("2.0"), id: z.literal(id), result: reply })
       .parse(body).result;
   }
+  function tool(name: ExternalMethod, args: object) {
+    const scoped = tripId && name !== "trip.create" && name !== "place.search";
+    return rpc("tools/call", { name, arguments: scoped ? { tripId, ...args } : args });
+  }
   async function call<M extends ExternalMethod>(
     name: M,
     args: ExternalParams<M>,
   ): Promise<MethodResult<M>> {
-    const result = await rpc("tools/call", { name, arguments: args });
+    const result = await tool(name, args);
     expect(result.resultType).toBe(version === modern ? "complete" : undefined);
     expect(result.isError ?? false).toBe(false);
     const [block] = content.parse(result.content);
@@ -147,8 +153,8 @@ export async function connect(origin: string, version: McpVersion, tripId?: stri
     expect(result.kind).toBe(select.kind);
     return result as TripSelection<S>;
   }
-  async function error(name: ExternalMethod, args: unknown, code: number) {
-    const result = await rpc("tools/call", { name, arguments: args });
+  async function error(name: ExternalMethod, args: object, code: number) {
+    const result = await tool(name, args);
     expect(result.resultType).toBe(version === modern ? "complete" : undefined);
     expect(result.isError, name).toBe(true);
     expect(result).not.toHaveProperty("structuredContent");

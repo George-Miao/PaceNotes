@@ -7,6 +7,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { z } from "zod";
 import appPackage from "../../../package.json" with { type: "json" };
 import {
+  changesUri,
   connect,
   createTrip,
   legacy,
@@ -14,7 +15,6 @@ import {
   mcpServer,
   modern,
   note,
-  uri,
 } from "../../../tests/support/mcp";
 import { externalResults, tripChangeSchema } from "./contract";
 
@@ -24,13 +24,13 @@ const capabilities = { tools: {}, resources: { subscribe: true, listChanged: fal
 const cache = { resultType: "complete", ttlMs: 0, cacheScope: "private" };
 
 function startProxy(origin: string, tripId: string, version: McpVersion) {
+  const uri = changesUri(tripId);
   // A key prevents the proxy from opening a browser or using the OS credential store.
   const key = randomUUID();
   const proxy = spawn(process.execPath, ["--import", "tsx", "src/mcp-cli/index.ts"], {
     cwd: new URL("../../../", import.meta.url),
     env: {
       PACENOTES_MCP_BASE_URL: origin,
-      PACENOTES_MCP_TRIP_ID: tripId,
       PACENOTES_API_KEY: key,
     },
     timeout: 15_000,
@@ -94,39 +94,41 @@ function startProxy(origin: string, tripId: string, version: McpVersion) {
       });
     }
   }
-  async function subscribe(id: number | string) {
+  async function subscribe(id: number | string, uris = [uri]) {
     if (version === modern) {
       send(id, "subscriptions/listen", {
-        notifications: { resourceSubscriptions: ["pacenotes://trip/unknown", uri] },
+        notifications: { resourceSubscriptions: ["pacenotes://trip/unknown", ...uris] },
       });
       expect(await next("the subscription acknowledgment")).toStrictEqual({
         jsonrpc: "2.0",
         method: "notifications/subscriptions/acknowledged",
         params: {
           _meta: { "io.modelcontextprotocol/subscriptionId": id },
-          notifications: { resourceSubscriptions: [uri] },
+          notifications: { resourceSubscriptions: uris },
         },
       });
     } else {
-      expect(await rpc(id, "resources/subscribe", { uri })).toStrictEqual({});
+      for (const uri of uris) {
+        expect(await rpc(id, "resources/subscribe", { uri })).toStrictEqual({});
+      }
     }
   }
   async function snapshot(id: number) {
     const result = await rpc(id, "tools/call", {
       name: "trip.read",
-      arguments: { select: { kind: "snapshot" } },
+      arguments: { tripId, select: { kind: "snapshot" } },
     });
     const read = externalResults["trip.read"].parse(result.structuredContent);
     if (read.kind !== "snapshot") throw new Error("Expected a trip snapshot");
     expect(read.snapshot.id === tripId, "The proxy read a different trip").toBe(true);
     return read.snapshot;
   }
-  async function updated(id: number | string) {
+  async function updated(id: number | string, expectedUri = uri) {
     const _meta = { "io.modelcontextprotocol/subscriptionId": id };
     expect(await next("the change notice")).toStrictEqual({
       jsonrpc: "2.0",
       method: "notifications/resources/updated",
-      params: version === modern ? { uri, _meta } : { uri },
+      params: version === modern ? { uri: expectedUri, _meta } : { uri: expectedUri },
     });
   }
   async function close() {
@@ -139,7 +141,7 @@ function startProxy(origin: string, tripId: string, version: McpVersion) {
   return { discover, subscribe, snapshot, updated, send, rpc, next, close };
 }
 
-function changes(result: Record<string, unknown>, version: McpVersion) {
+function changes(result: Record<string, unknown>, version: McpVersion, uri: string) {
   const [resource] = z.tuple([z.object({ text: z.string() })]).parse(result.contents);
   expect(result).toStrictEqual({
     ...(version === modern ? cache : {}),
@@ -177,10 +179,34 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("MCP stdio proxy",
   });
 
   for (const version of [modern, legacy] as const) {
+    it(`tracks two trips on one ${version} connection`, { timeout: 20_000 }, async () => {
+      const first = await createTrip(origin());
+      const second = await createTrip(origin());
+      const proxy = startProxy(origin(), first, version);
+      await proxy.discover();
+      await proxy.subscribe(2, [changesUri(first), changesUri(second)]);
+      const editor = await connect(origin(), version, first);
+      const other = await connect(origin(), version, second);
+      await editor.call("item.create", { idempotencyKey: randomUUID(), item: note() });
+      await proxy.updated(2);
+      if (version === legacy) {
+        await proxy.rpc(3, "resources/unsubscribe", { uri: changesUri(first) });
+        await editor.call("item.create", { idempotencyKey: randomUUID(), item: note() });
+      }
+      const item = note();
+      await other.call("item.create", { idempotencyKey: randomUUID(), item });
+      await proxy.updated(2, changesUri(second));
+      const result = await proxy.rpc(4, "resources/read", { uri: changesUri(second) });
+      expect(changes(result, version, changesUri(second))?.items).toEqual([item.id]);
+      await proxy.close();
+    });
+
     it(`isolates live trip changes with ${version}`, { timeout: 20_000 }, async () => {
       const tripId = await createTrip(origin());
+      const uri = changesUri(tripId);
       const editor = await connect(origin(), version, tripId);
-      const other = await connect(origin(), version, await createTrip(origin()));
+      const otherTrip = await createTrip(origin());
+      const other = await connect(origin(), version, otherTrip);
       const first = await editor.call("item.create", {
         idempotencyKey: randomUUID(),
         item: note(),
@@ -197,7 +223,7 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("MCP stdio proxy",
 
       // The first snapshot includes earlier edits. The change stream must not repeat them.
       await other.call("item.create", { idempotencyKey: randomUUID(), item: note() });
-      expect(changes(await proxy.rpc(4, "resources/read", { uri }), version)).toBeNull();
+      expect(changes(await proxy.rpc(4, "resources/read", { uri }), version, uri)).toBeNull();
       const item = note({ details: "Meet at the east entrance." });
       await editor.call("item.create", { idempotencyKey: randomUUID(), item });
       await proxy.updated(2);
@@ -209,8 +235,10 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("MCP stdio proxy",
         expenses: [],
         payments: [],
       };
-      expect(changes(await proxy.rpc(5, "resources/read", { uri }), version)).toEqual(created);
-      expect(changes(await other.rpc("resources/read", { uri }), version)).toBeNull();
+      expect(changes(await proxy.rpc(5, "resources/read", { uri }), version, uri)).toEqual(created);
+      const otherUri = changesUri(otherTrip);
+      const separate = await other.rpc("resources/read", { uri: otherUri });
+      expect(changes(separate, version, otherUri)).toBeNull();
 
       const remaining = version === modern ? "second" : 8;
       if (version === modern) {
@@ -221,9 +249,7 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("MCP stdio proxy",
         await editor.call("item.create", { idempotencyKey: randomUUID(), item: note() });
       }
       // Read the next reply in sequence. An extra notice must fail the test.
-      expect(await proxy.rpc(7, "resources/list")).toMatchObject({
-        resources: [{ uri, mimeType: "application/json" }],
-      });
+      expect(await proxy.rpc(7, "resources/list")).toMatchObject({ resources: [] });
       if (version === legacy) await proxy.subscribe(remaining);
       expect((await proxy.snapshot(9)).items[item.id]?.details).toBe(item.details);
       await editor.call("item.update", {
@@ -232,7 +258,7 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("MCP stdio proxy",
         patch: { title: "Walk to the station" },
       });
       await proxy.updated(remaining);
-      expect(changes(await proxy.rpc(10, "resources/read", { uri }), version)).toEqual({
+      expect(changes(await proxy.rpc(10, "resources/read", { uri }), version, uri)).toEqual({
         ...created,
         order: false,
         items: [first.record.id],

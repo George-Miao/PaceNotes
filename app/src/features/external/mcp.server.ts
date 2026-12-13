@@ -16,7 +16,16 @@ import { executeExternalMethod } from "./service.server";
 
 const modernVersion = "2026-07-28";
 const legacyVersion = "2025-11-25";
-const resourceUri = "pacenotes://trip/changes";
+const capabilities = { tools: {}, resources: { subscribe: true, listChanged: false } };
+const resourcePrefix = "pacenotes://trip/";
+const resourceSuffix = "/changes";
+const changeTemplate = {
+  uriTemplate: `${resourcePrefix}{tripId}${resourceSuffix}`,
+  name: "Trip changes",
+  mimeType: "application/json",
+  description: "Recent changed record IDs. Use trip.read with this tripId for the saved state.",
+};
+const maxSubscriptions = 32;
 const serverInfo = { name: appPackage.name, version: appPackage.version };
 const supportedVersions = [modernVersion, legacyVersion];
 const requestMeta = z.object({
@@ -63,29 +72,35 @@ type RpcRequest = {
 type LegacySession = {
   id: string;
   credentialId: string | null;
-  tripId: string | null;
-  resources: Set<string>;
-  closeStream?: () => void;
+  trips: Set<string>;
+  stream?: {
+    add: (tripId: string) => Promise<void>;
+    remove: (tripId: string) => void;
+    close: () => void;
+  };
   expires: number;
   timer: NodeJS.Timeout;
 };
 const sessionLifetime = 30 * 60_000;
 const legacySessions = new Map<string, LegacySession>();
-const lastChanges = new Map<string, TripChange>();
-const liveTripStreams = new Map<string, number>();
+const liveTrips = new Map<string, { listeners: number; change: TripChange | null }>();
 
-const toolDefinitions = (Object.keys(externalMethods) as ExternalMethod[]).map((name) => ({
+function requiresTrip(name: ExternalMethod) {
+  return name !== "trip.create" && name !== "place.search";
+}
+
+const tripArgument = tripIdSchema.describe("The ID from the trip link or the id from trip.create.");
+const tools = (Object.keys(externalMethods) as ExternalMethod[]).map((name) => ({
   name,
   description: `${name} on a PaceNotes trip.`,
-  inputSchema: z.toJSONSchema(externalMethods[name]),
+  inputSchema: z.toJSONSchema(
+    requiresTrip(name)
+      ? externalMethods[name].extend({ tripId: tripArgument })
+      : externalMethods[name],
+  ),
   // Session-based clients require an object root even for the trip.read union.
   outputSchema: { type: "object", ...z.toJSONSchema(externalResults[name]) },
 }));
-
-const bootstrapTools = toolDefinitions.filter(
-  ({ name }) => name === "trip.create" || name === "place.search",
-);
-const tripTools = toolDefinitions.filter(({ name }) => name !== "trip.create");
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -134,11 +149,15 @@ function externalError(id: RpcId, error: unknown): Response {
   return rpcError(id, -32603, "Internal error");
 }
 
-function resourceCapabilities(tripId: string | null) {
-  return {
-    tools: {},
-    ...(tripId ? { resources: { subscribe: true, listChanged: false } } : {}),
-  };
+function resourceUri(tripId: string) {
+  return `${resourcePrefix}${tripId}${resourceSuffix}`;
+}
+
+function resourceTrip(uri: unknown) {
+  if (typeof uri !== "string" || !uri.startsWith(resourcePrefix) || !uri.endsWith(resourceSuffix))
+    return null;
+  const id = tripIdSchema.safeParse(uri.slice(resourcePrefix.length, -resourceSuffix.length));
+  return id.success ? id.data : null;
 }
 
 function decodeHeader(value: string | null): string | null {
@@ -150,11 +169,7 @@ function decodeHeader(value: string | null): string | null {
   return Buffer.from(encoded, "base64").toString("utf8");
 }
 
-function sessionFor(
-  request: Request,
-  tripId: string | null,
-  access: ExternalAccess | null,
-): LegacySession | null {
+function sessionFor(request: Request, access: ExternalAccess | null): LegacySession | null {
   const key = request.headers.get("mcp-session-id");
   if (!key) return null;
   const session = legacySessions.get(key);
@@ -164,7 +179,7 @@ function sessionFor(
     releaseSession(session);
     return null;
   }
-  if (session.tripId !== tripId || session.credentialId !== (access?.id ?? null)) return null;
+  if (session.credentialId !== (access?.id ?? null)) return null;
   session.expires = now + sessionLifetime;
   session.timer.refresh();
   return session;
@@ -173,95 +188,105 @@ function sessionFor(
 function releaseSession(session: LegacySession) {
   legacySessions.delete(session.id);
   clearTimeout(session.timer);
-  session.closeStream?.();
+  session.stream?.close();
 }
 
-function makeSse(
+async function makeSse(
   request: Request,
-  tripId: string,
   access: ExternalAccess | null,
-  notify: (change: TripChange, send: (message: unknown) => void) => void,
-  initial?: unknown,
-  session?: LegacySession,
+  source: LegacySession | { trips: Set<string>; acknowledgement: { params: { _meta: object } } },
 ): Promise<Response> {
-  let sendMessage: (message: unknown) => void = () => {};
-  return subscribeTripChanges(tripId, (rawChange) => {
-    const change = tripChangeSchema.parse(rawChange);
-    lastChanges.set(tripId, change);
-    notify(change, sendMessage);
-  }).then(async (unsubscribe) => {
-    liveTripStreams.set(tripId, (liveTripStreams.get(tripId) ?? 0) + 1);
-    const encoder = new TextEncoder();
-    let closed = false;
-    let unwatch: (() => void) | undefined;
-    let keepAlive: ReturnType<typeof setInterval> | undefined;
-    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
-    const close = () => {
-      if (closed) return;
-      closed = true;
-      unwatch?.();
-      if (keepAlive) clearInterval(keepAlive);
-      request.signal.removeEventListener("abort", close);
-      if (session?.closeStream === close) delete session.closeStream;
-      const remaining = (liveTripStreams.get(tripId) ?? 1) - 1;
-      if (remaining) liveTripStreams.set(tripId, remaining);
-      else {
-        liveTripStreams.delete(tripId);
-        lastChanges.delete(tripId);
-      }
+  const { trips } = source;
+  const session = "id" in source ? source : undefined;
+  const acknowledgement = "acknowledgement" in source ? source.acknowledgement : undefined;
+  const listeners = new Map<string, () => void>();
+  const encoder = new TextEncoder();
+  let closed = false;
+  let unwatch: (() => void) | undefined;
+  let keepAlive: ReturnType<typeof setInterval> | undefined;
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  function send(message: object) {
+    controller?.enqueue(encoder.encode(`data: ${JSON.stringify(message)}\n\n`));
+  }
+  async function add(tripId: string) {
+    if (closed || listeners.has(tripId)) return;
+    const unsubscribe = await subscribeTripChanges(tripId, (change) => {
+      if (!controller || !listeners.has(tripId)) return;
+      const live = liveTrips.get(tripId);
+      if (live) live.change = tripChangeSchema.parse(change);
+      send({
+        jsonrpc: "2.0",
+        method: "notifications/resources/updated",
+        params: { uri: resourceUri(tripId), _meta: acknowledgement?.params._meta },
+      });
+    });
+    // The client can unsubscribe, replace the GET stream or delete the session during setup.
+    if (closed || !trips.has(tripId) || listeners.has(tripId)) return unsubscribe();
+    const live = liveTrips.get(tripId) ?? { listeners: 0, change: null };
+    live.listeners++;
+    liveTrips.set(tripId, live);
+    listeners.set(tripId, () => {
+      if (--live.listeners === 0) liveTrips.delete(tripId);
       void unsubscribe().catch(() => {});
-      try {
-        controller?.close();
-      } catch {
-        /* A cancelled stream is already closed. */
-      }
-    };
+    });
+  }
+  function remove(tripId: string) {
+    listeners.get(tripId)?.();
+    listeners.delete(tripId);
+  }
+  function close() {
+    if (closed) return;
+    closed = true;
+    unwatch?.();
+    clearInterval(keepAlive);
+    request.signal.removeEventListener("abort", close);
+    if (session?.stream?.close === close) delete session.stream;
+    for (const stop of listeners.values()) stop();
+    listeners.clear();
+    controller?.close();
+    controller = undefined;
+  }
+
+  if (session) {
+    session.stream?.close();
+    session.stream = { add, remove, close };
+  }
+  request.signal.addEventListener("abort", close, { once: true });
+  if (request.signal.aborted) close();
+  try {
+    for (const tripId of trips) await add(tripId);
+    if (closed) return new Response(null, { status: 404, headers: responseHeaders });
     if (access) {
-      try {
-        unwatch = await access.watch(close);
-      } catch (error) {
-        close();
-        throw error;
-      }
+      unwatch = await access.watch(close);
       if (closed) {
         unwatch();
         return new Response(null, { status: 401, headers: responseHeaders });
       }
     }
-    if (session) {
-      // A DELETE or idle timeout can race the asynchronous listener setup.
-      if (!legacySessions.has(session.id)) {
-        close();
-        return new Response(null, { status: 404, headers: responseHeaders });
-      }
-      session.closeStream?.();
-      session.closeStream = close;
-    }
     const stream = new ReadableStream<Uint8Array>({
       start(streamController) {
         controller = streamController;
-        sendMessage = (message) => {
-          if (!closed)
-            streamController.enqueue(encoder.encode(`data: ${JSON.stringify(message)}\n\n`));
-        };
-        if (initial) sendMessage(initial);
+        if (acknowledgement) send(acknowledgement);
         else streamController.enqueue(encoder.encode(": connected\n\n"));
         keepAlive = setInterval(() => {
-          if (!closed) streamController.enqueue(encoder.encode(": keepalive\n\n"));
+          streamController.enqueue(encoder.encode(": keepalive\n\n"));
         }, 20_000);
-        request.signal.addEventListener("abort", close, { once: true });
-        if (request.signal.aborted) close();
       },
-      cancel: close,
+      cancel() {
+        controller = undefined;
+        close();
+      },
     });
     return new Response(stream, { headers: streamHeaders });
-  });
+  } catch (error) {
+    close();
+    throw error;
+  }
 }
 
 async function dispatch(
   request: Request,
   body: RpcRequest,
-  tripId: string | null,
   clientAddress: string,
   modern: boolean,
   access: ExternalAccess | null,
@@ -269,7 +294,6 @@ async function dispatch(
 ): Promise<Response> {
   const id = body.id ?? null;
   const params = body.params ?? {};
-  const tools = tripId ? tripTools : bootstrapTools;
   const success = (result: object) => json({ jsonrpc: "2.0", id, result });
   const toolResult = (value: unknown, isError: boolean) =>
     success({
@@ -287,14 +311,14 @@ async function dispatch(
         if (!modern) break;
         return cacheable({
           supportedVersions,
-          capabilities: resourceCapabilities(tripId),
+          capabilities,
           _meta: { "io.modelcontextprotocol/serverInfo": serverInfo },
         });
       case "initialize":
         if (modern) break;
         return success({
           protocolVersion: legacyVersion,
-          capabilities: resourceCapabilities(tripId),
+          capabilities,
           serverInfo,
         });
       case "ping":
@@ -305,11 +329,22 @@ async function dispatch(
       case "tools/call": {
         const tool = tools.find(({ name }) => name === params.name);
         if (!tool) return rpcError(id, -32602, "Unknown tool name");
-        const args = params.arguments;
-        if (args !== undefined && (!args || typeof args !== "object" || Array.isArray(args))) {
+        const args = params.arguments === undefined ? {} : params.arguments;
+        if (!args || typeof args !== "object" || Array.isArray(args)) {
           return rpcError(id, -32602, "Tool arguments must be an object");
         }
-        const value = await executeExternalMethod(tool.name, args ?? {}, {
+        let tripId: string | null = null;
+        if (requiresTrip(tool.name)) {
+          const parsed = tripIdSchema.safeParse("tripId" in args ? args.tripId : undefined);
+          if (!parsed.success)
+            throw new ExternalError("INVALID_PARAMS", "A valid tripId is required");
+          tripId = parsed.data;
+          // The shared method schemas take the trip ID in the context, not the input.
+          Reflect.deleteProperty(args, "tripId");
+        } else if ("tripId" in args) {
+          throw new ExternalError("INVALID_PARAMS", "This tool does not accept a tripId");
+        }
+        const value = await executeExternalMethod(tool.name, args, {
           tripId,
           credentialId: access?.id ?? null,
           clientAddress,
@@ -318,33 +353,22 @@ async function dispatch(
         return toolResult(value, false);
       }
       case "resources/list":
-        return cacheable({
-          resources: tripId
-            ? [
-                {
-                  uri: resourceUri,
-                  name: "Trip changes",
-                  mimeType: "application/json",
-                  description:
-                    "Recent changed record IDs. Use trip.read to get the current saved state.",
-                },
-              ]
-            : [],
-        });
+        return cacheable({ resources: [] });
       case "resources/templates/list":
-        return cacheable({ resourceTemplates: [] });
+        return cacheable({ resourceTemplates: [changeTemplate] });
       case "resources/read": {
-        if (!tripId || params.uri !== resourceUri)
+        const tripId = resourceTrip(params.uri);
+        if (!tripId)
           return rpcError(id, modern ? -32602 : -32002, "Resource not found", { uri: params.uri });
         const unsubscribeRead = await subscribeTripChanges(tripId, () => {});
         await unsubscribeRead();
         return cacheable({
           contents: [
             {
-              uri: resourceUri,
+              uri: params.uri,
               mimeType: "application/json",
               text: JSON.stringify({
-                change: lastChanges.get(tripId) ?? null,
+                change: liveTrips.get(tripId)?.change ?? null,
                 readTool: "trip.read",
               }),
             },
@@ -352,32 +376,55 @@ async function dispatch(
         });
       }
       case "resources/subscribe":
-      case "resources/unsubscribe":
+      case "resources/unsubscribe": {
         if (modern) break;
-        if (!tripId || params.uri !== resourceUri || !session)
+        const tripId = resourceTrip(params.uri);
+        if (!tripId || !session)
           return rpcError(id, -32002, "Resource not found", { uri: params.uri });
-        if (body.method === "resources/subscribe") {
-          // Check the trip before an idle notification stream is accepted.
-          const unsubscribe = await subscribeTripChanges(tripId, () => {});
-          await unsubscribe();
-          session.resources.add(resourceUri);
-        } else session.resources.delete(resourceUri);
+        if (body.method === "resources/unsubscribe") {
+          session.trips.delete(tripId);
+          session.stream?.remove(tripId);
+        } else {
+          if (!session.trips.has(tripId) && session.trips.size >= maxSubscriptions)
+            return rpcError(id, -32602, "Too many trip subscriptions");
+          session.trips.add(tripId);
+          try {
+            if (session.stream) await session.stream.add(tripId);
+            else {
+              // Check access now. The GET stream owns the live listener.
+              const stop = await subscribeTripChanges(tripId, () => {});
+              await stop();
+            }
+          } catch (error) {
+            session.trips.delete(tripId);
+            throw error;
+          }
+        }
         return success({});
+      }
       case "subscriptions/listen": {
-        if (!modern || !tripId) break;
+        if (!modern) break;
         const filter = subscriptionFilter.safeParse(params.notifications);
         if (!filter.success) return rpcError(id, -32602, "Invalid subscription filter");
-        const subscribed = filter.data.resourceSubscriptions?.includes(resourceUri);
+        const trips = new Set<string>();
+        for (const uri of filter.data.resourceSubscriptions ?? []) {
+          const tripId = resourceTrip(uri);
+          if (tripId) trips.add(tripId);
+          if (trips.size > maxSubscriptions)
+            return rpcError(id, -32602, "Too many trip subscriptions");
+        }
         const _meta = { "io.modelcontextprotocol/subscriptionId": id };
         const acknowledgement = {
           jsonrpc: "2.0",
           method: "notifications/subscriptions/acknowledged",
           params: {
             _meta,
-            notifications: subscribed ? { resourceSubscriptions: [resourceUri] } : {},
+            notifications: trips.size
+              ? { resourceSubscriptions: Array.from(trips, resourceUri) }
+              : {},
           },
         };
-        if (!subscribed) {
+        if (!trips.size) {
           // No matching notification can arrive. End the stream without opening the trip.
           const end = { jsonrpc: "2.0", id, result: { resultType: "complete", _meta } };
           return new Response(
@@ -385,18 +432,7 @@ async function dispatch(
             { headers: streamHeaders },
           );
         }
-        return await makeSse(
-          request,
-          tripId,
-          access,
-          (_change, send) =>
-            send({
-              jsonrpc: "2.0",
-              method: "notifications/resources/updated",
-              params: { uri: resourceUri, _meta },
-            }),
-          acknowledgement,
-        );
+        return await makeSse(request, access, { trips, acknowledgement });
       }
     }
     return rpcError(id, -32601, "Method not found", undefined, modern ? 404 : 200);
@@ -414,7 +450,6 @@ async function dispatch(
 
 async function handleMcpRequestInternal(
   request: Request,
-  tripId: string | null,
   clientAddress: string,
   access: ExternalAccess | null,
 ): Promise<Response> {
@@ -423,7 +458,7 @@ async function handleMcpRequestInternal(
   }
 
   if (request.method === "DELETE" || request.method === "GET") {
-    const session = sessionFor(request, tripId, access);
+    const session = sessionFor(request, access);
     if (!session) return new Response(null, { status: 404, headers: responseHeaders });
     if (request.headers.get("mcp-protocol-version") === modernVersion) {
       return new Response(null, { status: 405, headers: responseHeaders });
@@ -432,26 +467,11 @@ async function handleMcpRequestInternal(
       releaseSession(session);
       return new Response(null, { status: 204, headers: responseHeaders });
     }
-    if (!tripId || !request.headers.get("accept")?.includes("text/event-stream")) {
+    if (!request.headers.get("accept")?.includes("text/event-stream")) {
       return new Response(null, { status: 405, headers: responseHeaders });
     }
     try {
-      return await makeSse(
-        request,
-        tripId,
-        access,
-        (_change, send) => {
-          if (session.resources.has(resourceUri)) {
-            send({
-              jsonrpc: "2.0",
-              method: "notifications/resources/updated",
-              params: { uri: resourceUri },
-            });
-          }
-        },
-        undefined,
-        session,
-      );
+      return await makeSse(request, access, session);
     } catch (error) {
       return externalError(null, error);
     }
@@ -522,24 +542,23 @@ async function handleMcpRequestInternal(
       const key = randomUUID();
       const session: LegacySession = {
         id: key,
-        tripId,
         credentialId: access?.id ?? null,
-        resources: new Set(),
+        trips: new Set(),
         expires: Date.now() + sessionLifetime,
         timer: setTimeout(() => releaseSession(session), sessionLifetime).unref(),
       };
       legacySessions.set(key, session);
-      const result = await dispatch(request, body, tripId, clientAddress, false, access, session);
+      const result = await dispatch(request, body, clientAddress, false, access, session);
       result.headers.set("Mcp-Session-Id", key);
       return result;
     }
     if (!request.headers.has("mcp-session-id")) {
       return rpcError(id, -32003, "MCP session is required", undefined, 400);
     }
-    const session = sessionFor(request, tripId, access);
+    const session = sessionFor(request, access);
     if (!session) return rpcError(id, -32003, "MCP session is missing or expired", undefined, 404);
     if (body.id === undefined) return new Response(null, { status: 202, headers: responseHeaders });
-    return dispatch(request, body, tripId, clientAddress, false, access, session);
+    return dispatch(request, body, clientAddress, false, access, session);
   }
   if (version === null) {
     return rpcError(id, -32020, "MCP-Protocol-Version header is required", undefined, 400);
@@ -572,19 +591,11 @@ async function handleMcpRequestInternal(
     );
   }
   if (body.id === undefined) return new Response(null, { status: 202, headers: responseHeaders });
-  return dispatch(request, body, tripId, clientAddress, true, access);
+  return dispatch(request, body, clientAddress, true, access);
 }
 
-/** Handle a single trip-scoped or public bootstrap Streamable HTTP endpoint. */
-export async function handleMcpRequest(
-  request: Request,
-  tripId: string | null,
-  clientAddress: string,
-): Promise<Response> {
-  if (
-    process.env.PACENOTES_EXTERNAL_ENABLED !== "true" ||
-    (tripId !== null && !tripIdSchema.safeParse(tripId).success)
-  ) {
+export async function handleMcpRequest(request: Request, clientAddress: string): Promise<Response> {
+  if (process.env.PACENOTES_EXTERNAL_ENABLED !== "true") {
     return new Response(null, { status: 404, headers: responseHeaders });
   }
   const origin = request.headers.get("origin");
@@ -614,7 +625,7 @@ export async function handleMcpRequest(
   const response =
     access instanceof Response
       ? access
-      : await handleMcpRequestInternal(request, tripId, clientAddress, access);
+      : await handleMcpRequestInternal(request, clientAddress, access);
   if (origin !== null) {
     response.headers.set("Access-Control-Allow-Origin", origin);
     response.headers.set("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");

@@ -8,7 +8,7 @@ import { expect, it, onTestFinished } from "vitest";
 
 const trip = "private-trip-capability-123";
 const key = "private-unattended-key";
-const uri = "pacenotes://trip/changes";
+const uri = `pacenotes://trip/${trip}/changes`;
 
 async function startProxy(handler: RequestListener) {
   const remote = createServer(handler);
@@ -22,10 +22,7 @@ async function startProxy(handler: RequestListener) {
     {
       cwd: new URL("../../", import.meta.url),
       env: {
-        ...process.env,
         PACENOTES_MCP_BASE_URL: `http://127.0.0.1:${address.port}`,
-        PACENOTES_MCP_TRIP_ID: trip,
-        PACENOTES_MCP_BOOTSTRAP: "0",
         PACENOTES_API_KEY: key,
       },
       stdio: ["pipe", "pipe", "pipe"],
@@ -40,7 +37,12 @@ async function startProxy(handler: RequestListener) {
 }
 
 it("relays an unattended stdio call without putting the trip, key, or diagnostics on stdout", async () => {
-  const rpc = { jsonrpc: "2.0", id: 27, method: "server/discover" };
+  const rpc = {
+    jsonrpc: "2.0",
+    id: 27,
+    method: "tools/call",
+    params: { name: "trip.read", arguments: { tripId: trip, select: { kind: "snapshot" } } },
+  };
   const result = { jsonrpc: "2.0", id: 27, result: { version: "2026-07-28" } };
   const seen: { url?: string; auth?: string; body: string }[] = [];
   const proxy = await startProxy(async (req, res) => {
@@ -58,9 +60,7 @@ it("relays an unattended stdio call without putting the trip, key, or diagnostic
   expect(stdout).toBe(`${JSON.stringify(result)}\n`);
   expect(stderr).not.toContain(trip);
   expect(stderr).not.toContain(key);
-  expect(seen).toEqual([
-    { url: `/mcp/v1/trips/${trip}`, auth: `Bearer ${key}`, body: JSON.stringify(rpc) },
-  ]);
+  expect(seen).toEqual([{ url: "/mcp", auth: `Bearer ${key}`, body: JSON.stringify(rpc) }]);
 });
 
 async function host(protocol: "modern" | "legacy") {

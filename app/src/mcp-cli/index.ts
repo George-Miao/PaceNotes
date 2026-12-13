@@ -11,13 +11,13 @@ type RpcMessage = {
   params?: Record<string, unknown>;
 };
 
-const usage = `Usage: pacenotes-mcp [--bootstrap] | --logout | --version | --help
+const usage = `Usage: pacenotes-mcp [--logout | --version | --help]
 
-Set PACENOTES_MCP_BASE_URL to your HTTPS PaceNotes server (HTTP only on loopback).
-Set PACENOTES_MCP_TRIP_ID for a known trip, or PACENOTES_MCP_BOOTSTRAP=1 / --bootstrap
-for creation and place search. Do not put the trip ID or a key in the base URL.
-Set PACENOTES_API_KEY for unattended use. Without a key the proxy signs in through
-your browser only if the server challenges it; no credentials are needed for legacy mode.
+Set PACENOTES_MCP_BASE_URL to your PaceNotes server origin (HTTPS except on loopback).
+The proxy connects to /mcp. For an existing trip, pass tripId in the tool arguments.
+Use the ID from the trip link or the id from trip.create.
+Set PACENOTES_API_KEY for unattended use. Without a key, the proxy opens your browser
+only if the server requires sign-in.
 Refresh tokens use the OS credential store, or process memory if it is unavailable.
 Only PACENOTES_MCP_ALLOW_PLAINTEXT=1 permits a private plaintext file as fallback.
 Stop other proxies and use --logout with just the base URL to forget local authorization.
@@ -39,7 +39,7 @@ async function main() {
     return;
   }
   const logout = args.length === 1 && args[0] === "--logout";
-  if (args.length && !logout && !(args.length === 1 && args[0] === "--bootstrap")) {
+  if (args.length && !logout) {
     notice(usage);
     process.exitCode = 2;
     return;
@@ -49,12 +49,13 @@ async function main() {
     !base ||
     base.username ||
     base.password ||
+    base.pathname !== "/" ||
     base.search ||
     base.hash ||
     (base.protocol !== "https:" &&
       !(base.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)))
   ) {
-    notice("PACENOTES_MCP_BASE_URL must be an HTTPS base URL (HTTP is allowed for loopback).");
+    notice("Set PACENOTES_MCP_BASE_URL to an HTTPS origin without a path (HTTP on loopback only).");
     process.exitCode = 2;
     return;
   }
@@ -72,16 +73,7 @@ async function main() {
     }
     return;
   }
-  const tripId = process.env.PACENOTES_MCP_TRIP_ID;
-  const bootstrap = process.env.PACENOTES_MCP_BOOTSTRAP === "1" || args.includes("--bootstrap");
-  if (!!tripId === bootstrap || (tripId && !/^[A-Za-z0-9_-]{20,32}$/.test(tripId))) {
-    notice("Set exactly one of PACENOTES_MCP_TRIP_ID or PACENOTES_MCP_BOOTSTRAP=1.");
-    process.exitCode = 2;
-    return;
-  }
-  // Assign the path; never resolve a base pathname beginning with // as a new authority.
-  const endpoint = new URL(base);
-  endpoint.pathname = `${base.pathname.replace(/\/$/, "")}/mcp/v1/${bootstrap ? "bootstrap" : `trips/${tripId}`}`;
+  const endpoint = new URL("/mcp", base);
   const lifetime = new AbortController();
   const apiKey = process.env.PACENOTES_API_KEY;
   const send = createMcpTransport(endpoint, {
@@ -103,6 +95,7 @@ function runProxy(forward: McpTransport, lifetime: AbortController) {
   let version = "2026-07-28";
   let sessionId: string | null = null;
   let legacyNotifications: { controller: AbortController; ready: Promise<void> } | undefined;
+  const legacySubscriptions = new Set<string>();
   const activeSubscriptions = new Map<string | number | null, AbortController>();
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const connection = new AbortController();
@@ -287,18 +280,24 @@ function runProxy(forward: McpTransport, lifetime: AbortController) {
         if (message.method === "initialize") {
           legacyNotifications?.controller.abort();
           legacyNotifications = undefined;
+          legacySubscriptions.clear();
           sessionId = response.headers.get("mcp-session-id");
         } else if (message.method === "resources/subscribe") {
           if (lifetime.signal.aborted) return;
-          if (!sessionId) return disconnect();
+          if (!sessionId || typeof message.params?.uri !== "string") return disconnect();
+          legacySubscriptions.add(message.params.uri);
           // The host can safely read a snapshot as soon as it receives the reply.
           legacyNotifications ??= startLegacyNotifications(sessionId);
           const listener = legacyNotifications;
           await listener.ready;
           if (listener.controller.signal.aborted) return;
         } else if (message.method === "resources/unsubscribe") {
-          legacyNotifications?.controller.abort();
-          legacyNotifications = undefined;
+          if (typeof message.params?.uri === "string")
+            legacySubscriptions.delete(message.params.uri);
+          if (!legacySubscriptions.size) {
+            legacyNotifications?.controller.abort();
+            legacyNotifications = undefined;
+          }
         }
       }
       if (!abort.signal.aborted) send(raw);
