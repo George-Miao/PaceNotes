@@ -3,8 +3,10 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db, sql } from "./client.js";
 import { sanitizeGooglePlaceDocument } from "./place-id-migration.js";
 import { dataMigrations, documents } from "./schema.js";
+import { cleanTripStorage } from "./trip-cleanup.js";
 
 await migrate(db, { migrationsFolder: process.env.MIGRATIONS_PATH ?? "./drizzle" });
+await cleanTripStorage();
 await migrateGooglePlaceIds();
 
 async function migrateGooglePlaceIds(): Promise<void> {

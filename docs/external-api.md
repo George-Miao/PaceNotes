@@ -28,7 +28,7 @@ PaceNotes exposes a JSON-RPC v1 API, a Remote MCP server, a local MCP stdio prox
 - **Protect secrets and URLs.** Use HTTPS outside a local machine. Keep trip IDs, credentials, headers, and MCP URLs out of logs, query strings, and public issues.
 - **Check JSON-RPC error payloads, not HTTP status alone.** A JSON-RPC error can return a non-2xx HTTP status; always parse the JSON-RPC envelope.
 - **Send versions on writes and handle conflicts.** Pass the record's `expected` version on updates and removals, and `orderExpected` on `item.move`. On `CONFLICT` (`-32009`), inspect `data.current` and `data.version` (both `null` if removed) before deciding how to merge.
-- **Retry a creation with the same key.** Generate a new `idempotencyKey` for each new record. If you do not receive a response, send the same key and input rather than creating the record a second time.
+- **Retry a creation with the same key.** Generate a new `idempotencyKey` for each creation. Use a cryptographically random UUID v4, for example `crypto.randomUUID()`. Keep this key secret. If you do not receive a response or the save fails, send the same key and input. Without sign-in, a retry of `trip.create` can recover the trip URL even after a network change.
 - **Handle daylight-saving ambiguities explicitly.** If an item time falls on a repeated clock time, the server returns `INVALID_PARAMS` (`-32602`) with both offsets in `data.offsets`. Retry with `timeChoice: "earlier"` or `"later"`.
 - **Acknowledge overpayments explicitly.** A payment above the outstanding balance requires `acknowledgeOverpayment: true`.
 - **Use authenticated transports for live notices.** In browsers, use `fetch` (not `EventSource` or browser `WebSocket`, which cannot send auth headers) against `GET /api/v1/events`. Native clients can use `GET /api/v1/events` or `/api/v1/ws` with the same headers as an RPC call.
@@ -86,7 +86,7 @@ Build any custom client against `app/openrpc.json`, not the browser's transient 
 
 ### Runtime model and limits
 
-- **Storage and durability:** Live trip content lives in Yjs and persists to PostgreSQL. An API write completes when the live Yjs document accepts it; it does not wait for a PostgreSQL flush.
+- **Storage and durability:** The API and MCP return success for a write only after PostgreSQL saves it for an active trip. A live change notice can arrive before the save. If the save fails, the server keeps the live changes in memory and tries to save them again. An error does not mean that the server reversed the change. Retry a creation with the same key and input. For other writes, read the record and its version again before you retry.
 - **No hard deletion:** External API and MCP interfaces do not offer hard trip deletion.
 - **Trip limits:** 30 days, 500 places, and 10 editors per trip.
 - **Google Places data:** Trip reads return only saved Google Place IDs, never transient Google names or coordinates. `trip.create` without an explicit `timeZone` reads `timeZone.id` via Google Place Details (New) using the server-only key, which can incur a paid Pro SKU charge; set Google project quotas and billing alerts. `place.search` also requires the server-only Places key.
@@ -136,7 +136,8 @@ Every field is defined in `app/openrpc.json`.
 
 ### Write, concurrency, and time rules
 
-- **Idempotency:** Each create method needs an `idempotencyKey` of 16 to 128 characters. For 24 hours, a retry with the same key and input returns the original result. A retry with different input returns `CONFLICT` (`-32009`).
+- **Idempotency:** Each create method needs an `idempotencyKey` of 16 to 128 characters from `A-Z`, `a-z`, `0-9`, `_`, and `-`. For 24 hours, an exact retry returns the original result. A retry with different input returns `CONFLICT` (`-32009`). Use the same credential for a signed-in retry of `trip.create`. Deleting a trip also removes all its receipts.
+- **Anonymous `trip.create`:** Use a random UUID v4 or a random key of 32 to 128 characters. The server rejects short or repetitive keys. Update older clients before they create new trips. A receipt from an older server still requires the original network address until the receipt expires.
 - **Optimistic concurrency:** Each editable record carries a `version`. Mutations require `expected`; `item.move` also requires `orderExpected`. Unrelated record changes do not make an item version stale. A stale write returns `CONFLICT` (`-32009`) with `data.current` and `data.version` (both `null` if the record was removed).
 - **Domain constraints:** A tripmate can be removed only if no financial record references it. Removing an item keeps any attached expense and clears its item link. A payment above the outstanding amount requires `acknowledgeOverpayment: true`.
 - **Time zones:** Item times use the trip's IANA time zone. Daylight-saving gaps are invalid. Ambiguous repeated times return `INVALID_PARAMS` (`-32602`) with both offsets in `data.offsets`; supplying `timeChoice: "earlier"` or `"later"` persists that choice with the item. Changing the trip time zone preserves local clock times and revalidates them.

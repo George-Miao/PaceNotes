@@ -1,16 +1,26 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import type * as Y from "yjs";
+import { z } from "zod";
 import { sql } from "../../db/client";
-import { readTripDocument } from "../collaboration/document";
+import { type LiveConnection, persistLiveTrip } from "../../sync/hocuspocus";
+import {
+  type CreationReceipt,
+  readCreationReceipt,
+  readTripDocument,
+  saveCreationReceipt,
+} from "../collaboration/document";
 import type { TripSnapshot } from "../trip/model";
 import { ExternalError, externalResults } from "./contract";
-import { canonical, version } from "./state.server";
+import { version } from "./state.server";
 
 type CreateMethod = "item.create" | "tripmate.create" | "expense.create" | "payment.create";
-type Direct = { document: Y.Doc | null; transact: (fn: (doc: Y.Doc) => void) => Promise<void> };
-type Receipt = { hash: string; recordId: string; response: unknown; expires: number };
-type Pending = { state: "pending"; owner: string; recordId: string; leaseUntil: number };
+type LiveDocument = NonNullable<LiveConnection["document"]>;
+const pending = z.object({
+  state: z.literal("pending"),
+  owner: z.uuid(),
+  recordId: z.string(),
+  leaseUntil: z.number().int(),
+});
 
 function record(snapshot: TripSnapshot, method: CreateMethod, id: string): unknown {
   if (method === "item.create") return snapshot.items[id];
@@ -19,68 +29,67 @@ function record(snapshot: TripSnapshot, method: CreateMethod, id: string): unkno
   return snapshot.settlements[id];
 }
 
-function receiptKey(scope: string, method: string, key: string): string {
-  return createHash("sha256").update(`${scope}:${method}:${key}`).digest("hex");
+function conflict(): never {
+  throw new ExternalError("CONFLICT", "The idempotency key was used with different input", {
+    current: null,
+    version: null,
+  });
 }
 
-/** Commit a claim before changing Yjs. The receipt and the record share one Yjs transaction. */
+/** Commit a claim before changing the record. Complete it only after a durable store. */
 export async function idempotentRecord<T>(
   method: CreateMethod,
   tripId: string,
   key: string,
   input: unknown,
   id: string,
-  connection: Direct,
-  prepare: () => Promise<(doc: Y.Doc, snapshot: TripSnapshot) => T>,
+  connection: LiveConnection,
+  prepare: () => Promise<(doc: LiveDocument, snapshot: TripSnapshot) => T>,
 ): Promise<T> {
   const scope = `trip:${tripId}`;
-  const requestHash = createHash("sha256").update(canonical(input)).digest("hex");
-  const marker = receiptKey(scope, method, key);
+  const requestHash = version(input);
+  const identity = `${scope}:${method}:${key}`;
+  const marker = createHash("sha256").update(identity).digest("hex");
   const doc = connection.document;
   if (!doc) throw new ExternalError("NOT_FOUND", "Trip not found");
-  const receipt = () => doc.getMap<Receipt>("externalIdempotency").get(marker);
-  const inspect = () => record(readTripDocument(doc), method, id);
-  let owner: string | null = null;
+  const receipt = () => readCreationReceipt(doc, marker);
+  let owner: string;
   for (;;) {
     const outcome = await sql.begin(async (tx) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`${scope}:${method}:${key}`}, 0))`;
-      const rows = await tx`
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${identity}, 0))`;
+      const [row] = await tx`
         SELECT request_hash, response FROM external_idempotency
         WHERE scope = ${scope} AND method = ${method} AND key = ${key} AND expires_at > now()
       `;
-      const row = rows[0];
-      if (row && row.request_hash !== requestHash) {
-        throw new ExternalError("CONFLICT", "The idempotency key was used with different input", {
-          current: null,
-          version: null,
-        });
-      }
       if (row) {
-        const saved = row.response as Pending | T;
-        if (
-          !(saved && typeof saved === "object" && "state" in saved && saved.state === "pending")
-        ) {
-          return { state: "done" as const, value: saved as T };
+        if (row.request_hash !== requestHash) conflict();
+        const claim = pending.safeParse(row.response);
+        if (!claim.success) {
+          return {
+            state: "done" as const,
+            value: externalResults[method].parse(row.response) as T,
+          };
         }
-        if (saved.recordId !== id) {
-          throw new ExternalError("CONFLICT", "The idempotency key belongs to another record", {
-            current: null,
-            version: null,
-          });
-        }
-        if (saved.leaseUntil > Date.now()) return { state: "busy" as const };
+        if (claim.data.recordId !== id) conflict();
+        // A live receipt also covers a failed store. Never promote it before flushing it.
+        if (receipt()) return { state: "claimed" as const, owner: claim.data.owner };
+        if (claim.data.leaseUntil > Date.now()) return { state: "busy" as const };
       }
-      const next: Pending = {
+      const next = {
         state: "pending",
         owner: randomUUID(),
         recordId: id,
         leaseUntil: Date.now() + 30_000,
       };
-      await tx`DELETE FROM external_idempotency WHERE scope = ${scope} AND method = ${method} AND key = ${key}`;
-      await tx`
-        INSERT INTO external_idempotency (scope, method, key, request_hash, response, expires_at)
-        VALUES (${scope}, ${method}, ${key}, ${requestHash}, ${JSON.stringify(next)}::jsonb, now() + interval '24 hours')
+      const inserted = await tx`
+        INSERT INTO external_idempotency (scope, method, key, trip_id, request_hash, response, expires_at)
+        SELECT ${scope}, ${method}, ${key}, id, ${requestHash}, ${JSON.stringify(next)}::text::jsonb,
+               now() + interval '24 hours'
+        FROM trips WHERE id = ${tripId} AND state = 'active' FOR SHARE
+        ON CONFLICT (scope, method, key) DO UPDATE SET
+          request_hash = excluded.request_hash, response = excluded.response, expires_at = excluded.expires_at
       `;
+      if (!inserted.count) throw new ExternalError("NOT_FOUND", "Trip not found");
       return { state: "claimed" as const, owner: next.owner };
     });
     if (outcome.state === "done") return outcome.value;
@@ -88,37 +97,22 @@ export async function idempotentRecord<T>(
       owner = outcome.owner;
       break;
     }
-    const prior = receipt();
-    if (
-      prior &&
-      prior.expires > Date.now() &&
-      prior.hash === requestHash &&
-      prior.recordId === id
-    ) {
-      const replay = externalResults[method].parse(prior.response) as T;
-      await sql`
-        UPDATE external_idempotency SET response = ${JSON.stringify(replay)}::jsonb
-        WHERE scope = ${scope} AND method = ${method} AND key = ${key} AND request_hash = ${requestHash}
-          AND response->>'state' = 'pending'
-      `;
-      return replay;
-    }
     await delay(100);
+  }
+
+  function replay(saved: CreationReceipt): T {
+    if (saved.hash !== requestHash || saved.recordId !== id) conflict();
+    return externalResults[method].parse(saved.response) as T;
   }
 
   let attemptedMutation = false;
   try {
     const prior = receipt();
     let response: T;
-    if (
-      prior &&
-      prior.expires > Date.now() &&
-      prior.hash === requestHash &&
-      prior.recordId === id
-    ) {
-      response = externalResults[method].parse(prior.response) as T;
+    if (prior) {
+      response = replay(prior);
     } else {
-      const existing = inspect();
+      const existing = record(readTripDocument(doc), method, id);
       if (existing !== undefined) {
         throw new ExternalError("CONFLICT", "Record exists without a matching creation receipt", {
           current: existing,
@@ -127,47 +121,42 @@ export async function idempotentRecord<T>(
       }
       const action = await prepare();
       let created!: T;
-      attemptedMutation = true;
       await connection.transact((live) => {
-        const current = readTripDocument(live);
-        const savedReceipt = live.getMap<Receipt>("externalIdempotency").get(marker);
-        if (
-          savedReceipt &&
-          savedReceipt.expires > Date.now() &&
-          savedReceipt.hash === requestHash &&
-          savedReceipt.recordId === id
-        ) {
-          created = externalResults[method].parse(savedReceipt.response) as T;
+        const saved = receipt();
+        if (saved) {
+          created = replay(saved);
           return;
         }
-        const result = action(live, current);
+        attemptedMutation = true;
+        const result = action(live, readTripDocument(live));
         created = externalResults[method].parse(result) as T;
-        live.getMap<Receipt>("externalIdempotency").set(marker, {
+        saveCreationReceipt(live, marker, {
           hash: requestHash,
           recordId: id,
           response: created,
           expires: Date.now() + 86_400_000,
         });
-        if (Math.random() < 0.01) {
-          const receipts = live.getMap<Receipt>("externalIdempotency");
-          const now = Date.now();
-          for (const [receiptId, value] of receipts.entries()) {
-            if (value.expires < now) receipts.delete(receiptId);
-          }
-        }
       });
       response = created;
     }
-    // If this update fails, a retry recovers the response from the live Yjs receipt.
-    await sql`
-      UPDATE external_idempotency SET response = ${JSON.stringify(response)}::jsonb
+
+    await persistLiveTrip(doc);
+    // If this step fails, a retry can recover the response from the stored document.
+    const json = JSON.stringify(response);
+    const completed = await sql`
+      UPDATE external_idempotency SET response = ${json}::text::jsonb
       WHERE scope = ${scope} AND method = ${method} AND key = ${key}
-        AND request_hash = ${requestHash} AND response->>'owner' = ${owner}
+        AND request_hash = ${requestHash} AND (response->>'owner' = ${owner} OR response = ${json}::text::jsonb)
+        AND EXISTS (SELECT 1 FROM trips WHERE id = ${tripId} AND state = 'active' FOR SHARE)
     `;
+    if (!completed.count) throw new ExternalError("NOT_FOUND", "Trip not found");
     return response;
   } catch (error) {
     // A failed preflight can release its claim. Never erase a claim for an applied record.
-    if (!attemptedMutation || (!receipt() && inspect() === undefined)) {
+    if (
+      !receipt() &&
+      (!attemptedMutation || record(readTripDocument(doc), method, id) === undefined)
+    ) {
       await sql`
         DELETE FROM external_idempotency WHERE scope = ${scope} AND method = ${method} AND key = ${key}
           AND request_hash = ${requestHash} AND response->>'owner' = ${owner}

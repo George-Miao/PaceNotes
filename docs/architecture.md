@@ -16,7 +16,7 @@ PaceNotes runs as a single Nitro and TanStack Start web process (`app/src/launch
 PostgreSQL 18 is the durable store (`app/src/db/`):
 
 - **Core trip tables (`schema.ts`):** `trips` (trip metadata, `state`, `public_itinerary`), `documents` (durable binary Yjs state with cascading delete from `trips`), `creation_events` (hashed client creation rate-limit records), and `data_migrations`.
-- **External interface tables (`schema.ts`):** `external_idempotency` (24-hour creation receipts) and `external_rate_buckets`.
+- **External interface tables (`schema.ts`):** `external_idempotency` holds 24-hour creation receipts. Each receipt references its trip, including receipts for `trip.create`. `external_rate_buckets` holds request counts. Browser and external trip creation share one limit of 10 trips per network peer per hour.
 - **Sign-in and external grant tables (`identity-schema.ts`, `grants-schema.ts`):** `auth_accounts` (keyed by OIDC issuer and subject), `auth_sessions`, `auth_login_attempts`, `auth_oauth_clients`, `auth_external_grants` (OAuth grants and API keys), `auth_oauth_codes`, and `auth_oauth_tokens`.
 
 ## Trip document and real-time collaboration
@@ -24,7 +24,8 @@ PostgreSQL 18 is the durable store (`app/src/db/`):
 - A trip has fixed dates, one IANA time zone, an ordered list of items, and a planning inbox. `app/src/features/trip/model.ts` validates trips and their items (`place`, `note`, `reservation`, `lodging`, `transport`). `app/src/features/expense/` handles tripmates, shared expenses, payments, and balances. The server gets exchange rates from `FRANKFURTER_URL`.
 - **Single Yjs boundary:** `app/src/features/collaboration/document.ts` is the sole interface to the Yjs document. Yjs is the source of truth for live mutable trip content and resolves concurrent edits; `use-trip-document.ts` synchronizes React views without copying trip state into a second client store. PostgreSQL persists the binary document durably.
 - **Sync lifecycle:** Each trip ID maps to one Hocuspocus document name. `/sync` accepts a connection only when the trip exists and is `active`; when sign-in is configured, the connection also requires a valid browser session. Anonymous itinerary views render read-only data without attaching to the shared Yjs document.
-- **Hard deletion:** Deleting a trip marks its row `deleting`, closes all live `/sync` connections for that document, and removes the trip and its durable document through a PostgreSQL cascade.
+- **Storage:** Browser edits reach the live document first. Hocuspocus writes them to PostgreSQL in batches. Direct server mutations wait until PostgreSQL saves the active document. If a save fails, the web process keeps the live document and tries the save again. A process failure can still discard unsaved changes.
+- **Hard deletion:** The web process marks the trip `deleting`, closes its live `/sync` connections, and deletes the trip. PostgreSQL also deletes the document and all creation receipts for the trip. A delayed write cannot restore the trip. Startup and periodic cleanup finish interrupted deletions and remove expired receipts.
 
 ## Access modes and authentication
 
@@ -38,7 +39,7 @@ PaceNotes supports two deployment access modes (`app/src/features/auth/`):
 All external interfaces stay disabled unless `PACENOTES_EXTERNAL_ENABLED=true`. When enabled, the Nitro process serves JSON-RPC v1 at `/api/v1/rpc`, SSE notices at `/api/v1/events`, JSON-RPC WebSocket at `/api/v1/ws`, the OpenRPC document at `/api/v1/openrpc.json`, and MCP at `/mcp/v1/*`.
 
 - JSON-RPC over HTTP or WebSocket and MCP use the same service, `app/src/features/external/service.server.ts`. It checks input with Zod, compares record versions, writes to the shared Hocuspocus document, and returns the saved data. There is no second live copy of the trip.
-- **Idempotency and events:** Record creation writes the new record and its receipt in one Yjs transaction before marking the 24-hour PostgreSQL claim complete. Event listeners observe the shared Yjs document (including browser edits) and emit changed record IDs over SSE, WebSocket, and MCP without replay.
+- **Idempotency and events:** Record creation writes the record and its receipt in one Yjs transaction. The server marks the PostgreSQL claim complete only after it saves that document. An exact retry can recover the response from the receipt. Event listeners observe live changes, including browser edits, and send changed record IDs over SSE, WebSocket, and MCP without replay. A notice is not proof that PostgreSQL saved the change.
 - `app/openrpc.json` describes the API methods. The build runs `check:openrpc` to check that the contract still matches the server. See the clients for [TypeScript](../app/src/sdk/README.md), [Python](../sdk/python/README.md), and [Rust](../sdk/rust/README.md) for working examples.
 
 ## Providers, routing, and time zones

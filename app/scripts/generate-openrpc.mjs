@@ -12,7 +12,7 @@ const recordVersion = "a".repeat(64);
 const examples = {
   "trip.create": {
     params: {
-      idempotencyKey: "create-trip-example-01",
+      idempotencyKey: "301755d9-1131-4c09-8c9d-018934fc1d1b",
       startDate: "2026-08-10",
       endDate: "2026-08-12",
       destination: { placeId: "ChIJexample" },

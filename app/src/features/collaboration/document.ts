@@ -1301,3 +1301,32 @@ function shiftDate(date: string, days: number): string {
   value.setUTCDate(value.getUTCDate() + days);
   return value.toISOString().slice(0, 10);
 }
+
+const creationReceipt = z.object({
+  hash: z.string().regex(/^[a-f0-9]{64}$/),
+  recordId: z.string().min(1).max(128),
+  response: z.unknown(),
+  expires: z.number().int(),
+});
+
+export type CreationReceipt = z.output<typeof creationReceipt>;
+
+export function readCreationReceipt(document: Y.Doc, marker: string): CreationReceipt | null {
+  const parsed = creationReceipt.safeParse(document.getMap("externalIdempotency").get(marker));
+  return parsed.success && parsed.data.expires > Date.now() ? parsed.data : null;
+}
+
+/** The caller writes the record and its receipt in the same transaction. */
+export function saveCreationReceipt(
+  document: Y.Doc,
+  marker: string,
+  receipt: CreationReceipt,
+): void {
+  const receipts = document.getMap("externalIdempotency");
+  receipts.set(marker, receipt);
+  const now = Date.now();
+  for (const [key, value] of receipts) {
+    const parsed = creationReceipt.safeParse(value);
+    if (!parsed.success || parsed.data.expires <= now) receipts.delete(key);
+  }
+}

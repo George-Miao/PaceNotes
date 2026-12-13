@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { Temporal } from "temporal-polyfill/full";
-import type { TripItem, TripSnapshot } from "../trip/model";
+import { LocalTimeError, type TripItem, type TripSnapshot, validateItemTimes } from "../trip/model";
 import { ExternalError } from "./contract";
 
 export function canonical(value: unknown): string {
@@ -85,45 +84,15 @@ export function assertNew(current: unknown): void {
     });
 }
 
-export function assertLocalTime(
-  date: string | null,
-  clock: string | null,
-  zone: string,
-  choice?: "earlier" | "later" | null,
-): void {
-  if (!date || !clock) return;
+export function assertItemTimes(item: TripItem, zone: string): void {
   try {
-    const day = Temporal.PlainDate.from(date);
-    const hour = Number(clock.slice(0, 2));
-    const minute = Number(clock.slice(3, 5));
-    const fields = { timeZone: zone, year: day.year, month: day.month, day: day.day, hour, minute };
-    const earlier = Temporal.ZonedDateTime.from(fields, { disambiguation: "earlier" });
-    const later = Temporal.ZonedDateTime.from(fields, { disambiguation: "later" });
-    // Disambiguation moves a clock in a gap. A shifted wall clock is not the requested time.
-    if (
-      earlier.hour !== hour ||
-      earlier.minute !== minute ||
-      earlier.toPlainDate().toString() !== date ||
-      later.hour !== hour ||
-      later.minute !== minute ||
-      later.toPlainDate().toString() !== date
-    ) {
-      throw new ExternalError("INVALID_PARAMS", "Local time is in a daylight-saving gap");
-    }
-    if (earlier.epochNanoseconds !== later.epochNanoseconds && !choice) {
-      throw new ExternalError(
-        "INVALID_PARAMS",
-        "Choose earlier or later for this ambiguous local time",
-        {
-          offsets: [earlier.offset, later.offset],
-        },
-      );
-    }
+    validateItemTimes(item, zone);
   } catch (error) {
-    if (error instanceof ExternalError) throw error;
+    if (!(error instanceof RangeError)) throw error;
     throw new ExternalError(
       "INVALID_PARAMS",
-      error instanceof Error ? error.message : "Invalid local time",
+      error instanceof LocalTimeError ? error.message : "Invalid local time",
+      error instanceof LocalTimeError && error.offsets ? { offsets: error.offsets } : undefined,
     );
   }
 }
@@ -135,7 +104,7 @@ export function assertItemSchedule(item: TripItem, snapshot: TripSnapshot): void
   if (item.type === "reservation" && (!item.dayId || !item.startTime)) {
     throw new ExternalError("INVALID_PARAMS", "A reservation needs a day and time");
   }
-  assertLocalTime(item.dayId, item.startTime, snapshot.timeZone, item.timeChoice);
+  assertItemTimes(item, snapshot.timeZone);
 }
 
 export function paginate<T extends { id: string }>(

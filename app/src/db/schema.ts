@@ -49,6 +49,9 @@ export const creationEvents = pgTable(
 export const externalIdempotency = pgTable(
   "external_idempotency",
   {
+    tripId: varchar("trip_id", { length: 32 })
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
     scope: varchar("scope", { length: 128 }).notNull(),
     method: varchar("method", { length: 64 }).notNull(),
     key: varchar("key", { length: 128 }).notNull(),
@@ -58,6 +61,7 @@ export const externalIdempotency = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.scope, table.method, table.key] }),
+    index("external_idempotency_trip_idx").on(table.tripId),
     index("external_idempotency_expiry_idx").on(table.expiresAt),
   ],
 );

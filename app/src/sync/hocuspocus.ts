@@ -1,88 +1,236 @@
 import { Database } from "@hocuspocus/extension-database";
-import { Hocuspocus } from "@hocuspocus/server";
-import { and, eq, inArray } from "drizzle-orm";
-import { db, sql } from "../db/client.js";
-import { documents, trips } from "../db/schema.js";
+import {
+  type beforeUnloadDocumentPayload,
+  type connectedPayload,
+  type Document,
+  Hocuspocus,
+  type onChangePayload,
+  type onStoreDocumentPayload,
+} from "@hocuspocus/server";
+import { sql } from "../db/client.js";
+import { cleanTripStorage } from "../db/trip-cleanup.js";
 import { WebSessions } from "./web-sessions.js";
 
-// The WebSocket route and server functions must use the same live document cache.
+async function active(id: string): Promise<boolean> {
+  const rows = await sql`SELECT 1 FROM trips WHERE id = ${id} AND state = 'active'`;
+  return rows.count === 1;
+}
+
+async function requireActive(id: string): Promise<void> {
+  if (!(await active(id))) throw new Error("Trip not found");
+}
+
+function storePayload(document: Document): onStoreDocumentPayload {
+  return {
+    document,
+    documentName: document.name,
+    instance: hocuspocus,
+    clientsCount: document.getConnectionsCount(),
+    lastContext: {},
+    lastTransactionOrigin: null,
+  };
+}
+
+/** Both direct writes and the Hocuspocus debouncer use the document's save mutex. */
+class TripStore extends Database {
+  private dirty = new WeakSet<Document>();
+  private deleted = new WeakSet<Document>();
+  private retries = new WeakMap<Document, NodeJS.Timeout>();
+
+  constructor() {
+    super({
+      fetch: async ({ documentName }) => {
+        const [row] = await sql<{ data: Buffer }[]>`
+          SELECT d.data FROM documents d JOIN trips t ON d.name = t.id
+          WHERE d.name = ${documentName} AND t.state = 'active'
+        `;
+        if (!row) throw new Error("Trip not found");
+        return row.data;
+      },
+      store: async ({ documentName, document, state }) => {
+        const saved = await sql`
+          UPDATE documents SET data = ${state}, updated_at = now()
+          WHERE name = ${documentName} AND EXISTS (
+            SELECT 1 FROM trips WHERE id = ${documentName} AND state = 'active' FOR SHARE
+          )
+        `;
+        if (saved.count === 1) return;
+        if (await active(documentName)) throw new Error("Trip was not saved");
+        this.discard(document);
+      },
+    });
+  }
+
+  async connected({ connection }: connectedPayload) {
+    // A socket can finish attaching after closeConnections ran for a pending load.
+    if (this.deleted.has(connection.document)) connection.close();
+  }
+
+  async onChange({ document }: onChangePayload) {
+    if (!this.deleted.has(document)) this.dirty.add(document);
+  }
+
+  private cancelRetry(document: Document) {
+    clearTimeout(this.retries.get(document));
+    this.retries.delete(document);
+  }
+
+  discard(document: Document) {
+    this.deleted.add(document);
+    this.dirty.delete(document);
+    this.cancelRetry(document);
+    hocuspocus.closeConnections(document.name);
+  }
+
+  requireLive(document: Document) {
+    if (this.deleted.has(document) || document.isDestroyed) throw new Error("Trip not found");
+  }
+
+  override async onStoreDocument(payload: onStoreDocumentPayload) {
+    const { document } = payload;
+    // Clear before encoding so a concurrent edit during the UPDATE stays dirty.
+    if (!this.dirty.delete(document)) return;
+    try {
+      await super.onStoreDocument(payload);
+      this.cancelRetry(document);
+    } catch {
+      if (this.deleted.has(document)) return;
+      this.dirty.add(document);
+      if (!this.retries.has(document)) {
+        const retry = setTimeout(() => {
+          this.retries.delete(document);
+          void hocuspocus.storeDocumentHooks(document, storePayload(document), true);
+        }, 5_000).unref();
+        this.retries.set(document, retry);
+      }
+      // Hocuspocus logs hook errors. Never pass it a database error with query values.
+      throw new Error("Trip storage is unavailable");
+    }
+  }
+
+  async beforeUnloadDocument({ document }: beforeUnloadDocumentPayload) {
+    // DirectConnection.disconnect can request unload even when its store hook failed.
+    if (this.dirty.has(document)) throw new Error("Trip has unsaved changes");
+  }
+}
+
+// Nitro routes and server functions must share the live documents and their store state.
 const shared = globalThis as typeof globalThis & {
   __paceNotesSync?: {
     server: Hocuspocus;
     sessions: WebSessions;
-    deletionPoll: NodeJS.Timeout;
+    store: TripStore;
+    cleanup: NodeJS.Timeout;
   };
 };
 
 export const syncSessions = shared.__paceNotesSync?.sessions ?? new WebSessions();
+const store = shared.__paceNotesSync?.store ?? new TripStore();
 
 export const hocuspocus =
   shared.__paceNotesSync?.server ??
   new Hocuspocus({
     debounce: 500,
     maxDebounce: 1_500,
-    extensions: [
-      syncSessions,
-      new Database({
-        fetch: async ({ documentName }) => {
-          const [row] = await db
-            .select({ data: documents.data })
-            .from(documents)
-            .innerJoin(trips, eq(documents.name, trips.id))
-            .where(and(eq(documents.name, documentName), eq(trips.state, "active")))
-            .limit(1);
-          return row?.data ?? null;
-        },
-        store: async ({ documentName, state }) => {
-          await sql`
-          UPDATE documents
-          SET data = ${Buffer.from(state)}, updated_at = now()
-          WHERE name = ${documentName}
-            AND EXISTS (
-              SELECT 1 FROM trips
-              WHERE trips.id = documents.name AND trips.state = 'active'
-            )
-        `;
-        },
-      }),
-    ],
+    extensions: [syncSessions, store],
     onAuthenticate: async ({ documentName }) => {
-      const [trip] = await db
-        .select({ id: trips.id })
-        .from(trips)
-        .where(and(eq(trips.id, documentName), eq(trips.state, "active")))
-        .limit(1);
-      if (!trip) throw new Error("Trip not found");
-      return { tripId: trip.id };
+      await requireActive(documentName);
+      return { tripId: documentName };
     },
+    beforeHandleMessage: async ({ document }) => store.requireLive(document),
+    beforeSync: async ({ document }) => store.requireLive(document),
   });
 
-const deletionPoll =
-  shared.__paceNotesSync?.deletionPoll ??
+// The public DirectConnection interface omits the document on the actual connection.
+export type LiveConnection = Awaited<ReturnType<typeof hocuspocus.openDirectConnection>>;
+
+/** Wait for a real active-row store, not the debouncer, which absorbs hook failures. */
+export async function persistLiveTrip(document: Document): Promise<void> {
+  await document.saveMutex.runExclusive(() => store.onStoreDocument(storePayload(document)));
+  store.requireLive(document);
+}
+
+export async function withLiveTrip<T>(
+  id: string,
+  action: (connection: LiveConnection) => Promise<T>,
+): Promise<T> {
+  await requireActive(id);
+  const connection = await hocuspocus.openDirectConnection(id);
+  let result: T;
+  try {
+    const document = connection.document;
+    if (!document) throw new Error("Trip not found");
+    store.requireLive(document);
+    result = await action({
+      ...connection,
+      async transact(mutate) {
+        // A quote or another async preflight can outlive the trip.
+        await requireActive(id);
+        return connection.transact((live) => {
+          store.requireLive(live);
+          mutate(live);
+        });
+      },
+      disconnect: (options) => connection.disconnect(options),
+    });
+    await persistLiveTrip(document);
+  } finally {
+    await connection.disconnect();
+  }
+  await requireActive(id);
+  return result;
+}
+
+async function closeTrip(id: string) {
+  // An authentication that passed before the delete can still have a load in flight.
+  const loading = hocuspocus.loadingDocuments.get(id);
+  const document = hocuspocus.documents.get(id) ?? (await loading?.catch(() => undefined));
+  if (!document) return;
+  store.discard(document);
+  await hocuspocus.unloadDocument(document);
+}
+
+export async function deleteLiveTrip(id: string): Promise<boolean> {
+  const marked = await sql`
+    UPDATE trips SET state = 'deleting', updated_at = now()
+    WHERE id = ${id} AND state IN ('active', 'deleting', 'deleted')
+  `;
+  if (!marked.count) return false;
+  await closeTrip(id);
+  await sql`DELETE FROM trips WHERE id = ${id} AND state = 'deleting'`;
+  return true;
+}
+
+let cleaning = false;
+const cleanup =
+  shared.__paceNotesSync?.cleanup ??
   setInterval(async () => {
-    const rows = await db
-      .select({ id: trips.id })
-      .from(trips)
-      .where(inArray(trips.state, ["deleting", "deleted"]));
-    for (const row of rows) hocuspocus.closeConnections(row.id);
-  }, 500);
-deletionPoll.unref();
-shared.__paceNotesSync ??= { server: hocuspocus, sessions: syncSessions, deletionPoll };
+    if (cleaning) return;
+    cleaning = true;
+    try {
+      await cleanTripStorage(closeTrip);
+    } catch {
+      console.error("Trip storage cleanup failed");
+    } finally {
+      cleaning = false;
+    }
+  }, 60_000).unref();
+shared.__paceNotesSync ??= { server: hocuspocus, sessions: syncSessions, store, cleanup };
 
 let shutdownPromise: Promise<void> | undefined;
 
 export function shutdownSync(): Promise<void> {
-  shutdownPromise ??= new Promise<void>((resolve) => {
-    clearInterval(deletionPoll);
-    hocuspocus.configuration.extensions.push({
-      async afterUnloadDocument({ instance }) {
-        if (instance.getDocumentsCount() === 0) resolve();
-      },
-    });
-    if (hocuspocus.getDocumentsCount() === 0) resolve();
-    hocuspocus.closeConnections();
-    hocuspocus.flushPendingStores();
-  }).then(() => hocuspocus.hooks("onDestroy", { instance: hocuspocus }));
-
+  if (shutdownPromise) return shutdownPromise;
+  clearInterval(cleanup);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  shutdownPromise = promise.then(() => hocuspocus.hooks("onDestroy", { instance: hocuspocus }));
+  hocuspocus.configuration.extensions.push({
+    async afterUnloadDocument({ instance }) {
+      if (instance.getDocumentsCount() === 0) resolve();
+    },
+  });
+  if (hocuspocus.getDocumentsCount() === 0) resolve();
+  hocuspocus.closeConnections();
+  hocuspocus.flushPendingStores();
   return shutdownPromise;
 }

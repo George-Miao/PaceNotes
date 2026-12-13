@@ -1,16 +1,12 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import type postgres from "postgres";
-import { Temporal } from "temporal-polyfill/full";
-import * as Y from "yjs";
+import { createHash } from "node:crypto";
+import type * as Y from "yjs";
 import { z } from "zod";
-import { db, sql } from "../../db/client";
-import { trips } from "../../db/schema";
-import { hocuspocus } from "../../sync/hocuspocus";
+import { sql } from "../../db/client";
+import { clientAddressHash, insertTrip } from "../../db/trip-creation";
+import { type LiveConnection, withLiveTrip } from "../../sync/hocuspocus";
 import {
   addTripItem,
   createTripmate,
-  initializeTripDocument,
   moveTripItem,
   readTripDocument,
   removeExpense,
@@ -25,17 +21,22 @@ import {
   upsertFriend,
   upsertSettlement,
 } from "../collaboration/document";
-import { conversionFor } from "../expense/exchange.server";
-import { type Expense, expenseSchema, type Settlement, settlementSchema } from "../expense/model";
-import { balances, suggestSettlements } from "../expense/money";
-import { financialFingerprint } from "../expense/revision";
+import { conversionFor, paymentWithConversion } from "../expense/exchange.server";
+import { type Expense, expenseSchema } from "../expense/model";
+import {
+  balances,
+  dateOfPayment,
+  hasStaleConversions,
+  suggestSettlements,
+  validatePayment,
+} from "../expense/money";
+import { prepareCurrencyChange } from "../expense/rebase.server";
 import { destinationTimeZone, searchPlaces, validTimeZone } from "../google/places.server";
 import {
-  createInitialSnapshot,
+  calendarStartHourSchema,
   type TripItem,
   type TripSnapshot,
   tripItemSchema,
-  tripSettingsSchema,
 } from "../trip/model";
 import {
   ExternalError,
@@ -47,7 +48,7 @@ import {
 import { idempotentRecord } from "./idempotency.server";
 import {
   assertItemSchedule,
-  assertLocalTime,
+  assertItemTimes,
   assertNew,
   assertOrder,
   assertVersion,
@@ -59,12 +60,6 @@ import {
 } from "./state.server";
 
 type Input<M extends ExternalMethod> = z.output<(typeof externalMethods)[M]>;
-type LiveConnection = Awaited<ReturnType<typeof hocuspocus.openDirectConnection>>;
-type Tx = postgres.TransactionSql;
-
-function hash(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
 
 function requestsPerMinute(name: string, fallback: number): number {
   const configured = process.env[name];
@@ -106,7 +101,7 @@ async function rateLimit(
   tripId: string | null,
   clientAddress: string,
 ): Promise<void> {
-  const clientHash = hash(`${process.env.RATE_LIMIT_SALT ?? "pacenotes-local"}:${clientAddress}`);
+  const clientHash = clientAddressHash(clientAddress);
   await rateBucket(`ip:${clientHash}`, rateLimits.client, 60);
   if (tripId) await rateBucket(`trip:${tripId}`, rateLimits.trip, 60);
   if (method === "place.search") {
@@ -115,66 +110,61 @@ async function rateLimit(
   }
 }
 
-async function idempotent<T>(
-  method: ExternalMethod,
-  scope: string,
-  key: string,
-  input: unknown,
-  action: (tx: Tx) => Promise<T>,
-): Promise<T> {
-  const requestHash = hash(canonical(input));
+async function createTrip(input: Input<"trip.create">, context: ExternalContext) {
+  const { credentialId, clientAddress } = context;
+  const rawKey = input.idempotencyKey;
+  const scope = credentialId ? `credential:${credentialId}` : "anonymous";
+  const key = credentialId ? rawKey : createHash("sha256").update(rawKey).digest("hex");
+  // Do not give an old IP-bound key a wider scope on upgrade.
+  const legacyScope = credentialId ? null : `ip:${clientAddressHash(clientAddress)}`;
+  const requestHash = version(input);
   return sql.begin(async (tx) => {
-    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`${scope}:${method}:${key}`}, 0))`;
-    const existing = await tx`
-      SELECT request_hash, response FROM external_idempotency
-      WHERE scope = ${scope} AND method = ${method} AND key = ${key} AND expires_at > now()
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`${scope}:trip.create:${key}`}, 0))`;
+    const [existing] = await tx`
+      SELECT r.request_hash, r.response, t.state
+      FROM external_idempotency r JOIN trips t ON t.id = r.trip_id
+      WHERE r.method = 'trip.create' AND r.expires_at > statement_timestamp()
+        AND ((r.scope = ${scope} AND r.key = ${key}) OR
+             (r.scope = ${legacyScope} AND r.key = ${rawKey}))
+      ORDER BY r.scope = ${scope} DESC LIMIT 1 FOR SHARE OF t
     `;
-    if (existing.length) {
-      const row = existing[0];
-      if (row?.request_hash !== requestHash) {
+    if (existing) {
+      if (existing.state !== "active") throw new ExternalError("NOT_FOUND", "Trip not found");
+      if (existing.request_hash !== requestHash) {
         throw new ExternalError("CONFLICT", "The idempotency key was used with different input", {
           current: null,
           version: null,
         });
       }
-      return row.response as T;
+      return externalResults["trip.create"].parse(existing.response);
     }
-    await tx`DELETE FROM external_idempotency WHERE scope = ${scope} AND method = ${method} AND key = ${key}`;
-    const response = await action(tx);
+    // A new anonymous key is a recovery secret. Reject short and repetitive values.
+    if (
+      !credentialId &&
+      (rawKey.length < 32 || new Set(rawKey).size < 8 || /^(.{1,16})\1+$/.test(rawKey))
+    ) {
+      throw new ExternalError(
+        "INVALID_PARAMS",
+        "Use a random UUID v4 or at least 32 random characters for idempotencyKey",
+      );
+    }
+    const id = await insertTrip(tx, clientAddress, async () => {
+      if (input.timeZone) validTripZone(input.timeZone);
+      const timeZone = input.timeZone ?? (await destinationTimeZone(input.destination.placeId));
+      return { ...input, title: input.title ?? "", timeZone };
+    });
+    if (!id) throw new ExternalError("RATE_LIMIT", "Trip creation limit reached. Try again later");
+    const response = { id, url: new URL(`/trips/${id}`, context.baseUrl).toString() };
     await tx`
-      INSERT INTO external_idempotency (scope, method, key, request_hash, response, expires_at)
-      VALUES (${scope}, ${method}, ${key}, ${requestHash}, ${JSON.stringify(response)}::jsonb, now() + interval '24 hours')
+      INSERT INTO external_idempotency (scope, method, key, trip_id, request_hash, response, expires_at)
+      VALUES (${scope}, 'trip.create', ${key}, ${id}, ${requestHash}, ${JSON.stringify(response)}::text::jsonb,
+              statement_timestamp() + interval '24 hours')
+      ON CONFLICT (scope, method, key) DO UPDATE SET
+        trip_id = excluded.trip_id, request_hash = excluded.request_hash,
+        response = excluded.response, expires_at = excluded.expires_at
     `;
     return response;
-  }) as Promise<T>;
-}
-
-async function activeTrip(id: string): Promise<void> {
-  const [trip] = await db
-    .select({ id: trips.id })
-    .from(trips)
-    .where(and(eq(trips.id, id), eq(trips.state, "active")))
-    .limit(1);
-  if (!trip) throw new ExternalError("NOT_FOUND", "Trip not found");
-}
-
-async function withTrip<T>(
-  id: string,
-  action: (connection: LiveConnection) => Promise<T>,
-): Promise<T> {
-  await activeTrip(id);
-  let connection: LiveConnection;
-  try {
-    connection = await hocuspocus.openDirectConnection(id);
-  } catch {
-    throw new ExternalError("NOT_FOUND", "Trip not found");
-  }
-  try {
-    if (!connection.document) throw new ExternalError("NOT_FOUND", "Trip not found");
-    return await action(connection);
-  } finally {
-    await connection.disconnect();
-  }
+  });
 }
 
 async function apply<T>(
@@ -220,47 +210,27 @@ function validTripZone(zone: string): void {
 
 function checkZoneTimes(snapshot: TripSnapshot, zone: string): void {
   for (const item of Object.values(snapshot.items)) {
-    assertLocalTime(item.dayId, item.startTime, zone, item.timeChoice);
+    assertItemTimes(item, zone);
   }
 }
 
-function dateOfPayment(paidAt: string, zone: string): string {
-  return Temporal.Instant.from(paidAt).toZonedDateTimeISO(zone).toPlainDate().toString();
+function ledgerConflict(snapshot: TripSnapshot): never {
+  const current = tripRecord(snapshot);
+  throw new ExternalError("CONFLICT", "Financial records changed while converting currency", {
+    current,
+    version: version(current),
+  });
 }
 
-function validatePayment(
-  snapshot: TripSnapshot,
-  payment: Settlement,
-  acknowledge: boolean,
-  previousId?: string,
-): void {
-  if (!snapshot.friends[payment.fromId] || !snapshot.friends[payment.toId]) {
-    throw new ExternalError("INVALID_PARAMS", "Choose tripmates on this trip");
-  }
-  if (
-    (snapshot.friends[payment.fromId]?.archived || snapshot.friends[payment.toId]?.archived) &&
-    (!previousId ||
-      snapshot.settlements[previousId]?.fromId !== payment.fromId ||
-      snapshot.settlements[previousId]?.toId !== payment.toId)
-  ) {
-    throw new ExternalError("INVALID_PARAMS", "Archived tripmates cannot be added to payments");
-  }
-  const remaining = previousId
-    ? {
-        ...snapshot,
-        settlements: Object.fromEntries(
-          Object.entries(snapshot.settlements).filter(([id]) => id !== previousId),
-        ),
-      }
-    : snapshot;
-  const ledger = balances(remaining);
-  const due = Math.min(
-    Math.max(0, -(ledger[payment.fromId] ?? 0)),
-    Math.max(0, ledger[payment.toId] ?? 0),
-  );
-  if (payment.conversion.amountMinor > due && !acknowledge) {
-    throw new ExternalError("INVALID_PARAMS", "Acknowledge this overpayment before recording it");
-  }
+// An API-only trip has no browser present to refresh an expense after an item move.
+async function currentLedger(connection: LiveConnection, live: Y.Doc): Promise<TripSnapshot> {
+  const snapshot = readTripDocument(live);
+  if (!hasStaleConversions(snapshot)) return snapshot;
+  const refresh = await prepareCurrencyChange(snapshot, requireCurrency(snapshot));
+  return apply(connection, (doc, saved) => {
+    if (!refresh(doc, saved)) ledgerConflict(saved);
+    return readTripDocument(doc);
+  });
 }
 
 function normalizedExpense(
@@ -281,22 +251,16 @@ async function expenseWithConversion(
 ): Promise<Expense> {
   const base = normalizedExpense(snapshot, input);
   const currency = requireCurrency(snapshot);
-  const conversion = await conversionFor(base.amountMinor, base.currency, currency, base.date);
+  const previous = snapshot.expenses[base.id];
+  const conversion =
+    previous &&
+    !previous.conversion.stale &&
+    previous.amountMinor === base.amountMinor &&
+    previous.currency === base.currency &&
+    previous.date === base.date
+      ? previous.conversion
+      : await conversionFor(base.amountMinor, base.currency, currency, base.date);
   return expenseSchema.parse({ ...base, conversion });
-}
-
-async function paymentWithConversion(
-  snapshot: TripSnapshot,
-  input: Input<"payment.create">["payment"],
-): Promise<Settlement> {
-  const currency = requireCurrency(snapshot);
-  const quote = await conversionFor(
-    input.amountMinor,
-    input.currency,
-    currency,
-    dateOfPayment(input.paidAt, snapshot.timeZone),
-  );
-  return settlementSchema.parse({ ...input, conversion: { ...quote, requestedDate: null } });
 }
 
 function verifyExpenseQuote(
@@ -418,42 +382,18 @@ async function dispatch(
     const p = input as Input<"place.search">;
     return searchPlaces(p.query, p.language);
   }
-  if (method === "trip.create") {
-    const p = input as Input<"trip.create">;
-    const clientHash = hash(
-      `${process.env.RATE_LIMIT_SALT ?? "pacenotes-local"}:${context.clientAddress}`,
-    );
-    const scope = context.credentialId ? `credential:${context.credentialId}` : `ip:${clientHash}`;
-    return idempotent(method, scope, p.idempotencyKey, p, async (tx) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`create:${clientHash}`}, 0))`;
-      const recent = await tx`
-        SELECT count(*)::integer AS value FROM creation_events
-        WHERE client_hash = ${clientHash} AND created_at >= now() - interval '1 hour'
-      `;
-      if (Number(recent[0]?.value ?? 0) >= 10)
-        throw new ExternalError("RATE_LIMIT", "Trip creation limit reached. Try again later");
-      if (p.timeZone) validTripZone(p.timeZone);
-      const zone = p.timeZone ?? (await destinationTimeZone(p.destination.placeId));
-      const id = randomBytes(18).toString("base64url");
-      const snapshot = createInitialSnapshot(id, { ...p, title: p.title ?? "", timeZone: zone });
-      const doc = new Y.Doc();
-      initializeTripDocument(doc, snapshot);
-      const data = Buffer.from(Y.encodeStateAsUpdate(doc));
-      doc.destroy();
-      await tx`INSERT INTO trips (id, title, start_date, end_date, destination_place_id, time_zone)
-        VALUES (${id}, ${snapshot.title}, ${snapshot.startDate}, ${snapshot.endDate}, ${snapshot.destination.placeId}, ${zone})`;
-      await tx`INSERT INTO documents (name, data) VALUES (${id}, ${data})`;
-      await tx`INSERT INTO creation_events (id, client_hash) VALUES (${randomUUID()}, ${clientHash})`;
-      return { id, url: new URL(`/trips/${id}`, context.baseUrl).toString() };
-    });
-  }
+  if (method === "trip.create") return createTrip(input as Input<"trip.create">, context);
   const tripId = context.tripId;
   if (!tripId) throw new ExternalError("FORBIDDEN", "A trip bearer ID is required");
-  return withTrip(tripId, async (connection) => {
+  return withLiveTrip(tripId, async (connection) => {
     const live = connection.document;
     if (!live) throw new ExternalError("NOT_FOUND", "Trip not found");
-    if (method === "trip.read")
-      return readSelection(readTripDocument(live), (input as Input<"trip.read">).select);
+    if (method === "trip.read") {
+      const { select } = input as Input<"trip.read">;
+      const snapshot =
+        select.kind === "finance" ? await currentLedger(connection, live) : readTripDocument(live);
+      return readSelection(snapshot, select);
+    }
 
     if (method === "trip.update") {
       const p = input as Input<"trip.update">;
@@ -465,34 +405,26 @@ async function dispatch(
           ? await destinationTimeZone(p.patch.destination.placeId)
           : before.timeZone);
       validTripZone(zone);
-      if (zone !== before.timeZone) checkZoneTimes(before, zone);
       return apply(connection, (doc, saved) => {
         assertVersion(tripRecord(saved), p.expected);
         if (zone !== saved.timeZone) checkZoneTimes(saved, zone);
-        tripSettingsSchema.parse({
+        setTripSettings(doc, {
           startDate: saved.startDate,
           endDate: saved.endDate,
-          tripLanguage: p.patch.tripLanguage ?? saved.tripLanguage,
+          timeZone: zone,
+          tripLanguage:
+            p.patch.tripLanguage === undefined ? saved.tripLanguage : p.patch.tripLanguage,
           distanceUnit: p.patch.distanceUnit ?? saved.distanceUnit,
           defaultTravelMode: p.patch.defaultTravelMode ?? saved.defaultTravelMode,
-          calendarStartHour: p.patch.calendarStartHour ?? saved.calendarStartHour,
+          calendarStartHour: calendarStartHourSchema.parse(
+            p.patch.calendarStartHour ?? saved.calendarStartHour,
+          ),
         });
-        const fields = { ...p.patch, timeZone: zone };
-        for (const field of ["title", "destination", "timeZone", "defaultTravelMode"] as const) {
-          if (
-            fields[field] !== undefined &&
-            (field !== "destination" ||
-              p.patch.destination?.placeId !== saved.destination.placeId) &&
-            (field === "destination" || fields[field] !== saved[field])
-          ) {
-            setTripField(doc, field, fields[field]);
-          }
+        if (p.patch.title !== undefined && p.patch.title !== saved.title) {
+          setTripField(doc, "title", p.patch.title);
         }
-        const metadata = doc.getMap("metadata");
-        for (const field of ["tripLanguage", "distanceUnit", "calendarStartHour"] as const) {
-          if (p.patch[field] !== undefined && p.patch[field] !== saved[field]) {
-            metadata.set(field, p.patch[field]);
-          }
+        if (p.patch.destination && p.patch.destination.placeId !== saved.destination.placeId) {
+          setTripField(doc, "destination", p.patch.destination);
         }
         return recordResult(readTripDocument(doc));
       });
@@ -519,60 +451,10 @@ async function dispatch(
       const before = readTripDocument(live);
       assertVersion(tripRecord(before), p.expected);
       if (before.currency === p.currency) return recordResult(before);
-      const fingerprint = financialFingerprint(before);
-      const [expenses, payments] = await Promise.all([
-        Promise.all(
-          Object.values(before.expenses).map(
-            async (expense) =>
-              [
-                expense.id,
-                {
-                  ...(await conversionFor(
-                    expense.amountMinor,
-                    expense.currency,
-                    p.currency,
-                    expense.date ?? expense.conversion.observedDate,
-                  )),
-                  requestedDate: expense.date,
-                },
-              ] as const,
-          ),
-        ),
-        Promise.all(
-          Object.values(before.settlements).map(
-            async (payment) =>
-              [
-                payment.id,
-                {
-                  ...(await conversionFor(
-                    payment.amountMinor,
-                    payment.currency,
-                    p.currency,
-                    payment.conversion.observedDate,
-                  )),
-                  requestedDate: null,
-                },
-              ] as const,
-          ),
-        ),
-      ]);
+      const change = await prepareCurrencyChange(before, p.currency);
       return apply(connection, (doc, saved) => {
         assertVersion(tripRecord(saved), p.expected);
-        if (financialFingerprint(saved) !== fingerprint) {
-          throw new ExternalError(
-            "CONFLICT",
-            "Financial records changed while converting currency",
-            {
-              current: tripRecord(saved),
-              version: version(tripRecord(saved)),
-            },
-          );
-        }
-        const expenseMap = doc.getMap<Y.Map<unknown>>("expenses");
-        const paymentMap = doc.getMap<Y.Map<unknown>>("settlements");
-        for (const [id, conversion] of expenses) expenseMap.get(id)?.set("conversion", conversion);
-        for (const [id, conversion] of payments) paymentMap.get(id)?.set("conversion", conversion);
-        doc.getMap("metadata").set("currency", p.currency);
+        if (!change(doc, saved)) ledgerConflict(saved);
         return recordResult(readTripDocument(doc));
       });
     }
@@ -603,10 +485,12 @@ async function dispatch(
         const current = saved.items[p.id] ?? null;
         assertVersion(current, p.expected);
         const changedTime =
-          p.patch.startTime !== undefined && p.patch.startTime !== current.startTime;
+          (p.patch.startTime !== undefined && p.patch.startTime !== current.startTime) ||
+          (p.patch.lodging !== undefined &&
+            canonical(p.patch.lodging) !== canonical(current.lodging));
         const choice = p.timeChoice ?? (changedTime ? null : (current.timeChoice ?? null));
         const next = tripItemSchema.parse({ ...current, ...p.patch, timeChoice: choice });
-        if (changedTime || p.timeChoice) assertItemSchedule(next, saved);
+        if (changedTime || p.timeChoice) assertItemTimes(next, saved.timeZone);
         updateTripItem(doc, p.id, { ...(p.patch as Partial<TripItem>), timeChoice: choice });
         return itemResult(readTripDocument(doc), p.id);
       });
@@ -774,7 +658,7 @@ async function dispatch(
         p.payment.id,
         connection,
         async () => {
-          const base = readTripDocument(live);
+          const base = await currentLedger(connection, live);
           assertNew(base.settlements[p.payment.id]);
           const quoted = await paymentWithConversion(base, p.payment);
           return (doc, saved) => {
@@ -789,7 +673,7 @@ async function dispatch(
     }
     if (method === "payment.update") {
       const p = input as Input<"payment.update">;
-      const base = readTripDocument(live);
+      const base = await currentLedger(connection, live);
       assertVersion(base.settlements[p.payment.id] ?? null, p.expected);
       const quoted = await paymentWithConversion(base, p.payment);
       return apply(connection, (doc, saved) => {

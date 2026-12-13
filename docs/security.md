@@ -41,8 +41,8 @@ An OAuth token or API key grants full external access to trips whose URLs the ca
 
 - HTTP JSON-RPC allows any browser `Origin`.
 - MCP and the JSON-RPC WebSocket require an exact allowed `Origin` when a browser sends one. An `Origin` check is not authentication: a native client can send no `Origin`.
-- Creates use 24-hour idempotency receipts in PostgreSQL, with a live Yjs receipt for trip records.
-- Rate limits use a hashed client address and a trip scope. The web process does not log the client address or trip content.
+- Create requests use 24-hour receipts. Without sign-in, the `trip.create` key and the original input can recover the trip URL from another network. Treat the key as a secret. Use a cryptographically random UUID v4 or at least 32 random characters. Do not use a name, date, or sequence number.
+- Rate limits use a hashed peer address and a trip scope. Browser and external callers at the same address share the hourly trip creation limit. A reverse proxy can cause multiple callers to share one limit. The web process does not log the client address or trip content.
 
 ## Protecting trip content and logs
 
@@ -73,7 +73,7 @@ At the proxy and client layers, keep MCP trip request paths out of reverse-proxy
 
 ## Protecting sync and durable storage
 
-The `/sync` WebSocket route checks that a trip is active before accepting collaboration messages. With sign-in configured, the connection also requires a valid browser session. Trip deletion marks the row as deleting, closes live document connections, and removes durable data.
+The `/sync` WebSocket route checks that a trip is active before accepting collaboration messages. With sign-in configured, the connection also requires a valid browser session. Trip deletion blocks further writes, closes live document connections, and removes the document and all creation receipts for the trip. This includes receipts that contain the trip URL. If the process stops during deletion, startup finishes the deletion before it accepts traffic.
 
 Keep PostgreSQL on a private network. Use TLS and managed credentials outside the local Compose stack. Use separate values for `RATE_LIMIT_SALT` in each environment.
 

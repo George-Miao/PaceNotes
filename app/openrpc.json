@@ -238,7 +238,7 @@
           "params": [
             {
               "name": "idempotencyKey",
-              "value": "create-trip-example-01"
+              "value": "301755d9-1131-4c09-8c9d-018934fc1d1b"
             },
             {
               "name": "startDate",
