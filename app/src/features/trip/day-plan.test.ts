@@ -52,6 +52,25 @@ describe("continuous day plans", () => {
     expect(plan?.items.map((item) => item.id)).toEqual(["early", "open", "gap", "late"]);
   });
 
+  it("orders times from the start of the planning day without moving notes or breaking ties", () => {
+    const date = "2027-01-01";
+    const items = [
+      itemForCreate("place", date, { id: "night", startTime: "02:00" }),
+      itemForCreate("note", date, { id: "note" }),
+      itemForCreate("place", date, { id: "evening", startTime: "23:00" }),
+      itemForCreate("place", date, { id: "morning", startTime: "06:00" }),
+      itemForCreate("place", date, { id: "also-night", startTime: "02:00" }),
+    ];
+    const [plan] = buildDayPlans(items, days, 6);
+    expect(plan?.items.map((item) => item.id)).toEqual([
+      "morning",
+      "note",
+      "evening",
+      "night",
+      "also-night",
+    ]);
+  });
+
   it("continues a route through every intervening entry, including stay boundaries", () => {
     const order = [
       "hotel:start",

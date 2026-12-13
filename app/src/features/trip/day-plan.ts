@@ -1,4 +1,5 @@
-import type { ItineraryItem, TripDay } from "./model";
+import { calendarMinuteForTime } from "./calendar-layout";
+import type { CalendarStartHour, ItineraryItem, TripDay } from "./model";
 
 export type DayPlan<T extends ItineraryItem = ItineraryItem> = {
   day: TripDay;
@@ -7,7 +8,11 @@ export type DayPlan<T extends ItineraryItem = ItineraryItem> = {
   end: T[];
 };
 
-export function buildDayPlans<T extends ItineraryItem>(items: T[], days: TripDay[]): DayPlan<T>[] {
+export function buildDayPlans<T extends ItineraryItem>(
+  items: T[],
+  days: TripDay[],
+  calendarStartHour: CalendarStartHour = 0,
+): DayPlan<T>[] {
   const stays = items.filter(
     (item) =>
       item.type === "lodging" &&
@@ -27,7 +32,7 @@ export function buildDayPlans<T extends ItineraryItem>(items: T[], days: TripDay
   }
   return days.map((day) => ({
     day,
-    items: orderDayItems(ordinary.get(day.id) ?? []),
+    items: orderDayItems(ordinary.get(day.id) ?? [], calendarStartHour),
     start: stays.filter(
       (item) =>
         item.lodging && item.lodging.startDate < day.date && day.date <= item.lodging.endDate,
@@ -38,13 +43,25 @@ export function buildDayPlans<T extends ItineraryItem>(items: T[], days: TripDay
     ),
   }));
 }
-function orderDayItems<T extends ItineraryItem>(items: T[]): T[] {
-  // All entries share a day and trip time zone. Keep invalid local times visible for correction.
-  const timed = items
-    .filter((item) => item.startTime)
-    .toSorted((left, right) => (left.startTime ?? "").localeCompare(right.startTime ?? ""));
+
+function orderDayItems<T extends ItineraryItem>(
+  items: T[],
+  calendarStartHour: CalendarStartHour,
+): T[] {
+  if (items.length < 2) return items;
+  // Sort wall times, not instants. A clock-gap entry must stay visible for correction.
+  const timed: { item: T; minute: number }[] = [];
+  for (const item of items) {
+    if (item.startTime) {
+      timed.push({ item, minute: calendarMinuteForTime(item.startTime, calendarStartHour) });
+    }
+  }
+  timed.sort((left, right) => left.minute - right.minute);
   let cursor = 0;
-  return items.map((item) => (item.startTime ? (timed[cursor++] ?? item) : item));
+  for (const [index, item] of items.entries()) {
+    if (item.startTime) items[index] = timed[cursor++]?.item ?? item;
+  }
+  return items;
 }
 
 export function routeContinuations(

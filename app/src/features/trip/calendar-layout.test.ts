@@ -97,6 +97,26 @@ describe("calendar layout", () => {
     );
   });
 
+  it("keeps inbox lodging out of night coverage, departure times, and flexible slots", () => {
+    const lodging = itemForCreate("lodging", null, {
+      id: "inbox-stay",
+      place: { placeId: "hotel" },
+      lodging: {
+        startDate: firstDay,
+        endDate: secondDay,
+        leaveTimes: { [secondDay]: "11:00" },
+      },
+    });
+    const items = [lodging, place("flexible", secondDay, null)];
+    const lodgingLayout = buildCalendarLodgingLayout(days, items);
+    const layout = buildCalendarLayout(days, items, new Map(), 6);
+
+    expect(lodgingLayout.bars).toEqual([]);
+    expect(lodgingLayout.missingDayIds).toEqual(new Set([firstDay]));
+    expect(layout[1]?.stays).toEqual([]);
+    expect(layout[1]?.segments[0]).toMatchObject({ startMinute: 120, provisional: true });
+  });
+
   it("orders a timed calendar change before flexible items on the same day", () => {
     const first = place("first", firstDay, null);
     const second = place("second", firstDay, null);

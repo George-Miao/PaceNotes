@@ -11,6 +11,7 @@ import {
 export const calendarSnapMinutes = 15;
 export const calendarMinimumMinutes = 15;
 export const calendarDayMinutes = 24 * 60;
+export const calendarLastSlot = calendarDayMinutes - calendarSnapMinutes;
 
 export type CalendarSegment = {
   key: string;
@@ -162,7 +163,7 @@ export function buildCalendarLodgingLayout(
   }
   const candidates: (Omit<CalendarLodgingBar, "lane"> & { order: number })[] = [];
   for (const [order, item] of orderedItems.entries()) {
-    if (item.type !== "lodging" || !item.lodging) continue;
+    if (item.type !== "lodging" || item.dayId === null || !item.lodging) continue;
     const lodging = override?.itemId === item.id ? override.lodging : item.lodging;
     if (lodging.endDate < firstDate || lodging.startDate > lastDate) continue;
     const startIndex = days.findIndex((day) => day.date >= lodging.startDate);
@@ -401,7 +402,7 @@ function buildCalendarStays(
 ): Map<string, CalendarStay[]> {
   const stays = new Map(days.map((day) => [day.id, [] as CalendarStay[]]));
   for (const item of orderedItems) {
-    if (item.type !== "lodging" || !item.lodging) continue;
+    if (item.type !== "lodging" || item.dayId === null || !item.lodging) continue;
     for (const day of days) {
       if (item.lodging.startDate >= day.date || day.date > item.lodging.endDate) continue;
       stays.get(day.id)?.push({
