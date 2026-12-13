@@ -5460,9 +5460,13 @@ test("transport endpoints connect to adjacent itinerary places", async ({ page }
       expect(motion.travel).toBeGreaterThan(5);
       expect(motion.mismatch).toBeLessThanOrEqual(1);
       await page.mouse.up();
+      await expect(laterEntry).not.toHaveClass(/is-dragging/);
+      await expect(
+        page.getByRole("button", { name: "Stop 3: After one-sided transport", exact: true }),
+      ).toBeVisible();
     }
     await expect(page.locator(".map-number-marker")).toHaveCount(8);
-    expect(await page.locator(".map-number-marker span").allTextContents()).toEqual([
+    await expect(page.locator(".map-number-marker span")).toHaveText([
       "1",
       "2",
       "3",
@@ -5799,7 +5803,8 @@ test("places across days have transport unless lodging separates them", async ({
     await expect(transportStart.locator(".route-endpoint-rail")).toBeHidden();
     expect((await transportStart.boundingBox())?.height).toBe(0);
     await expect(days.nth(2).locator(".route-endpoint-end")).toHaveCount(0);
-    await expect(leg).toContainText("10 min - 1.0 km");
+    const summary = leg.locator(".leg-summary");
+    await expect(summary).toHaveText("10 min - 1.0 km");
     await expect(page.locator(".transport-leg").filter({ hasText: "Updating route" })).toHaveCount(
       0,
     );
@@ -5819,8 +5824,9 @@ test("places across days have transport unless lodging separates them", async ({
     const beforeModeChange = await routeComputes();
     await travelMode.click();
     await page.getByRole("option", { name: "Walk", exact: true }).click();
-    await expect.poll(routeComputes).toBeGreaterThan(beforeModeChange);
     await expect(travelMode).toHaveAccessibleName("Travel mode: Walk");
+    await expect(summary).toHaveText("10 min - 1.0 km");
+    await expect.poll(routeComputes).toBeGreaterThan(beforeModeChange);
 
     let routeComputesBeforeEditing = await routeComputes();
     await dayThreeUnit
