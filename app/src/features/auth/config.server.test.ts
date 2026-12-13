@@ -62,6 +62,16 @@ it.each(Object.keys(base))(
   },
 );
 
+it("requires a complete confidential client when a token authentication method is set", () => {
+  expect(parseAuthConfig({ PACENOTES_OIDC_TOKEN_AUTH_METHOD: "" })).toBeNull();
+  expect(() => parseAuthConfig({ PACENOTES_OIDC_TOKEN_AUTH_METHOD: "client_secret_post" })).toThrow(
+    "OIDC requires",
+  );
+  expect(() => parseAuthConfig({ ...base, PACENOTES_OIDC_TOKEN_AUTH_METHOD: "none" })).toThrow(
+    "PACENOTES_OIDC_TOKEN_AUTH_METHOD",
+  );
+});
+
 it("never interprets a partial admission rule as unrestricted admission", () => {
   expect(() => parseAuthConfig({ PACENOTES_OIDC_CLAIM: "groups" })).toThrow();
   expect(() => parseAuthConfig({ ...base, PACENOTES_OIDC_CLAIM_VALUE: "editors" })).toThrow();

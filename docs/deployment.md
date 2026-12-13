@@ -143,6 +143,7 @@ Operational rules for sign-in mode:
 - Use HTTPS outside loopback development.
 - Both Compose files pass these settings to the web process.
 - Keep `PACENOTES_OIDC_CLIENT_SECRET` out of browser settings and logs.
+- If your provider registers a specific token authentication method for the client, set `PACENOTES_OIDC_TOKEN_AUTH_METHOD` to `client_secret_basic` or `client_secret_post`. The provider must support the selected method. By default, PaceNotes uses `client_secret_basic`. It uses `client_secret_post` if the provider lists that method but does not list `client_secret_basic`.
 - An incomplete configuration prevents startup. A provider outage does not restore anonymous editing.
 - By default, any account accepted by the issuer can sign in. To restrict admission, set `PACENOTES_OIDC_CLAIM` and `PACENOTES_OIDC_CLAIM_VALUE` together; the signed claim must equal that string or contain it as an array entry.
 - Accounts are keyed by issuer and subject, not email. A fresh provider sign-in is required at least every 30 days for continued credential use.

@@ -18,12 +18,17 @@ async function discover(config: AuthConfig): Promise<oidc.Configuration> {
     config.clientId,
     undefined,
     (server, client, body, headers) => {
-      const methods = server.token_endpoint_auth_methods_supported;
-      if (!methods || methods.includes("client_secret_basic")) {
-        return basic(server, client, body, headers);
+      // Discovery describes the issuer, not the method registered for this client.
+      const methods = server.token_endpoint_auth_methods_supported ?? ["client_secret_basic"];
+      if (!Array.isArray(methods)) throw new Error("Invalid OIDC token authentication methods");
+      const method =
+        config.tokenAuthMethod ??
+        (methods.includes("client_secret_basic") ? "client_secret_basic" : "client_secret_post");
+      if (!methods.includes(method)) {
+        throw new Error("OIDC provider does not support the client authentication method");
       }
-      if (methods.includes("client_secret_post")) return post(server, client, body, headers);
-      throw new Error("OIDC provider does not support confidential client secret authentication");
+      const authenticate = method === "client_secret_basic" ? basic : post;
+      return authenticate(server, client, body, headers);
     },
     { execute, timeout: 10 },
   );

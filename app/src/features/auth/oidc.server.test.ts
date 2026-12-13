@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestIssuer } from "../../../tests/support/identity-provider";
-import type { AuthConfig } from "./config.server";
+import { type AuthConfig, parseAuthConfig } from "./config.server";
 import { beginOidcLogin, finishOidcLogin } from "./oidc.server";
 
 const issuer = createTestIssuer("https://issuer.test");
@@ -55,10 +55,38 @@ it.each(["state", "nonce", "verifier"] as const)("rejects a mismatched %s", asyn
   ).rejects.toThrow();
 });
 
-it("can sign in with a confidential issuer that advertises only client_secret_post", async () => {
+it.each(["", "client_secret_basic", "client_secret_post"])(
+  "uses the registered method when an issuer offers both secret methods (setting: %s)",
+  async (method) => {
+    const settings = parseAuthConfig({
+      PACENOTES_AUTH_ORIGIN: config.origin,
+      PACENOTES_OIDC_ISSUER: issuer.origin,
+      PACENOTES_OIDC_CLIENT_ID: issuer.client,
+      PACENOTES_OIDC_CLIENT_SECRET: issuer.secret,
+      PACENOTES_OIDC_TOKEN_AUTH_METHOD: method,
+    });
+    if (!settings) throw new Error("Expected a confidential client");
+    useIssuer(async (request) => {
+      if (request.url === `${issuer.origin}/token`) {
+        const form = new URLSearchParams(await request.clone().text());
+        const post = method === "client_secret_post";
+        if (request.headers.has("authorization") === post || form.has("client_secret") !== post) {
+          return Response.json({ error: "invalid_client" }, { status: 401 });
+        }
+      }
+      return issuer.handle(request);
+    });
+    const { transaction, search } = await authorize(settings);
+    expect((await finishOidcLogin(settings, search, transaction)).admitted).toBe(true);
+  },
+);
+
+it("never sends Basic credentials to an issuer that advertises only client_secret_post", async () => {
   const settings = { ...config };
+  let sentBasic = false;
   useIssuer(async (request) => {
     if (request.url === `${issuer.origin}/token` && request.headers.has("authorization")) {
+      sentBasic = true;
       return Response.json({ error: "invalid_client" }, { status: 401 });
     }
     const response = await issuer.handle(request);
@@ -70,6 +98,11 @@ it("can sign in with a confidential issuer that advertises only client_secret_po
   });
   const { transaction, search } = await authorize(settings);
   expect((await finishOidcLogin(settings, search, transaction)).admitted).toBe(true);
+
+  const incompatible: AuthConfig = { ...config, tokenAuthMethod: "client_secret_basic" };
+  const next = await authorize(incompatible);
+  await expect(finishOidcLogin(incompatible, next.search, next.transaction)).rejects.toThrow();
+  expect(sentBasic).toBe(false);
 });
 
 it.each([{ iss: "https://other-issuer.test" }, { aud: "different-client" }, { exp: 1 }])(

@@ -5,6 +5,7 @@ export type AuthConfig = Readonly<{
   issuer: string;
   clientId: string;
   clientSecret: string;
+  tokenAuthMethod?: "client_secret_basic" | "client_secret_post";
   claim: Readonly<{ name: string; value: string }> | null;
   admissionPolicy: string;
 }>;
@@ -14,6 +15,7 @@ const settings = {
   issuer: "PACENOTES_OIDC_ISSUER",
   clientId: "PACENOTES_OIDC_CLIENT_ID",
   clientSecret: "PACENOTES_OIDC_CLIENT_SECRET",
+  tokenAuthMethod: "PACENOTES_OIDC_TOKEN_AUTH_METHOD",
   claim: "PACENOTES_OIDC_CLAIM",
   value: "PACENOTES_OIDC_CLAIM_VALUE",
 } as const;
@@ -37,21 +39,34 @@ function configuredUrl(name: string, value: string): URL {
 }
 
 export function parseAuthConfig(env: NodeJS.ProcessEnv): AuthConfig | null {
+  let configured = false;
   for (const key in env) {
-    if (/^PACENOTES_(?:AUTH|OIDC)_/.test(key) && env[key] && !knownSettings.has(key)) {
+    if (!/^PACENOTES_(?:AUTH|OIDC)_/.test(key) || !env[key]) continue;
+    if (!knownSettings.has(key)) {
       // A mistyped admission rule must not silently fall back to admitting everyone.
       throw new Error(`Unrecognized authentication setting: ${key}`);
     }
+    configured = true;
   }
+  if (!configured) return null;
   const origin = env[settings.origin];
   const issuer = env[settings.issuer];
   const clientId = env[settings.clientId];
   const clientSecret = env[settings.clientSecret];
+  const tokenAuthMethod = env[settings.tokenAuthMethod] || undefined;
   const claimName = env[settings.claim];
   const claimValue = env[settings.value];
-  if (!origin && !issuer && !clientId && !clientSecret && !claimName && !claimValue) return null;
   if (!origin || !issuer || !clientId?.trim() || !clientSecret?.trim()) {
     throw new Error("OIDC requires PACENOTES_AUTH_ORIGIN, issuer, client ID and client secret");
+  }
+  if (
+    tokenAuthMethod !== undefined &&
+    tokenAuthMethod !== "client_secret_basic" &&
+    tokenAuthMethod !== "client_secret_post"
+  ) {
+    throw new Error(
+      "PACENOTES_OIDC_TOKEN_AUTH_METHOD must be client_secret_basic or client_secret_post",
+    );
   }
   if ((claimName || claimValue) && (!claimName?.trim() || !claimValue?.trim())) {
     throw new Error("PACENOTES_OIDC_CLAIM and PACENOTES_OIDC_CLAIM_VALUE must be set together");
@@ -67,7 +82,15 @@ export function parseAuthConfig(env: NodeJS.ProcessEnv): AuthConfig | null {
   const admissionPolicy = createHash("sha256")
     .update(JSON.stringify([base.origin, issuer, clientId, claim]))
     .digest("hex");
-  return { origin: base.origin, issuer, clientId, clientSecret, claim, admissionPolicy };
+  return {
+    origin: base.origin,
+    issuer,
+    clientId,
+    clientSecret,
+    ...(tokenAuthMethod && { tokenAuthMethod }),
+    claim,
+    admissionPolicy,
+  };
 }
 
 let current: AuthConfig | null | undefined;

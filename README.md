@@ -100,7 +100,7 @@ All deployment methods serve HTTP and `/sync` WebSocket traffic on port `3000` b
 
 ### Optional runtime settings
 
-- **Sign-in:** `PACENOTES_AUTH_ORIGIN`, `PACENOTES_OIDC_ISSUER`, `PACENOTES_OIDC_CLIENT_ID`, `PACENOTES_OIDC_CLIENT_SECRET`, and optional `PACENOTES_OIDC_CLAIM` / `PACENOTES_OIDC_CLAIM_VALUE` (see [optional sign-in](docs/deployment.md#optional-sign-in)).
+- **Sign-in:** `PACENOTES_AUTH_ORIGIN`, `PACENOTES_OIDC_ISSUER`, `PACENOTES_OIDC_CLIENT_ID`, and `PACENOTES_OIDC_CLIENT_SECRET`. For the optional `PACENOTES_OIDC_TOKEN_AUTH_METHOD` and admission rules, see [optional sign-in](docs/deployment.md#optional-sign-in).
 - **Routing and currency:** `MOTIS_URL` and `MOTIS_TIMEOUT_MS` for server-side routing; `FRANKFURTER_URL` for the exchange-rate endpoint (defaults to `https://api.frankfurter.dev`).
 - **External API and MCP:** `PACENOTES_EXTERNAL_ENABLED` for JSON-RPC v1 and MCP (defaults to `false`); `GOOGLE_MAPS_SERVER_API_KEY` for external place search and inferred trip time zones; `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` for browser MCP and JSON-RPC WebSocket origins; `PACENOTES_EXTERNAL_CLIENT_RPM`, `PACENOTES_EXTERNAL_TRIP_RPM`, `PACENOTES_EXTERNAL_SEARCH_CLIENT_RPM`, and `PACENOTES_EXTERNAL_SEARCH_TRIP_RPM` for request limits.
 
