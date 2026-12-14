@@ -61,7 +61,7 @@ Run `pnpm --dir app test:e2e` after the web process and PostgreSQL are ready. Ru
 
 ## Deployment
 
-Copy `.env.example` to `.env` and set `GOOGLE_MAPS_API_KEY`, `GOOGLE_MAP_ID`, and a random `RATE_LIMIT_SALT`. The web process also requires PostgreSQL 18 via `DATABASE_URL`. See [deployment](docs/deployment.md) for key restrictions, TLS, backups, optional sign-in, and reverse-proxy configuration.
+Copy `.env.example` to `.env` and set `GOOGLE_MAPS_API_KEY`, `GOOGLE_MAP_ID`, and a random `RATE_LIMIT_SALT`. The web process also requires PostgreSQL 18 via `DATABASE_URL`. See [deployment](docs/deployment.md) for file storage, key restrictions, TLS, backups, optional sign-in, and reverse-proxy configuration.
 
 ### Docker
 
@@ -69,7 +69,7 @@ Pull the published GHCR image and supply PostgreSQL 18 separately. Set `DATABASE
 
 ```sh
 docker pull ghcr.io/george-miao/pacenotes:latest
-docker run --env-file .env -p 3000:3000 ghcr.io/george-miao/pacenotes:latest
+docker run --env-file .env -p 3000:3000 -v media-data:/var/lib/pacenotes ghcr.io/george-miao/pacenotes:latest
 ```
 
 ### Docker Compose
@@ -102,7 +102,7 @@ On Linux, build and load the Nix container image. Set `DATABASE_URL` in `.env` t
 ```sh
 nix build .#docker
 docker load -i result
-docker run --env-file .env -p 3000:3000 pacenotes:nix
+docker run --env-file .env -p 3000:3000 -v media-data:/var/lib/pacenotes pacenotes:nix
 ```
 
 ### Runtime and releases
@@ -116,13 +116,15 @@ All deployment methods serve HTTP and `/sync` WebSocket traffic on port `3000` b
 ### Optional runtime settings
 
 - **Sign-in:** `PACENOTES_AUTH_ORIGIN`, `PACENOTES_OIDC_ISSUER`, `PACENOTES_OIDC_CLIENT_ID`, and `PACENOTES_OIDC_CLIENT_SECRET`. For the optional `PACENOTES_OIDC_TOKEN_AUTH_METHOD` and admission rules, see [optional sign-in](docs/deployment.md#optional-sign-in).
+- **Uploads:** Set `PACENOTES_UPLOADS_ENABLED=false` to block new images and attachments. Editors can still use existing files and select Google photos.
+- **File storage:** `PACENOTES_MEDIA_DIR` to override the local storage root (defaults to `~/.pacenotes` on a host and `/var/lib/pacenotes` in containers); `PACENOTES_S3_BUCKET`, `PACENOTES_S3_REGION`, `PACENOTES_S3_ACCESS_KEY_ID`, `PACENOTES_S3_SECRET_ACCESS_KEY`, and optional `PACENOTES_S3_SESSION_TOKEN` and `PACENOTES_S3_ENDPOINT` for a private S3 bucket. See [Images and attachments](docs/deployment.md#images-and-attachments).
 - **Routing and currency:** `MOTIS_URL` and `MOTIS_TIMEOUT_MS` for server-side routing; `FRANKFURTER_URL` for the exchange-rate endpoint (defaults to `https://api.frankfurter.dev`).
 - **Trip link previews:** Public trip links show the trip title and dates. Leave `PACENOTES_GOOGLE_MAP_PREVIEWS` off unless Google permits you to serve map copies in previews. See [Trip link previews](docs/deployment.md#trip-link-previews).
 - **External API and MCP:** `PACENOTES_EXTERNAL_ENABLED` for JSON-RPC v1 and MCP (defaults to `false`); `GOOGLE_MAPS_SERVER_API_KEY` for external place search and inferred trip time zones; `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` for browser MCP and JSON-RPC WebSocket origins; `PACENOTES_EXTERNAL_CLIENT_RPM`, `PACENOTES_EXTERNAL_TRIP_RPM`, `PACENOTES_EXTERNAL_SEARCH_CLIENT_RPM`, and `PACENOTES_EXTERNAL_SEARCH_TRIP_RPM` for request limits.
 
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) before making changes. It documents the repository layout, product invariants, Base UI and native HTML requirements, i18n rules (`app/src/features/trip/language.tsx`), WCAG 2.2 AA accessibility rules, JavaScript bundle size budgets, and Conventional Commits rules.
+Read [AGENTS.md](AGENTS.md) before making changes. It documents the repository layout, product invariants, Base UI and native HTML requirements, i18n rules (`app/src/features/trip/language.tsx` and `app/src/features/trip/translations/`), WCAG 2.2 AA accessibility rules, JavaScript bundle size budgets, and Conventional Commits rules.
 
 ## Documentation
 

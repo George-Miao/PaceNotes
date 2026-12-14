@@ -8,6 +8,7 @@ PaceNotes runs as a single Nitro and TanStack Start web process (`app/src/launch
 
 - TanStack Start page routes and request-response server functions (`app/src/routes/`).
 - The Hocuspocus collaborative WebSocket endpoint on `/sync` (`app/server/routes/sync.ts`, `app/src/sync/`).
+- Private entry media routes on `/media/*` (`app/server/routes/media/`, `app/src/features/media/`) and link preview images on `/og/*` (`app/server/routes/og/`).
 - Optional OIDC and OAuth/account routes on `/auth/*`, `/oauth/*`, and `/.well-known/*` when sign-in is configured.
 - Optional JSON-RPC v1, SSE, WebSocket, and MCP endpoints on `/api/v1/*` and `/mcp` when `PACENOTES_EXTERNAL_ENABLED=true`.
 
@@ -15,7 +16,8 @@ PaceNotes runs as a single Nitro and TanStack Start web process (`app/src/launch
 
 PostgreSQL 18 is the durable store (`app/src/db/`):
 
-- **Core trip tables (`schema.ts`):** `trips` (trip metadata, `state`, `public_itinerary`), `documents` (durable binary Yjs state with cascading delete from `trips`), `creation_events` (hashed client creation rate-limit records), and `data_migrations`.
+- **Core trip tables (`schema.ts`):** `trips` (trip metadata, `state`, `public_itinerary`, `preview_id`), `documents` (durable binary Yjs state with cascading delete from `trips`), `trip_images` (cached link preview images), `creation_events` (hashed client creation rate-limit records), and `data_migrations`.
+- **Entry files (`schema.ts`, `app/src/features/media/`):** Yjs holds each entry's photo choice and attachment links, while `entry_files` binds each uploaded object to its trip and entry and tracks pending removals. File bytes stay on local disk or in a private S3 bucket, and `/media/*` routes verify editor access and a live entry link before serving bytes. Deleting an attachment or replacing or clearing an uploaded cover retires the old file immediately; files unlinked by deleting an entry are scheduled for cleanup after one day so undo can restore them.
 - **External interface tables (`schema.ts`):** `external_idempotency` holds 24-hour creation receipts. Each receipt references its trip, including receipts for `trip.create`. `external_rate_buckets` holds request counts. Browser and external trip creation share one limit of 10 trips per network peer per hour.
 - **Sign-in and external grant tables (`identity-schema.ts`, `grants-schema.ts`):** `auth_accounts` (keyed by OIDC issuer and subject), `auth_sessions`, `auth_login_attempts`, `auth_oauth_clients`, `auth_external_grants` (OAuth grants and API keys), `auth_oauth_codes`, and `auth_oauth_tokens`.
 
@@ -27,14 +29,14 @@ PostgreSQL 18 is the durable store (`app/src/db/`):
 - **Linked expenses:** An expense belongs to the item, not to a route. If its date follows the item, the date becomes fixed when the item enters an alternative. Removing the last scheduled use of the item moves it to the inbox and keeps its expense link.
 - **Sync lifecycle:** Each trip ID maps to one Hocuspocus document name. `/sync` accepts a connection only when the trip exists and is `active`; when sign-in is configured, the connection also requires a valid browser session. Anonymous itinerary views render read-only data without attaching to the shared Yjs document.
 - **Storage:** Browser edits reach the live document first. Hocuspocus writes them to PostgreSQL in batches. Direct server mutations wait until PostgreSQL saves the active document. If a save fails, the web process keeps the live document and tries the save again. A process failure can still discard unsaved changes.
-- **Hard deletion:** The web process marks the trip `deleting`, closes its live `/sync` connections, and deletes the trip. PostgreSQL also deletes the document and all creation receipts for the trip. A delayed write cannot restore the trip. Startup and periodic cleanup finish interrupted deletions and remove expired receipts.
+- **Hard deletion:** The web process marks the trip `deleting`, closes its live `/sync` connections, and deletes the trip. PostgreSQL also deletes the document, cached preview image, and creation receipts for the trip, and detaches its `entry_files` rows (`trip_id = NULL`) to revoke file access immediately. A delayed write cannot restore the trip. Startup cleanup finishes interrupted deletions and removes expired receipts, and periodic cleanup also purges detached and expired entry files.
 
 ## Access modes and authentication
 
 PaceNotes supports two deployment access modes (`app/src/features/auth/`):
 
 - **Link-only mode (default):** With `PACENOTES_AUTH_*` and `PACENOTES_OIDC_*` unset, the capability URL `/trips/<id>` grants view, edit, share, and delete access in the browser (and serves as the JSON-RPC bearer credential when external access is enabled).
-- **Sign-in mode (OIDC configured):** A confidential OpenID Connect web client authenticates users into browser sessions required for editing, `/sync`, account settings (`/auth/account`), anonymous-view toggles, and hard deletion. Trips default to private; an editor may enable read-only anonymous itinerary viewing (all options, itinerary notes, and the map, excluding booking references, tripmates, expenses, and the live Yjs document). External API/MCP callers must present a PaceNotes OAuth token or API key. Account and consent pages render native HTML (`grant-pages.server.tsx`), submit key mutations with `fetch`, and keep consent pages script-free.
+- **Sign-in mode (OIDC configured):** A confidential OpenID Connect web client authenticates users into browser sessions required for editing, `/sync`, account settings (`/auth/account`), anonymous-view toggles, and hard deletion. Trips default to private; an editor may enable read-only anonymous itinerary viewing (all options, itinerary notes, and the map, excluding uploaded images, attachments, booking references, tripmates, expenses, and the live Yjs document). External API/MCP callers must present a PaceNotes OAuth token or API key. Account and consent pages render native HTML (`grant-pages.server.tsx`), submit key mutations with `fetch`, and keep consent pages script-free.
 
 ## Opt-in external interfaces
 
@@ -46,9 +48,9 @@ All external interfaces stay disabled unless `PACENOTES_EXTERNAL_ENABLED=true`. 
 
 ## Providers, routing, and time zones
 
-- **Google Maps Platform (`app/src/features/google/`):** Supplies place search, transient place fields, maps, and default route legs. PaceNotes persists only Google Place IDs; names, addresses, coordinates, reviews, photos, and route data remain transient.
+- **Google Maps Platform (`app/src/features/google/`):** Supplies place search, transient place fields, maps, and default route legs. PaceNotes persists only Google Place IDs (and, for a chosen place photo, its index in the photo list); names, addresses, coordinates, reviews, photos, and route data remain transient.
 - **Public transport in Japan (`app/src/features/routing/`):** PaceNotes tries MOTIS when `MOTIS_URL` is set and both places have the country code `JP`. MOTIS receives the coordinates of each place, not its country code. The request also specifies transit mode, the stop search radius, and a departure time if one is available. PaceNotes uses Google if MOTIS is off or returns no usable route.
-- **Time zone rules (`app/src/features/trip/temporal.ts`):** Saved item times are evaluated in the trip's IANA time zone. Missing daylight-saving times (spring-forward gaps) are rejected, and duplicated times (fall-back overlaps) require an explicit earlier or later disambiguation.
+- **Time zone rules (`app/src/features/trip/model.ts`):** Saved item times are evaluated in the trip's IANA time zone. Missing daylight-saving times (spring-forward gaps) are rejected, and duplicated times (fall-back overlaps) require an explicit earlier or later disambiguation.
 
 ## Client delivery and bundle boundaries
 

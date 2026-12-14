@@ -16,7 +16,7 @@ There is no trip owner, membership list, or trip directory. Treat the complete U
 With sign-in enabled, trips are private by default, including existing trips. A signed-in editor with the link can select or clear **Public itinerary** in **Trip settings**. Access changes only when the editor selects **Save settings**.
 
 - **Included in anonymous view**: the itinerary, the map, and all alternative routes and notes. A visitor can switch options and compare routes without changing the trip. Do not put private information in an option name or note.
-- **Excluded from anonymous view**: reservation provider and confirmation fields, tripmates, expenses, payments, balances, and the editable collaboration document.
+- **Excluded from anonymous view**: uploaded images, attachments and their names, reservation provider and confirmation fields, tripmates, expenses, payments, balances, and the editable collaboration document.
 
 In link-only mode or with **Public itinerary** on, chat apps can show the trip title, dates, duration, and up to three place labels. If Google route previews are enabled, the image can also show the selected route, including overnight stops. The image link does not grant access to the trip. Turning off anonymous viewing disables the image link. It cannot remove copies that a person or chat app already saved.
 
@@ -50,15 +50,23 @@ An OAuth token or API key grants full external access to trips whose URLs the ca
 
 All network and persistence seams validate structured input. Notes render CommonMark with a limited GFM subset, skip raw HTML, pass the rendered tree through `rehype-sanitize`, and open links with `noreferrer`.
 
+### Entry photos and files
+
+Each upload and download requires the trip link; when sign-in is enabled, it also requires a valid editor session (external API keys and OAuth tokens do not grant file access). Uploads also verify same-origin request headers. All editors can download and delete files. PaceNotes serves attachments as `application/octet-stream` downloads with `nosniff`, `private, no-store`, and a sandboxed CSP, and does not scan them for malware. Treat attachments as untrusted files.
+
+A place photo choice saves only the place ID and its index in the photo list; the browser loads the photo directly from Google. For an uploaded cover, the browser encodes a resized JPEG without camera metadata, and the server verifies it is a bounded JPEG before storing it. File attachments keep their original bytes.
+
+Deleting an attachment or replacing or clearing an uploaded cover immediately removes access to the old file and deletes it. Deleting an entry hides its files immediately and retains them for one day so undo can restore the entry. Deleting the trip immediately revokes access to all files and removes them during cleanup. If storage is unavailable, PaceNotes retries removal on later cleanup runs.
+
 ### Logging rules
 
 Server logs must not contain:
 
 - Full trip URLs or trip IDs paired with client data
 - Place query text
-- Trip notes or reservation details
+- Trip notes, reservation details, filenames, upload contents, or private storage paths
 - Google request parameters
-- Database credentials, salts, or keys
+- Database or object storage credentials, salts, or keys
 - API keys, session cookies, OAuth codes, access or refresh tokens, and OIDC client secrets
 
 Startup and health logs can contain an event name, process mode, port, and status.
@@ -69,11 +77,11 @@ Keep MCP request bodies, resource URIs, and the `Mcp-Name` header out of logs. T
 
 - **Browser key (`GOOGLE_MAPS_API_KEY`)**: visible to browser users by design. Restrict it by exact origin and required interface. Do not use an unrestricted key, and do not reuse the browser key for server work.
 - **Server key (`GOOGLE_MAPS_SERVER_API_KEY`)**: allow Places API (New) for external place search and time zones. Keep [Google map previews](deployment.md#trip-link-previews) off unless your agreement permits you to serve map copies to chat apps. Restrict the key to the server's IP address and set quotas for each service. Do not expose the key or Google request URLs to chat apps.
-- **Google content**: store only Google Place IDs. Keep Google names, addresses, coordinates, reviews, and photos in memory and within allowed Google map and Places UI Kit surfaces. Never copy that Google content into Yjs or PostgreSQL.
+- **Google content**: store only Google Place IDs (and, for a chosen place photo, its index in the photo list). Keep Google names, addresses, coordinates, reviews, and photos in memory and within allowed Google map and Places UI Kit surfaces. Never copy that Google content into Yjs or PostgreSQL.
 
 ## Protecting sync and durable storage
 
-The `/sync` WebSocket route checks that a trip is active before accepting collaboration messages. With sign-in configured, the connection also requires a valid browser session. Trip deletion blocks further writes, closes live document connections, and removes the document and all creation receipts for the trip. This includes receipts that contain the trip URL. If the process stops during deletion, startup finishes the deletion before it accepts traffic.
+The `/sync` WebSocket route checks that a trip is active before accepting collaboration messages. With sign-in configured, the connection also requires a valid browser session. Trip deletion blocks further writes, closes live document connections, revokes access to uploaded files, and removes the document and all creation receipts for the trip. This includes receipts that contain the trip URL. If the process stops during deletion, startup finishes the deletion before it accepts traffic.
 
 Keep PostgreSQL on a private network. Use TLS and managed credentials outside the local Compose stack. Use separate values for `RATE_LIMIT_SALT` in each environment.
 

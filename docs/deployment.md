@@ -4,21 +4,17 @@ PaceNotes runs as one web process backed by PostgreSQL 18. It serves HTTP routes
 
 ## Required settings
 
-Set these values on the web process:
+Set these environmental variables:
 
-| Setting | Purpose | Default |
-| --- | --- | --- |
-| `DATABASE_URL` | PostgreSQL 18 connection string | Required |
-| `RATE_LIMIT_SALT` | Long random value used to hash client addresses for creation limits | Required |
-| `GOOGLE_MAPS_API_KEY` | Restricted browser key for the enabled Google Maps Platform products | Required |
-| `GOOGLE_MAP_ID` | Public Google cloud map ID for Advanced Markers | Required |
-| `PORT` | Web listen port | `3000` |
+| Setting               | Purpose                                                        | Default  |
+| --------------------- | -------------------------------------------------------------- | -------- |
+| `DATABASE_URL`        | PostgreSQL 18 connection string                                | Required |
+| `RATE_LIMIT_SALT`     | Random value used to hash client addresses for creation limits | Required |
+| `GOOGLE_MAPS_API_KEY` | Restricted browser key for the enabled Google Maps Platform    | Required |
+| `GOOGLE_MAP_ID`       | Public Google cloud map ID                                     | Required |
+| `PORT`                | Web listen port                                                | `3000`   |
 
-Optional server-only currency setting:
-
-- `FRANKFURTER_URL`: Exchange-rate endpoint for trip expenses. The default is `https://api.frankfurter.dev`.
-
-Only `GOOGLE_MAPS_API_KEY` comes from Google as a credential. `GOOGLE_MAP_ID` is a public identifier, not a secret. Create `RATE_LIMIT_SALT` locally. Compose sets `DATABASE_URL` and `PORT` for the web service. If you use a separate database, get its `DATABASE_URL` from the PostgreSQL operator.
+Create `RATE_LIMIT_SALT` locally. Compose sets `DATABASE_URL` and `PORT` for the web service. If you use a separate database, get its `DATABASE_URL`.
 
 ### Prepare the environment file
 
@@ -45,21 +41,7 @@ DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/DATABASE
 PORT=3000
 ```
 
-## Trip link previews
-
-The Docker images and Nix development shell include `rsvg-convert`, Inter, and Noto Sans CJK. For a native installation on Debian, install `librsvg2-bin`, `fonts-inter`, and `fonts-noto-cjk`.
-
-The first image request creates the preview. If the selected route, title, or dates change, PaceNotes updates the preview after midnight UTC. Chat apps can keep their own copies for longer.
-
-By default, the preview shows the trip text. A server key alone does not enable maps. [Google's standard terms](https://developers.google.com/maps/faq#tos_staticmaps_reuse) require Google to serve static maps directly. PaceNotes puts the trip text beside the map and serves the image to chat apps. Leave `PACENOTES_GOOGLE_MAP_PREVIEWS` off unless your agreement with Google permits this use.
-
-If you have that permission, set `PACENOTES_GOOGLE_MAP_PREVIEWS=true` and allow **Routes API** and **Maps Static API** on the existing `GOOGLE_MAPS_SERVER_API_KEY`. Do not use the browser key. Set quotas on both services. Each map can cost up to 32 route requests and one map request. Each server process limits each preview to four map requests per minute. Additional requests get the text image. PaceNotes keeps the daily itinerary inputs, not Google images or route geometry.
-
-The map shows the paths Google can calculate for the selected itinerary, in the day colors. It can differ from the planner, especially for MOTIS transit, routes outside Google's timetable, and custom transfers. If there is no server key or Google returns no usable map, the preview shows the trip text instead.
-
 ## Google Maps Platform setup
-
-Use separate Google Cloud projects for development and production. PaceNotes stores only Google Place IDs; Google names, addresses, coordinates, reviews, and photos stay in memory and render only on allowed Google map and Places UI Kit surfaces.
 
 ### 1. Create the Google Cloud project
 
@@ -126,12 +108,13 @@ docker compose config --quiet
 docker compose up -d
 ```
 
-The stack starts PostgreSQL and waits for it to become healthy. Only the web service can reach the database on the internal Compose network. Compose does not publish a database port. The web service applies database migrations before serving HTTP and `/sync` WebSocket traffic on port 3000.
+The stack starts PostgreSQL and waits for it to become healthy. Only the web service can reach the database on the internal Compose network. The web service will apply database migrations before serving HTTP and `/sync` WebSocket traffic on port 3000.
 
 Put a reverse proxy with TLS in front of the web process:
 
 - Route normal HTTP requests and WebSocket upgrades for `/sync` to port 3000. Browsers connect to `/sync` with `ws://` locally and `wss://` through production TLS.
 - Preserve the public `Host` header and set `X-Forwarded-Proto: https` for link previews. Forward `/og/` to the app. Do not cache trip pages or their images at the proxy.
+- Forward `/media/*` to the web process with the original headers and `Content-Length`. Do not cache file responses. If uploads are on, allow request bodies of at least 10 MiB. See [Images and attachments](#images-and-attachments).
 - Keep PostgreSQL private on the internal network.
 - If you enable sign-in or the external API, also route their paths to the same public origin and web process as described below.
 
@@ -140,37 +123,87 @@ Verify the running service:
 1. Open the app and confirm that place search, place details, the map, markers, and route legs load.
 2. Check `/health/ready` (runs a database query), `/health/live` (confirms the web process can answer), and `/health/providers`.
 
-### Existing Compose volumes
+## Optional features
 
-PostgreSQL sets the initial password only when it creates a database. A change to `POSTGRES_PASSWORD` in `.env` does not change the password in an existing volume.
+### Images and attachments
 
-1. Back up PostgreSQL. Keep the same production Compose project and volume.
-2. Set `POSTGRES_PASSWORD` and `RATE_LIMIT_SALT` as described above.
-3. Stop the web service and start the database with the private network settings:
+Uploads are on by default. To disable image and file uploads for all trips, add this line to `.env`:
 
-   ```sh
-   docker compose stop web
-   docker compose up -d --wait db
-   docker compose exec db psql -U pacenotes -d pacenotes -c '\password pacenotes'
-   ```
+```dotenv
+PACENOTES_UPLOADS_ENABLED=false
+```
 
-4. At both prompts, enter the new `POSTGRES_PASSWORD`. Do not put it on the command line.
-5. Run `docker compose up -d --wait` and check `/health/ready`.
+Restart the web process. With Docker Compose, run `docker compose up -d web`. Reload open trip pages to hide the upload buttons. The server rejects new uploads with HTTP 403.
 
-For local development, `compose.dev.yaml` uses the `pacenotes-dev` project. It publishes PostgreSQL and the web service only on `127.0.0.1`. To use a different local database port, set `POSTGRES_PORT` and change the port in the host's `DATABASE_URL`. Older development volumes belong to the `pacenotes` project. On a development host with no production data, add `-p pacenotes` to the development Compose commands to reuse that volume. Never run the development stack against a production volume.
+Keep the storage settings and files in place. Editors can still view, download, and delete existing files. They can also select photos from Google Maps.
 
-## Optional sign-in
+<details>
+<summary>Configure local disk, private S3 storage, and proxy limits</summary>
+
+PaceNotes stores uploaded files separately from PostgreSQL. Each file can be up to 10 MiB, so configure the reverse proxy to accept request bodies of at least 10 MiB. Forward `/media/*` requests to the web process with the original headers and `Content-Length` (do not convert uploads to chunked transfer without a body length). Do not serve stored files directly or cache `/media/*` responses. Only trip editors can open uploaded files; a public itinerary excludes them. PaceNotes does not copy Google photos into file storage.
+
+#### Local disk
+
+Leave all `PACENOTES_S3_*` settings empty to use local disk.
+
+- On a host, the web process writes to `$HOME/.pacenotes/media/`. To change the storage root, set `PACENOTES_MEDIA_DIR` to an absolute path outside the project and the web root, accessible only to the web process. PaceNotes creates the `media/` subdirectory on the first upload.
+- Both Compose stacks mount a named `media-data` volume at `/var/lib/pacenotes`. Each Compose project has its own volume, and a web process running on the host does not use the development container's volume.
+- With `docker run`, pass `-v media-data:/var/lib/pacenotes` before the image name and reuse the same volume when replacing the container. Do not set `PACENOTES_MEDIA_DIR` to a host path inside the container.
+- Both the published Nix image and the local Docker build run as UID `1000` and GID `1000`. Docker initializes a new empty volume with the right owner and permissions. For a bind mount or an existing volume, grant ownership to `1000:1000` with mode `0700` on directories and `0600` on files.
+
+#### S3 bucket
+
+Grant the web process only `s3:GetObject`, `s3:PutObject`, and `s3:DeleteObject` on `arn:aws:s3:::BUCKET/media/*` (replacing `BUCKET` with your bucket name). No bucket list permission is needed. If the bucket uses a customer-managed AWS KMS key, also allow `kms:GenerateDataKey` and `kms:Decrypt` on that key.
+
+Set the first four server values in the environment or the Compose `.env` file (the last two are optional):
+
+| Setting                          | Value                                                                                              |
+| -------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `PACENOTES_S3_BUCKET`            | Bucket name, without a path                                                                        |
+| `PACENOTES_S3_REGION`            | Bucket region, for example `us-east-1`                                                             |
+| `PACENOTES_S3_ACCESS_KEY_ID`     | Access key ID                                                                                      |
+| `PACENOTES_S3_SECRET_ACCESS_KEY` | Secret access key                                                                                  |
+| `PACENOTES_S3_SESSION_TOKEN`     | Optional session token, only for temporary credentials                                             |
+| `PACENOTES_S3_ENDPOINT`          | Optional HTTPS origin for an S3-compatible service, for example `https://storage.example.com:9000` |
+
+For AWS S3, leave `PACENOTES_S3_ENDPOINT` empty. For MinIO or another S3-compatible service, set it to the API origin without credentials, a bucket, a path, or a query; PaceNotes puts the bucket name in the request path for custom endpoints. HTTP is permitted only on loopback for local development.
+
+Keep credentials in a secret store. If you use temporary credentials, replace them and restart the web process before they expire. An incomplete S3 configuration or a service failure stops file operations; PaceNotes does not fall back to local disk on an error.
+
+#### Moving file storage
+
+To move between directories, buckets, or local disk and S3, stop the web process and copy the `media/` files to the new location. Keep all relative paths and object keys under `media/` unchanged. Update the storage settings before restarting the web process.
+
+</details>
+
+### Trip link previews
+
+<details>
+<summary>Configure link preview dependencies and optional Google map previews</summary>
+
+The Docker images and Nix development shell include `rsvg-convert`, Inter, and Noto Sans CJK. For a native installation on Debian, install `librsvg2-bin`, `fonts-inter`, and `fonts-noto-cjk`.
+
+The first image request creates the preview. If the selected route, title, or dates change, PaceNotes updates the preview after midnight UTC. Chat apps can keep their own copies for longer.
+
+By default, the preview shows the trip text. Set `PACENOTES_GOOGLE_MAP_PREVIEWS=true` and allow **Routes API** and **Maps Static API** on `GOOGLE_MAPS_SERVER_API_KEY`. Do not use the browser key. Each map can cost up to 32 route requests and one map request. Each server process limits each preview to four map requests per minute. Additional requests get the text image.
+
+</details>
+
+### Optional sign-in
+
+<details>
+<summary>Require OpenID Connect sign-in before editing</summary>
 
 By default, PaceNotes runs in link-only mode: leave all `PACENOTES_AUTH_*` and `PACENOTES_OIDC_*` settings unset to keep link-only editing.
 
 To require sign-in before editing, register one confidential web client with your OpenID Connect provider using the exact callback `https://YOUR-HOST/auth/callback`, and set these four values on the web process:
 
-| Setting | Value |
-| --- | --- |
-| `PACENOTES_AUTH_ORIGIN` | The public PaceNotes origin, without a path |
-| `PACENOTES_OIDC_ISSUER` | The provider's issuer URL |
-| `PACENOTES_OIDC_CLIENT_ID` | The registered client ID |
-| `PACENOTES_OIDC_CLIENT_SECRET` | The registered client secret |
+| Setting                        | Value                                       |
+| ------------------------------ | ------------------------------------------- |
+| `PACENOTES_AUTH_ORIGIN`        | The public PaceNotes origin, without a path |
+| `PACENOTES_OIDC_ISSUER`        | The provider's issuer URL                   |
+| `PACENOTES_OIDC_CLIENT_ID`     | The registered client ID                    |
+| `PACENOTES_OIDC_CLIENT_SECRET` | The registered client secret                |
 
 Operational rules for sign-in mode:
 
@@ -182,7 +215,7 @@ Operational rules for sign-in mode:
 - By default, any account accepted by the issuer can sign in. To restrict admission, set `PACENOTES_OIDC_CLAIM` and `PACENOTES_OIDC_CLAIM_VALUE` together; the signed claim must equal that string or contain it as an array entry.
 - Accounts are keyed by issuer and subject, not email. A fresh provider sign-in is required at least every 30 days for continued credential use.
 
-### Enabling or changing sign-in
+#### Enabling or changing sign-in
 
 1. Back up PostgreSQL.
 2. Apply the included database migrations.
@@ -190,7 +223,12 @@ Operational rules for sign-in mode:
 
 Existing trips default to private in sign-in mode. A signed-in editor with the trip URL can enable anonymous itinerary viewing in the planner. Disabling sign-in restores link-only editing for **all** trips, including trips previously marked private. Do not disable sign-in as an outage workaround. See [security](security.md) for the access rules in both modes.
 
-## Optional external API and MCP
+</details>
+
+### Optional external API and MCP
+
+<details>
+<summary>Enable JSON-RPC v1, WebSocket/SSE events, and Remote MCP</summary>
 
 Set `PACENOTES_EXTERNAL_ENABLED=true` to enable `/api/v1/rpc`, `/api/v1/events`, `/api/v1/ws`, `/api/v1/openrpc.json`, and `/mcp`. The default is `false`. Read [external API and MCP](external-api.md) before exposing these paths.
 
@@ -200,7 +238,7 @@ Set `PACENOTES_EXTERNAL_ENABLED=true` to enable `/api/v1/rpc`, `/api/v1/events`,
 - The external API and MCP cannot delete a trip.
 - Use HTTPS and keep request paths, headers, bodies, and query strings out of access logs.
 
-### Server-side Google key
+#### Server-side Google key
 
 For external place search and trip creation without an explicit valid IANA `timeZone`, set `GOOGLE_MAPS_SERVER_API_KEY`:
 
@@ -209,22 +247,27 @@ For external place search and trip creation without an explicit valid IANA `time
 - Do not place this key in browser configuration.
 - A Place Details request for `timeZone.id` uses a paid Pro SKU; set Places project quotas and billing alerts. A trip creation call with an explicit valid `timeZone` does not need this lookup.
 
-### Allowed browser origins and rate limits
+#### Allowed browser origins and rate limits
 
 Set `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` to a comma-separated list of exact browser origins allowed to use MCP or the JSON-RPC WebSocket. Do not use a wildcard in this list. A server client without an `Origin` header can connect. HTTP JSON-RPC and SSE allow cross-origin browser requests, so keep trip IDs private.
 
 These optional settings control requests per minute and must be positive integers:
 
-| Setting | Default |
-| --- | ---: |
-| `PACENOTES_EXTERNAL_CLIENT_RPM` | 120 |
-| `PACENOTES_EXTERNAL_TRIP_RPM` | 240 |
-| `PACENOTES_EXTERNAL_SEARCH_CLIENT_RPM` | 30 |
-| `PACENOTES_EXTERNAL_SEARCH_TRIP_RPM` | 60 |
+| Setting                                | Default |
+| -------------------------------------- | ------: |
+| `PACENOTES_EXTERNAL_CLIENT_RPM`        |     120 |
+| `PACENOTES_EXTERNAL_TRIP_RPM`          |     240 |
+| `PACENOTES_EXTERNAL_SEARCH_CLIENT_RPM` |      30 |
+| `PACENOTES_EXTERNAL_SEARCH_TRIP_RPM`   |      60 |
 
 The separate trip creation limit stays at 10 per client address per hour. Google project quotas are still required for paid calls. Add the external settings to `.env` for either Compose file; both files pass them to the web process.
 
-## Optional MOTIS routing
+</details>
+
+### Optional MOTIS routing
+
+<details>
+<summary>Enable server-side Japan public transport routing with MOTIS</summary>
 
 Review [the route data sources](routes.md) before enabling MOTIS.
 
@@ -250,30 +293,26 @@ docker compose --profile motis up -d
 
 PaceNotes starts normally even when MOTIS is unavailable by falling back to Google.
 
-## Outbound HTTPS certificates
+</details>
 
-The published Nix image uses the NSS 3.131.1 CA bundle and excludes the Comodo AAA Services root. Local Docker builds install Debian CA certificates and exclude the eMudhra G3 and Comodo AAA roots. Both images use their system CA bundle instead of Node's older built-in roots. Rebuild or pull the new image and replace the web container to apply certificate updates.
+### Custom exchange-rate endpoint
 
-If an egress proxy signs outbound HTTPS requests with a private CA, obtain its root certificate from the network operator and add a local `compose.override.yaml` next to `compose.yaml`:
+<details>
+<summary>Override the Frankfurter currency conversion URL</summary>
 
-```yaml
-services:
-  web:
-    environment:
-      NODE_EXTRA_CA_CERTS: /run/certs/egress-ca.pem
-    volumes:
-      - /path/to/egress-ca.pem:/run/certs/egress-ca.pem:ro
-```
+Set `FRANKFURTER_URL` on the web process to change the server-only exchange-rate endpoint for trip expenses. The default is `https://api.frankfurter.dev`.
 
-Replace the host path with the path to the PEM file, then restart the web service so Node reads the file. Keep TLS certificate checks enabled.
+</details>
 
 ## Backups, migrations, and upgrades
 
-Back up PostgreSQL with a tool that supports PostgreSQL 18, and test restore steps on a separate database.
+Stop the web process before you back up PostgreSQL and the matching `media/` files. Use a tool that supports PostgreSQL 18. Include the `media-data` volume, the host directory, or the S3 prefix in the backup. Keep backups private. Test a restore with a separate database and file store. Restore both from the same point in time before you start the web process.
+
+If your S3 bucket keeps old object versions, deleting a file in PaceNotes can leave a copy in the bucket. Set the retention period for old versions and backups to match your deletion policy.
 
 Follow this upgrade flow:
 
-1. Back up PostgreSQL.
+1. Back up PostgreSQL and the uploaded files.
 2. Pull or build the new PaceNotes image.
 3. Replace the web process. The new process applies database migrations before it starts serving traffic.
 4. Check `/health/ready` and `/health/live`.
