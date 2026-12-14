@@ -1,8 +1,10 @@
-import prepare_feeds as MODULE
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 
+import feed_catalogs as catalogs
+from prepare_feeds import DownloadedFeed, write_config
 
 
 class PrepareFeedsTest(unittest.TestCase):
@@ -14,7 +16,7 @@ class PrepareFeedsTest(unittest.TestCase):
         <a href="jp_notes.txt">not GTFS</a>
         """
 
-        feeds = MODULE.transitous_feeds(index)
+        feeds = catalogs.transitous_feeds(index)
 
         self.assertEqual(
             [feed.filename for feed in feeds],
@@ -24,7 +26,7 @@ class PrepareFeedsTest(unittest.TestCase):
     def test_accepts_non_utf8_index_labels(self) -> None:
         index = b'<a href="jp_city.gtfs.zip">city \xe3..</a>'
 
-        feeds = MODULE.transitous_feeds_from_index(index)
+        feeds = catalogs.transitous_feeds_from_index(index)
 
         self.assertEqual([feed.filename for feed in feeds], ["jp_city.gtfs.zip"])
 
@@ -32,7 +34,7 @@ class PrepareFeedsTest(unittest.TestCase):
         filename = f"jp_{'%E3' * 100}.gtfs.zip"
         index = f'<a href="{filename}">long name</a>'
 
-        feeds = MODULE.transitous_feeds(index)
+        feeds = catalogs.transitous_feeds(index)
 
         self.assertEqual(len(feeds), 1)
         self.assertLessEqual(len(feeds[0].filename.encode()), 240)
@@ -64,7 +66,7 @@ class PrepareFeedsTest(unittest.TestCase):
             ]
         }
 
-        feeds = MODULE.ottop_feeds(document)
+        feeds = catalogs.ottop_feeds(document)
 
         self.assertEqual([feed.feed_id for feed in feeds], ["123", "unlabeled"])
         self.assertEqual(feeds[0].filename, "jp_ottop-123.gtfs.zip")
@@ -87,7 +89,7 @@ class PrepareFeedsTest(unittest.TestCase):
             ]
         }
 
-        feeds = MODULE.repository_feeds(document, MODULE.date(2026, 9, 15))
+        feeds = catalogs.repository_feeds(document, date(2026, 9, 15))
 
         self.assertEqual(
             [feed.feed_id for feed in feeds],
@@ -112,7 +114,7 @@ class PrepareFeedsTest(unittest.TestCase):
             "https://api.gtfs-data.jp/v2/organizations/city/feeds/bus/files/feed.zip,\n"
         )
 
-        feeds = MODULE.mobility_database_feeds(document)
+        feeds = catalogs.mobility_database_feeds(document)
 
         self.assertEqual(
             [feed.feed_id for feed in feeds],
@@ -146,19 +148,19 @@ class PrepareFeedsTest(unittest.TestCase):
             }
         }
 
-        feeds = MODULE.hoda_feeds(document)
+        feeds = catalogs.hoda_feeds(document)
 
         self.assertEqual([feed.feed_id for feed in feeds], ["atsuma_bus"])
         self.assertEqual(feeds[0].filename, "jp_hoda-atsuma_bus.gtfs.zip")
 
     def test_includes_verified_regional_feeds(self) -> None:
-        self.assertEqual(len(MODULE.hiroshima_feeds()), 14)
-        self.assertEqual(len(MODULE.tottori_open_data_feeds()), 4)
+        self.assertEqual(len(catalogs.hiroshima_feeds()), 14)
+        self.assertEqual(len(catalogs.tottori_open_data_feeds()), 4)
 
     def test_generates_all_dataset_entries(self) -> None:
         feeds = [
-            MODULE.DownloadedFeed(
-                feed=MODULE.Feed(
+            DownloadedFeed(
+                feed=catalogs.Feed(
                     catalog="Transitous",
                     feed_id="jp_japan-rail",
                     url="https://example.com/rail.zip",
@@ -167,8 +169,8 @@ class PrepareFeedsTest(unittest.TestCase):
                 sha256="rail",
                 agencies="rail",
             ),
-            MODULE.DownloadedFeed(
-                feed=MODULE.Feed(
+            DownloadedFeed(
+                feed=catalogs.Feed(
                     catalog="Transitous",
                     feed_id="jp_city",
                     url="https://example.com/city.zip",
@@ -184,7 +186,7 @@ class PrepareFeedsTest(unittest.TestCase):
                 "timetable:\n  datasets:\n    old:\n      path: old.zip\nosm: japan.osm.pbf\n"
             )
 
-            MODULE.write_config(config, feeds)
+            write_config(config, feeds)
 
             self.assertEqual(
                 config.read_text(),

@@ -31,10 +31,7 @@ RUN apt-get update && \
 WORKDIR /import
 COPY motis/config.yml ./config.yml
 COPY motis/fetch-inputs.sh /usr/local/bin/fetch-motis-inputs
-COPY motis/prepare_feeds.py /usr/local/lib/motis/prepare_feeds.py
-COPY motis/enrich_rail_shapes.py /usr/local/lib/motis/enrich_rail_shapes.py
-COPY motis/test_enrich_rail_shapes.py /usr/local/lib/motis/test_enrich_rail_shapes.py
-COPY motis/test_prepare_feeds.py /usr/local/lib/motis/test_prepare_feeds.py
+COPY motis/*.py /usr/local/lib/motis/
 RUN chmod 0755 /usr/local/bin/fetch-motis-inputs \
       /usr/local/lib/motis/prepare_feeds.py && \
     python3 -m unittest discover -s /usr/local/lib/motis -p 'test_*.py'
