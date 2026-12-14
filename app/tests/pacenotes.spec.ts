@@ -7,6 +7,7 @@ import { documents, trips } from "../src/db/schema";
 import {
   addTripItem,
   applyAlternativeChange,
+  encodeTripDocument,
   initializeTripDocument,
   readTripDocument,
 } from "../src/features/collaboration/document";
@@ -75,8 +76,8 @@ async function joinTripAs(page: Page, name: string) {
   await expect(join).toHaveCount(0);
 }
 
-async function mockGoogle(page: Page) {
-  await page.addInitScript(() => {
+async function mockGoogle(page: Page, cluster = false) {
+  await page.addInitScript((cluster) => {
     class MockPlaceAutocompleteElement extends HTMLElement {
       locationBias: unknown;
       private language = "";
@@ -226,7 +227,7 @@ async function mockGoogle(page: Page) {
         return { isAdvancedMarkersAvailable: true };
       }
       getProjection() {
-        return null;
+        return cluster ? {} : null;
       }
     }
     type MockLineOptions = {
@@ -610,7 +611,7 @@ async function mockGoogle(page: Page) {
         },
       },
     } as unknown as typeof google;
-  });
+  }, cluster);
 }
 type AddItemName = "place" | "note" | "reservation" | "lodging" | "transport";
 
@@ -1275,6 +1276,157 @@ test("new trips use a transient title and keep the map between days", async ({
   } finally {
     await page.goto("/");
     await db.delete(trips).where(eq(trips.id, createdId));
+  }
+});
+
+test("link previews use the saved itinerary and refresh changed images once per UTC day", async ({
+  browser,
+}, info) => {
+  test.skip(info.project.name !== "chromium", "Server HTML and PNG do not depend on viewport size");
+  const id = await createEmptyTrip();
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  const day = "2027-01-03";
+  const snapshot = createInitialSnapshot(id, {
+    title: "秋田 & 青森",
+    startDate: day,
+    endDate: "2027-01-04",
+    destination,
+    timeZone: "Asia/Tokyo",
+  });
+  const item = itemForCreate("place", day, {
+    id: "stop",
+    place: { placeId: "hidden-provider-id" },
+    title: "Kakunodate",
+    details: "Not for the card",
+  });
+  snapshot.items[item.id] = item;
+  snapshot.order = [item.id];
+  const save = async () => {
+    await sql`UPDATE documents SET data = ${Buffer.from(encodeTripDocument(snapshot))}, updated_at = now() WHERE name = ${id}`;
+  };
+  const imageUrl = async () => {
+    const response = await page.goto(`/trips/${id}?source=test`);
+    const html = await response?.text();
+    expect(html).not.toContain("Not for the card");
+    expect(html).not.toContain("hidden-provider-id");
+    const url = await page.locator('meta[property="og:image"]').getAttribute("content");
+    if (!url) throw new Error("No trip preview");
+    expect(new URL(url).origin).toBe(new URL(page.url()).origin);
+    expect(url).not.toContain(id);
+    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute("content", url);
+    return url;
+  };
+  try {
+    await save();
+    const first = await imageUrl();
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+      "content",
+      snapshot.title,
+    );
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+      "content",
+      page.url().split("?")[0] ?? "",
+    );
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      /2027.*Kakunodate/,
+    );
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+      "content",
+      "summary_large_image",
+    );
+    const response = await page.request.get(first);
+    expect(response.headers()["content-type"]).toBe("image/png");
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    const png = await response.body();
+    expect(png.length).toBeLessThan(1_000_000);
+    expect(png.subarray(1, 4).toString()).toBe("PNG");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+    item.title = "Aomori";
+    await save();
+    expect(await imageUrl()).toBe(first);
+    expect((await (await page.request.get(first)).body()).equals(png)).toBe(true);
+    await sql`UPDATE trip_images SET generated_at = now() - interval '1 day' WHERE trip_id = ${id}`;
+    const next = await imageUrl();
+    expect(next).not.toBe(first);
+    const changed = await page.request.get(next);
+    expect(changed.status()).toBe(200);
+    expect((await changed.body()).equals(png)).toBe(false);
+    item.details = "Other note";
+    await save();
+    await sql`UPDATE trip_images SET generated_at = now() - interval '1 day' WHERE trip_id = ${id}`;
+    expect(await imageUrl()).toBe(next);
+    expect((await page.request.head(next)).status()).toBe(200);
+    const [cached] =
+      await sql`SELECT generated_at < date_trunc('day', now(), 'UTC') AS reused FROM trip_images WHERE trip_id = ${id}`;
+    expect(cached?.reused).toBe(true);
+    await db.delete(trips).where(eq(trips.id, id));
+    expect((await page.request.get(next)).status()).toBe(404);
+  } finally {
+    await page.close();
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("entry hover enlarges pins and brings a hidden stop to the front of its stack", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Desktop pointer and marker clustering");
+  const day = "2027-04-10";
+  const items = Array.from({ length: 6 }, (_, index) =>
+    itemForCreate("place", day, {
+      id: `visit-${index}`,
+      title: `Visit ${index + 1}`,
+      place: { placeId: index === 0 ? "museum" : `nearby-${index}` },
+      startTime: `${10 + index}:00`,
+    }),
+  );
+  const id = await createEmptyTrip(items, day, "JPY");
+  const page = await browser.newPage();
+  try {
+    await mockGoogle(page, true);
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Visitor");
+    const single = page.getByRole("button", { name: "Stop 1: Visit 1" });
+    const stack = page.locator(".map-marker-stack-pin");
+    await expect(single).toBeVisible();
+    await expect(stack).toHaveCount(4);
+    const original = await stack.allTextContents();
+    const hidden = items.findIndex((_, i) => i > 0 && !original.includes(String(i + 1)));
+    expect(hidden).toBeGreaterThan(0);
+    const number = String(hidden + 1);
+    const entry = page.locator(".entry-select").filter({ hasText: `Visit ${number}` });
+    const pinWidth = () => stack.last().evaluate((el) => el.getBoundingClientRect().width);
+    const normalPin = await pinWidth();
+    const width = async () => single.evaluate((el) => el.getBoundingClientRect().width);
+    const normal = await width();
+    await page.locator(".entry-select").filter({ hasText: "Visit 1" }).hover();
+    await expect.poll(width).toBeGreaterThan(normal);
+    await entry.hover();
+    await expect.poll(width).toBe(normal);
+    await expect(stack.last()).toHaveText(number);
+    await expect.poll(pinWidth).toBeGreaterThan(normalPin);
+    await page.getByRole("button", { name: "Calendar", exact: true }).click();
+    await expect(stack).toHaveText(original);
+    await page.locator(`[data-calendar-item-id="visit-${hidden}"]`).hover();
+    await expect(stack.last()).toHaveText(number);
+    await page.getByRole("button", { name: "Itinerary", exact: true }).click();
+    await entry.click();
+    const amount = page.locator(".item-editor").getByRole("textbox", { name: "Amount" });
+    await amount.fill("1200");
+    await amount.press("Enter");
+    await expect(page.getByRole("button", { name: "Clear cost" })).toBeVisible();
+    await page.getByRole("button", { name: "Expenses", exact: true }).click();
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: `Visit ${number}` })
+      .hover();
+    await expect(stack.last()).toHaveText(number);
+    await page.locator(".planner-header").hover();
+    await expect(stack).toHaveText(original);
+  } finally {
+    await page.close();
+    await db.delete(trips).where(eq(trips.id, id));
   }
 });
 
