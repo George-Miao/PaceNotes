@@ -493,6 +493,24 @@ test("credentials protect external reads, expire on revocation, and never replac
     } finally {
       await guest.close();
     }
+
+    // The browser still requests English. Native account pages must use the saved UI language.
+    await openSettings.click();
+    await settings.getByRole("combobox", { name: "UI language: English" }).click();
+    await page.getByRole("option", { name: "简体中文" }).click();
+    await save.click();
+    await page.getByRole("button", { name: "账户", exact: true }).click();
+    await page.getByRole("menuitem", { name: "API 密钥" }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+    const grants = page.getByRole("region", { name: "API 密钥和已连接的应用" });
+    await expect(grants.getByRole("button", { name: "撤销 Test client" })).toBeEnabled();
+    await page.getByRole("textbox", { name: "密钥名称" }).fill("Temporary");
+    await page.getByRole("button", { name: "创建 API 密钥" }).click();
+    await expect(page.getByText("请立即复制你的 API 密钥。密钥不会再次显示。")).toBeVisible();
+    await grants.getByRole("button", { name: "撤销 Temporary" }).click();
+    await expect(grants.getByText("Temporary")).toHaveCount(0);
+    await expect(grants.getByRole("button", { name: `撤销 ${form.name}` })).toBeEnabled();
+
     expect(
       (
         await http.get("/auth/account", {

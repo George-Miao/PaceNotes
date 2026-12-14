@@ -61,6 +61,15 @@ it.each([
   },
 );
 
+it("ignores an unsupported UI language cookie on sign-in errors", async () => {
+  const response = await callback(
+    new Request(`${origin}/auth/callback`, {
+      headers: { Cookie: "pacenotes-ui-language=invalid", "Accept-Language": "ja" },
+    }),
+  );
+  expect(await response.text()).toBe(createTripText("ja")("authSignInFailed"));
+});
+
 it("does not finish a provider callback using state and code from a different browser", async () => {
   const response = await callback(
     new Request(`${origin}/auth/callback?code=secret-code&state=public`),

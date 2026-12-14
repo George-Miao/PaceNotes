@@ -240,7 +240,7 @@ function ExistingKeys({ lang, entries }: { lang: TripLanguage; entries: GrantEnt
                   </strong>
                   {entry.redirect_uri && (
                     <div>
-                      {text("grantRedirect")}:{" "}
+                      {text("grantRedirect")}{" "}
                       <code dir="ltr">{new URL(entry.redirect_uri).host}</code>
                     </div>
                   )}
