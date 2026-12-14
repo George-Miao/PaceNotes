@@ -1,5 +1,6 @@
+import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { CurrencyDropdown } from "~/components/expenses/CurrencyDropdown";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
 import { Modal } from "~/components/ui/Modal";
@@ -103,13 +104,15 @@ export function TripSettingsDialog({
   const invalidZone =
     !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === "timeZone");
   const canSave = parsed.success && !conflict && !busy && !paused && publicChange !== "failed";
-  const requestClose = useCallback(() => {
-    if (busy || paused || (dirty && !window.confirm(text("discardTripSettings")))) return;
-    onClose();
-  }, [busy, dirty, onClose, paused, text]);
+  const modal = useRef<Dialog.Root.Actions>(null);
 
   return (
-    <Modal title={text("tripSettings")} onClose={requestClose}>
+    <Modal
+      title={text("tripSettings")}
+      actionsRef={modal}
+      canDismiss={() => !busy && !paused && (!dirty || window.confirm(text("discardTripSettings")))}
+      onClose={onClose}
+    >
       <form
         className={modalStyles.form}
         inert={busy || paused}
@@ -143,7 +146,7 @@ export function TripSettingsDialog({
                   return;
                 }
               }
-              onClose();
+              modal.current?.close();
             } catch (error) {
               setSaveError(
                 error instanceof LocalTimeError
@@ -313,9 +316,7 @@ export function TripSettingsDialog({
           </p>
         ) : null}
         <div className={modalStyles.actions}>
-          <button type="button" className="ghost-button" onClick={requestClose}>
-            {text("cancel")}
-          </button>
+          <Dialog.Close className="ghost-button">{text("cancel")}</Dialog.Close>
           <button type="submit" className="primary-button" disabled={!canSave}>
             {busy ? text("settingsSaving") : text("saveSettings")}
           </button>

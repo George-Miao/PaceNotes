@@ -8,6 +8,8 @@ import styles from "./Modal.module.css";
 export default function ModalDialog({
   title,
   onClose,
+  canDismiss,
+  actionsRef,
   children,
   wide = false,
   stacked = false,
@@ -15,6 +17,8 @@ export default function ModalDialog({
 }: {
   title: string;
   onClose: () => void;
+  canDismiss?: () => boolean;
+  actionsRef?: RefObject<Dialog.Root.Actions | null>;
   children: ReactNode;
   wide?: boolean;
   stacked?: boolean;
@@ -23,8 +27,14 @@ export default function ModalDialog({
   const text = useTripText();
   return (
     <Dialog.Root
-      open
-      onOpenChange={(open) => {
+      defaultOpen
+      actionsRef={actionsRef}
+      onOpenChange={(open, details) => {
+        if (!open && details.reason !== "imperative-action" && canDismiss && !canDismiss()) {
+          details.cancel();
+        }
+      }}
+      onOpenChangeComplete={(open) => {
         if (!open) onClose();
       }}
     >
@@ -34,6 +44,7 @@ export default function ModalDialog({
           className={`${styles.backdrop} ${stacked ? styles.stackedBackdrop : ""}`}
         />
         <Dialog.Popup
+          render={(props, state) => <div {...props} inert={!state.open} />}
           aria-modal="true"
           className={`${styles.modal} ${wide ? styles.wideModal : ""} ${stacked ? styles.stackedModal : ""}`}
           initialFocus={initialFocus}
