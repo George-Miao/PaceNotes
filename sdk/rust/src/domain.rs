@@ -84,6 +84,119 @@ pub struct ItemRecord {
     pub time_choice: Option<TimeChoice>,
 }
 
+/// Choice ID to displayed option ID, including any nested choices.
+pub type OptionSelection = BTreeMap<String, String>;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Placement {
+    pub item_id: String,
+    pub day_id: String,
+    pub start_time: Option<String>,
+    pub time_choice: Option<TimeChoice>,
+    pub duration_minutes: u32,
+    pub travel_mode: TravelMode,
+    pub lodging: Option<Lodging>,
+    pub position: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TripOption {
+    pub id: String,
+    pub name: String,
+    pub note: String,
+    pub placements: Vec<Placement>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TripChoice {
+    pub id: String,
+    pub name: String,
+    pub day_id: String,
+    pub parent_option_id: Option<String>,
+    pub selected_id: String,
+    pub options: Vec<TripOption>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AlternativesRead {
+    pub choices: Vec<TripChoice>,
+    pub items: BTreeMap<String, ItemRecord>,
+    pub order: Vec<String>,
+    pub version: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AlternativeChange {
+    Create {
+        id: String,
+        name: String,
+        day_id: String,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        parent_option_id: Option<String>,
+
+        option_id: String,
+        option_name: String,
+        item_ids: Vec<String>,
+    },
+    AddOption {
+        choice_id: String,
+        option_id: String,
+        name: String,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copy_from_id: Option<String>,
+    },
+    EditChoice {
+        choice_id: String,
+        name: String,
+    },
+    EditOption {
+        option_id: String,
+        name: String,
+        note: String,
+    },
+    Select {
+        option_id: String,
+    },
+    Assign {
+        option_id: String,
+        item_id: String,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        from_option_id: Option<String>,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        new_id: Option<String>,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        day_id: Option<String>,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        time_choice: Option<TimeChoice>,
+    },
+    Remove {
+        option_id: String,
+        item_id: String,
+    },
+    RemoveOption {
+        option_id: String,
+    },
+    Collapse {
+        choice_id: String,
+    },
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemPatch {
@@ -258,6 +371,7 @@ pub struct Versioned<T> {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum ReadSelector {
     Snapshot,
+    Alternatives,
     Items {
         #[serde(rename = "dayId", skip_serializing_if = "Option::is_none")]
         day_id: Option<Option<String>>,
@@ -310,6 +424,7 @@ pub enum ReadResult {
         snapshot: Snapshot,
         versions: RecordVersions,
     },
+    Alternatives(AlternativesRead),
     Items {
         records: Vec<Versioned<ItemRecord>>,
         #[serde(rename = "nextCursor")]
@@ -366,6 +481,10 @@ pub struct PaymentSuggestion {
 pub struct TripChange {
     pub trip: bool,
     pub order: bool,
+
+    #[serde(default)]
+    pub alternatives: bool,
+
     pub items: Vec<String>,
     pub tripmates: Vec<String>,
     pub expenses: Vec<String>,

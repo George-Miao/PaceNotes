@@ -131,10 +131,11 @@ Source-only async Python SDK (`pacenotes-sdk`) for PaceNotes JSON-RPC v1. Requir
 
 ### Methods and transports
 
-All 20 methods in [openrpc.json](../../app/openrpc.json) have typed async wrappers accepting `TypedDict` parameters from `pacenotes.types`, plus generic `call(method, params, *, transport="http")`:
+All methods in [openrpc.json](../../app/openrpc.json) have typed async wrappers accepting `TypedDict` parameters from `pacenotes.types`, plus generic `call(method, params, *, transport="http")`:
 
 - **Bootstrap:** `trip_create`, `place_search`
 - **Trip:** `trip_read`, `trip_update`, `trip_set_dates`, `trip_change_currency`
+- **Alternatives:** `alternatives_update`
 - **Items:** `item_create`, `item_update`, `item_move`, `item_reorder`, `item_remove`
 - **Tripmates:** `tripmate_create`, `tripmate_update`, `tripmate_remove`
 - **Expenses:** `expense_create`, `expense_update`, `expense_remove`
@@ -143,9 +144,35 @@ All 20 methods in [openrpc.json](../../app/openrpc.json) have typed async wrappe
 - **Call transports:** Every method accepts `transport="http"` (default) or `transport="websocket"`. Each WebSocket RPC call opens its own connection.
 - **Client-side validation:** Create methods reject missing or invalid `idempotencyKey` values (must match `[A-Za-z0-9_-]{16,128}`) with `ValueError` before sending.
 
+### Alternatives
+
+Read `alternatives` to get all choices, option notes, schedule placements, and canonical items. Use this result's `version` for `alternatives_update`, not a trip or item version. The update returns a new `AlternativesRead`.
+
+```python
+routes = await client.trip_read({"select": {"kind": "alternatives"}})
+assert routes["kind"] == "alternatives"
+for choice in routes["choices"]:
+    if choice["parentOptionId"] is not None:
+        continue
+    other = next((o for o in choice["options"] if o["id"] != choice["selectedId"]), None)
+    if other is not None:
+        displayed = {choice["id"]: other["id"]}
+        route = await client.trip_read({"select": {"kind": "snapshot"}, "displayed": displayed})
+        assert route["kind"] == "snapshot"
+        print("Items on this route:", len(route["snapshot"]["order"]))
+        # Only this write changes the selection for everyone.
+        saved = await client.alternatives_update({
+            "expected": routes["version"],
+            "change": {"kind": "select", "optionId": other["id"]},
+        })
+        break
+```
+
+Without `displayed`, reads use the trip's selected route. Include parent choices in `displayed` for a nested option. Pass the same map and that snapshot's versions to item methods. `item_create` accepts `optionId` to put a new item in one option. `item_remove` deletes everywhere; `alternatives_update` with `kind: "remove"` removes a single placement. `expense_create` and `expense_update` accept `displayed` for expenses linked to a scheduled item.
+
 ### Reconnect and event stream rules
 
-- `client.events(transport="sse" | "websocket")` yields `TripChange` payloads containing only changed record IDs (never full records).
+- `client.events(transport="sse" | "websocket")` yields `TripChange` flags and changed record IDs, not full records. When `change["alternatives"]` is true, refetch the choices and any affected route even if no item IDs changed. The flag defaults to `False` for notices from earlier servers.
 - Set `on_snapshot` to a sync or async function that accepts a `SnapshotRead`. The SDK waits for the function to finish before it delivers buffered notices. Without `on_snapshot`, the SDK sends only notices.
 - **SSE:** The client waits for the server to accept the subscription, then requests a snapshot over HTTP.
 - **WebSocket:** The handshake does not confirm that the subscription is ready. The SDK requests the snapshot on the same socket, where the server waits for the subscription before it processes the call.

@@ -9,7 +9,7 @@ pub trait Method {
 }
 
 macro_rules! method {
-    ($marker:ident, $name:literal, $params:ident, $result:ty) => {
+    ($marker:ident, $name:literal, $params:ty, $result:ty) => {
         pub struct $marker;
         impl Method for $marker {
             type Params = $params;
@@ -60,11 +60,63 @@ method!(
     PlaceSearchResult
 );
 
+/// A route-specific request. Passing the original params directly uses the selected route.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnRoute<P> {
+    #[serde(flatten)]
+    params: P,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    displayed: Option<OptionSelection>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    option_id: Option<String>,
+}
+
+impl<P> From<P> for OnRoute<P> {
+    fn from(params: P) -> Self {
+        Self {
+            params,
+            displayed: None,
+            option_id: None,
+        }
+    }
+}
+
+impl<P> OnRoute<P> {
+    /// Read or edit these schedules without changing the trip's shared selection.
+    pub fn displayed(mut self, displayed: OptionSelection) -> Self {
+        self.displayed = Some(displayed);
+        self
+    }
+}
+
+impl OnRoute<ItemCreateParams> {
+    /// Place the new item in this option rather than on the common itinerary.
+    pub fn in_option(mut self, option_id: impl Into<String>) -> Self {
+        self.option_id = Some(option_id.into());
+        self
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TripReadParams {
     pub select: ReadSelector,
 }
-method!(TripRead, "trip.read", TripReadParams, ReadResult);
+method!(TripRead, "trip.read", OnRoute<TripReadParams>, ReadResult);
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct AlternativesUpdateParams {
+    pub expected: String,
+    pub change: AlternativeChange,
+}
+method!(
+    AlternativesUpdate,
+    "alternatives.update",
+    AlternativesUpdateParams,
+    AlternativesRead
+);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TripUpdateParams {
@@ -120,7 +172,12 @@ pub struct ItemResult {
     #[serde(default)]
     pub order_version: Option<String>,
 }
-method!(ItemCreate, "item.create", ItemCreateParams, ItemResult);
+method!(
+    ItemCreate,
+    "item.create",
+    OnRoute<ItemCreateParams>,
+    ItemResult
+);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -131,7 +188,12 @@ pub struct ItemUpdateParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_choice: Option<TimeChoice>,
 }
-method!(ItemUpdate, "item.update", ItemUpdateParams, ItemResult);
+method!(
+    ItemUpdate,
+    "item.update",
+    OnRoute<ItemUpdateParams>,
+    ItemResult
+);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -145,7 +207,7 @@ pub struct ItemMoveParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_choice: Option<TimeChoice>,
 }
-method!(ItemMove, "item.move", ItemMoveParams, ItemResult);
+method!(ItemMove, "item.move", OnRoute<ItemMoveParams>, ItemResult);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ItemReorderParams {
@@ -160,7 +222,7 @@ pub struct ItemReorderResult {
 method!(
     ItemReorder,
     "item.reorder",
-    ItemReorderParams,
+    OnRoute<ItemReorderParams>,
     ItemReorderResult
 );
 
@@ -178,7 +240,7 @@ pub struct ItemRemoveResult {
 method!(
     ItemRemove,
     "item.remove",
-    ItemRemoveParams,
+    OnRoute<ItemRemoveParams>,
     ItemRemoveResult
 );
 
@@ -244,7 +306,7 @@ pub struct ExpenseCreateParams {
 method!(
     ExpenseCreate,
     "expense.create",
-    ExpenseCreateParams,
+    OnRoute<ExpenseCreateParams>,
     Versioned<ExpenseRecord>
 );
 
@@ -256,7 +318,7 @@ pub struct ExpenseUpdateParams {
 method!(
     ExpenseUpdate,
     "expense.update",
-    ExpenseUpdateParams,
+    OnRoute<ExpenseUpdateParams>,
     Versioned<ExpenseRecord>
 );
 method!(ExpenseRemove, "expense.remove", RemoveParams, RemoveResult);

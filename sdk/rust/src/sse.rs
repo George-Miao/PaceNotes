@@ -92,6 +92,7 @@ mod tests {
             .unwrap();
         assert_eq!(noticed.len(), 1);
         assert!(noticed[0].order);
+        assert!(!noticed[0].alternatives);
         assert_eq!(noticed[0].items, ["a"]);
     }
 }

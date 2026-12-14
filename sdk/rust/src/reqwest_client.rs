@@ -57,9 +57,9 @@ impl Client {
             .map_err(|_| Error::Transport("HTTP request failed"))
     }
 
-    pub async fn call<M: Method>(&self, params: M::Params) -> Result<M::Result, Error> {
+    pub async fn call<M: Method>(&self, params: impl Into<M::Params>) -> Result<M::Result, Error> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let request = wire::request::<M>(id, &params)?;
+        let request = wire::request::<M>(id, &params.into())?;
         let send = self
             .http
             .post(self.endpoints.rpc.clone())

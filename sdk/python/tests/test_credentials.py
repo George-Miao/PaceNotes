@@ -67,7 +67,7 @@ class CredentialsTest(unittest.IsolatedAsyncioTestCase):
         async def consume(client, transport):
             async with asyncio.timeout(2):
                 stream = client.events(transport=transport)
-                self.assertEqual(await anext(stream), CHANGE)
+                self.assertEqual(await anext(stream), {**CHANGE, "alternatives": False})
                 with self.assertRaises(TransportError):
                     await anext(stream)
 

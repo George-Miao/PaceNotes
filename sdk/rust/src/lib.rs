@@ -53,8 +53,17 @@ macro_rules! client_methods {
         ) -> Result<PlaceSearchResult, Error> {
             self.call::<PlaceSearch>(params).await
         }
-        pub async fn trip_read(&self, params: TripReadParams) -> Result<ReadResult, Error> {
+        pub async fn trip_read(
+            &self,
+            params: impl Into<OnRoute<TripReadParams>>,
+        ) -> Result<ReadResult, Error> {
             self.call::<TripRead>(params).await
+        }
+        pub async fn alternatives_update(
+            &self,
+            params: AlternativesUpdateParams,
+        ) -> Result<AlternativesRead, Error> {
+            self.call::<AlternativesUpdate>(params).await
         }
         pub async fn trip_update(
             &self,
@@ -74,24 +83,33 @@ macro_rules! client_methods {
         ) -> Result<Versioned<TripRecord>, Error> {
             self.call::<TripChangeCurrency>(params).await
         }
-        pub async fn item_create(&self, params: ItemCreateParams) -> Result<ItemResult, Error> {
+        pub async fn item_create(
+            &self,
+            params: impl Into<OnRoute<ItemCreateParams>>,
+        ) -> Result<ItemResult, Error> {
             self.call::<ItemCreate>(params).await
         }
-        pub async fn item_update(&self, params: ItemUpdateParams) -> Result<ItemResult, Error> {
+        pub async fn item_update(
+            &self,
+            params: impl Into<OnRoute<ItemUpdateParams>>,
+        ) -> Result<ItemResult, Error> {
             self.call::<ItemUpdate>(params).await
         }
-        pub async fn item_move(&self, params: ItemMoveParams) -> Result<ItemResult, Error> {
+        pub async fn item_move(
+            &self,
+            params: impl Into<OnRoute<ItemMoveParams>>,
+        ) -> Result<ItemResult, Error> {
             self.call::<ItemMove>(params).await
         }
         pub async fn item_reorder(
             &self,
-            params: ItemReorderParams,
+            params: impl Into<OnRoute<ItemReorderParams>>,
         ) -> Result<ItemReorderResult, Error> {
             self.call::<ItemReorder>(params).await
         }
         pub async fn item_remove(
             &self,
-            params: ItemRemoveParams,
+            params: impl Into<OnRoute<ItemRemoveParams>>,
         ) -> Result<ItemRemoveResult, Error> {
             self.call::<ItemRemove>(params).await
         }
@@ -112,13 +130,13 @@ macro_rules! client_methods {
         }
         pub async fn expense_create(
             &self,
-            params: ExpenseCreateParams,
+            params: impl Into<OnRoute<ExpenseCreateParams>>,
         ) -> Result<Versioned<ExpenseRecord>, Error> {
             self.call::<ExpenseCreate>(params).await
         }
         pub async fn expense_update(
             &self,
-            params: ExpenseUpdateParams,
+            params: impl Into<OnRoute<ExpenseUpdateParams>>,
         ) -> Result<Versioned<ExpenseRecord>, Error> {
             self.call::<ExpenseUpdate>(params).await
         }

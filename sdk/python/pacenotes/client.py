@@ -97,9 +97,23 @@ def _result(message: object, request_id: str) -> object:
     return message["result"]
 
 
+def _alternatives(value: object) -> wire.AlternativesRead:
+    if (
+        not isinstance(value, dict) or value.get("kind") != "alternatives"
+        or not isinstance(value.get("choices"), list) or not isinstance(value.get("items"), dict)
+        or not isinstance(value.get("order"), list) or not isinstance(value.get("version"), str)
+    ):
+        raise TransportError("Invalid alternatives result")
+    return cast(wire.AlternativesRead, value)
+
+
 def _change(value: object) -> wire.TripChange:
-    if not isinstance(value, dict) or not isinstance(value.get("trip"), bool) or not isinstance(value.get("order"), bool):
+    if not isinstance(value, dict):
         raise TransportError("Invalid trip.changed notification")
+    value.setdefault("alternatives", False)
+    for field in ("trip", "order", "alternatives"):
+        if not isinstance(value.get(field), bool):
+            raise TransportError("Invalid trip.changed notification")
     for field in ("items", "tripmates", "expenses", "payments"):
         ids = value.get(field)
         if not isinstance(ids, list) or any(not isinstance(item, str) for item in ids):
@@ -243,7 +257,7 @@ class PaceNotesClient:
     async def events(
         self, *, transport: EventTransport = "sse", on_snapshot: _SnapshotCallback | None = None,
     ) -> AsyncIterator[wire.TripChange]:
-        """Yield changed record IDs. Streams do not reconnect or replay changes.
+        """Yield change flags and record IDs. Streams do not reconnect or replay changes.
 
         Set ``on_snapshot`` to read a snapshot after the server subscribes.
         The stream buffers notices until the sync or async callback completes.
@@ -314,7 +328,10 @@ class PaceNotesClient:
         return cast(wire.PlaceSearchResult, await self.call("place.search", params, transport=transport))
 
     async def trip_read(self, params: wire.TripReadParams, *, transport: CallTransport = "http") -> wire.ReadResult:
-        return cast(wire.ReadResult, await self.call("trip.read", params, transport=transport))
+        result = await self.call("trip.read", params, transport=transport)
+        if params["select"]["kind"] == "alternatives":
+            return _alternatives(result)
+        return cast(wire.ReadResult, result)
 
     async def trip_update(self, params: wire.TripUpdateParams, *, transport: CallTransport = "http") -> wire.TripResult:
         return cast(wire.TripResult, await self.call("trip.update", params, transport=transport))
@@ -324,6 +341,9 @@ class PaceNotesClient:
 
     async def trip_change_currency(self, params: wire.TripChangeCurrencyParams, *, transport: CallTransport = "http") -> wire.TripResult:
         return cast(wire.TripResult, await self.call("trip.changeCurrency", params, transport=transport))
+
+    async def alternatives_update(self, params: wire.AlternativesUpdateParams, *, transport: CallTransport = "http") -> wire.AlternativesRead:
+        return _alternatives(await self.call("alternatives.update", params, transport=transport))
 
     async def item_create(self, params: wire.ItemCreateParams, *, transport: CallTransport = "http") -> wire.ItemResult:
         return cast(wire.ItemResult, await self.call("item.create", params, transport=transport))
@@ -337,7 +357,7 @@ class PaceNotesClient:
     async def item_reorder(self, params: wire.ItemReorderParams, *, transport: CallTransport = "http") -> wire.ItemReorderResult:
         return cast(wire.ItemReorderResult, await self.call("item.reorder", params, transport=transport))
 
-    async def item_remove(self, params: wire.IdExpectedParams, *, transport: CallTransport = "http") -> wire.ItemRemovedResult:
+    async def item_remove(self, params: wire.ItemRemoveParams | wire.IdExpectedParams, *, transport: CallTransport = "http") -> wire.ItemRemovedResult:
         return cast(wire.ItemRemovedResult, await self.call("item.remove", params, transport=transport))
 
     async def tripmate_create(self, params: wire.TripmateCreateParams, *, transport: CallTransport = "http") -> wire.TripmateResult:

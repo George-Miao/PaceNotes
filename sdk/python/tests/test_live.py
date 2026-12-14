@@ -9,7 +9,7 @@ from pacenotes import PaceNotesClient, TransportError
 
 
 SNAPSHOT = {"kind": "snapshot", "snapshot": {"title": "Initial"}, "versions": {"trip": "version"}}
-CHANGE = {"trip": False, "order": False, "items": ["changed"], "tripmates": [], "expenses": [], "payments": []}
+CHANGE = {"trip": False, "order": False, "alternatives": True, "items": ["changed"], "tripmates": [], "expenses": [], "payments": []}
 
 
 class LiveTest(unittest.IsolatedAsyncioTestCase):
@@ -78,6 +78,60 @@ class LiveTest(unittest.IsolatedAsyncioTestCase):
         async with serve(handle, "127.0.0.1", 0) as server:
             await self.consume(server, "websocket")
         self.assertEqual(requests, [("trip.read", {"select": {"kind": "snapshot"}})])
+
+    async def test_websocket_rejects_numeric_alternatives_flag(self):
+        async def handle(socket):
+            params = {**CHANGE, "alternatives": 1}
+            await socket.send(json.dumps({"jsonrpc": "2.0", "method": "trip.changed", "params": params}))
+
+        async with serve(handle, "127.0.0.1", 0) as server:
+            base = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+            async with asyncio.timeout(3), PaceNotesClient(base, "trip") as client:
+                with self.assertRaisesRegex(TransportError, "trip.changed"):
+                    await anext(client.events(transport="websocket"))
+
+    async def test_creating_an_empty_choice_waits_for_its_version_after_a_notice(self):
+        async def handle(socket):
+            call = json.loads(await socket.recv())
+            await socket.send(json.dumps({"jsonrpc": "2.0", "method": "trip.changed", "params": CHANGE}))
+            saved = {
+                "kind": "alternatives", "version": "b" * 64, "items": {}, "order": [],
+                "choices": [{
+                    "id": "train", "name": "Train", "dayId": "2027-01-01",
+                    "parentOptionId": None, "selectedId": "early",
+                    "options": [{"id": "early", "name": "Early", "note": "", "placements": []}],
+                }],
+            }
+            await socket.send(json.dumps({"jsonrpc": "2.0", "id": call["id"], "result": saved}))
+
+        async with serve(handle, "127.0.0.1", 0) as server:
+            base = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+            async with asyncio.timeout(3), PaceNotesClient(base, "trip") as client:
+                saved = await client.alternatives_update({
+                    "expected": "a" * 64,
+                    "change": {
+                        "kind": "create", "id": "train", "name": "Train", "dayId": "2027-01-01",
+                        "optionId": "early", "optionName": "Early", "itemIds": [],
+                    },
+                }, transport="websocket")
+        self.assertEqual(saved["version"], "b" * 64)
+        self.assertEqual(saved["choices"][0]["options"][0]["placements"], [])
+
+    async def test_alternatives_calls_require_the_canonical_result_not_a_snapshot(self):
+        async def handle(socket):
+            call = json.loads(await socket.recv())
+            await socket.send(json.dumps({"jsonrpc": "2.0", "id": call["id"], "result": SNAPSHOT}))
+
+        async with serve(handle, "127.0.0.1", 0) as server:
+            base = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+            async with asyncio.timeout(3), PaceNotesClient(base, "trip") as client:
+                with self.assertRaisesRegex(TransportError, "alternatives"):
+                    await client.trip_read({"select": {"kind": "alternatives"}}, transport="websocket")
+                with self.assertRaisesRegex(TransportError, "alternatives"):
+                    await client.alternatives_update({
+                        "expected": "a" * 64,
+                        "change": {"kind": "select", "optionId": "late"},
+                    }, transport="websocket")
 
     async def test_invalid_snapshot_does_not_release_queued_notices(self):
         async def handle(socket):

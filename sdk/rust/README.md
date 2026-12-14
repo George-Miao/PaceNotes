@@ -141,10 +141,11 @@ Use the `pacenotes` crate from source to call PaceNotes JSON-RPC v1. Choose `Req
 
 ### Methods and transports
 
-Both `ReqwestClient` and `CyperClient` expose all 20 JSON-RPC v1 methods from [openrpc.json](../../app/openrpc.json) plus generic `client.call::<M>(params)`:
+Both `ReqwestClient` and `CyperClient` expose all JSON-RPC v1 methods from [openrpc.json](../../app/openrpc.json) plus generic `client.call::<M>(params)`:
 
 - **Bootstrap:** `trip_create`, `place_search`
 - **Trip:** `trip_read`, `trip_update`, `trip_set_dates`, `trip_change_currency`
+- **Alternatives:** `alternatives_update`
 - **Items:** `item_create`, `item_update`, `item_move`, `item_reorder`, `item_remove`
 - **Tripmates:** `tripmate_create`, `tripmate_update`, `tripmate_remove`
 - **Expenses:** `expense_create`, `expense_update`, `expense_remove`
@@ -152,6 +153,47 @@ Both `ReqwestClient` and `CyperClient` expose all 20 JSON-RPC v1 methods from [o
 
 - **WebSocket multiplexing:** `socket.call::<M>(params)` allows a single in-flight request per socket; `trip.changed` notices arriving during a call are queued and returned by `socket.next_notice()`. Call `socket.close().await` to close the socket cleanly.
 - **Cancellation:** If you cancel a WebSocket call in progress, the SDK drops the connection. Further calls and `next_notice()` return `Error::Disconnected`. Open a new socket. The server can still apply a write even if you did not receive the reply.
+
+### Alternatives
+
+Read `ReadSelector::Alternatives` to get every choice, option note, schedule placement, and canonical item. Use the returned `version` when changing the alternatives, not a trip or item version. `alternatives_update` returns a fresh `AlternativesRead`.
+
+```rust
+use pacenotes::{
+    AlternativeChange, AlternativesUpdateParams, Error, OnRoute, OptionSelection, ReadResult,
+    ReadSelector, ReqwestClient, TripReadParams,
+};
+
+async fn select_other_route(client: &ReqwestClient) -> Result<(), Error> {
+    let read = client.trip_read(TripReadParams { select: ReadSelector::Alternatives }).await?;
+    let ReadResult::Alternatives(routes) = read else {
+        return Err(Error::Protocol("expected alternatives"));
+    };
+    let Some(choice) = routes.choices.iter().find(|c| c.parent_option_id.is_none()) else {
+        return Ok(());
+    };
+    let Some(other) = choice.options.iter().find(|o| o.id != choice.selected_id) else {
+        return Ok(());
+    };
+    // A displayed route does not change the shared selection.
+    let displayed = OptionSelection::from([(choice.id.clone(), other.id.clone())]);
+    let params = OnRoute::from(TripReadParams { select: ReadSelector::Snapshot }).displayed(displayed);
+    let ReadResult::Snapshot { snapshot, .. } = client.trip_read(params).await? else {
+        return Err(Error::Protocol("expected a snapshot"));
+    };
+    println!("Items on this route: {}", snapshot.order.len());
+    // Only this write selects the route for everyone.
+    client.alternatives_update(AlternativesUpdateParams {
+        expected: routes.version,
+        change: AlternativeChange::Select { option_id: other.id.clone() },
+    }).await?;
+    Ok(())
+}
+```
+
+Normal calls use the trip's selected route. Wrap the original params in `OnRoute::from(params).displayed(selection)` to read or edit another route, including all parent choices for nested options. Use that snapshot's versions for item writes. For `item_create`, add `.in_option(option_id)` to scope a new item. `item_remove` deletes everywhere; use `AlternativeChange::Remove` to remove one placement. `expense_create` and `expense_update` also accept `OnRoute` for expenses linked to scheduled items. The same params work with `socket.call::<TripRead>` and the corresponding write methods.
+
+When `change.alternatives` is true, refetch the choices and any affected route even if `change.items` is empty. Older notices without the flag decode as `false`.
 
 ### Reconnect and stream rules
 

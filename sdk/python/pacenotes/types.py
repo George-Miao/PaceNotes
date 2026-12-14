@@ -6,7 +6,7 @@ from typing import Literal, NotRequired, TypedDict
 
 Method = Literal[
     "trip.create", "place.search", "trip.read", "trip.update", "trip.setDates",
-    "trip.changeCurrency", "item.create", "item.update", "item.move",
+    "trip.changeCurrency", "alternatives.update", "item.create", "item.update", "item.move",
     "item.reorder", "item.remove", "tripmate.create", "tripmate.update",
     "tripmate.remove", "expense.create", "expense.update", "expense.remove",
     "payment.create", "payment.update", "payment.remove",
@@ -144,20 +144,128 @@ class ItemPatch(TypedDict, total=False):
     travelMode: Literal["DRIVING", "TRANSIT", "WALKING"]
 
 
-class ItemCreateParams(TypedDict):
+OptionSelection = dict[str, str]
+
+
+class Placement(TypedDict):
+    itemId: str
+    dayId: str
+    startTime: str | None
+    timeChoice: Literal["earlier", "later"] | None
+    durationMinutes: int
+    travelMode: Literal["DRIVING", "TRANSIT", "WALKING"]
+    lodging: Lodging | None
+    position: float
+
+
+class TripOption(TypedDict):
+    id: str
+    name: str
+    note: str
+    placements: list[Placement]
+
+
+class TripChoice(TypedDict):
+    id: str
+    name: str
+    dayId: str
+    parentOptionId: str | None
+    selectedId: str
+    options: list[TripOption]
+
+
+class CreateChoice(TypedDict):
+    kind: Literal["create"]
+    id: str
+    name: str
+    dayId: str
+    parentOptionId: NotRequired[str]
+    optionId: str
+    optionName: str
+    itemIds: list[str]
+
+
+class AddOption(TypedDict):
+    kind: Literal["addOption"]
+    choiceId: str
+    optionId: str
+    name: str
+    note: NotRequired[str]
+    copyFromId: NotRequired[str]
+
+
+class EditChoice(TypedDict):
+    kind: Literal["editChoice"]
+    choiceId: str
+    name: str
+
+
+class EditOption(TypedDict):
+    kind: Literal["editOption"]
+    optionId: str
+    name: str
+    note: str
+
+
+class SelectOption(TypedDict):
+    kind: Literal["select"]
+    optionId: str
+
+
+class AssignItem(TypedDict):
+    kind: Literal["assign"]
+    optionId: str
+    itemId: str
+    fromOptionId: NotRequired[str]
+    newId: NotRequired[str]
+    dayId: NotRequired[str]
+    timeChoice: NotRequired[Literal["earlier", "later"]]
+
+
+class RemovePlacement(TypedDict):
+    kind: Literal["remove"]
+    optionId: str
+    itemId: str
+
+
+class RemoveOption(TypedDict):
+    kind: Literal["removeOption"]
+    optionId: str
+
+
+class CollapseChoice(TypedDict):
+    kind: Literal["collapse"]
+    choiceId: str
+
+
+AlternativeChange = (CreateChoice | AddOption | EditChoice | EditOption | SelectOption |
+                     AssignItem | RemovePlacement | RemoveOption | CollapseChoice)
+
+
+class AlternativesUpdateParams(TypedDict):
+    expected: str
+    change: AlternativeChange
+
+
+class DisplayedParams(TypedDict):
+    displayed: NotRequired[OptionSelection]
+
+
+class ItemCreateParams(DisplayedParams):
+    optionId: NotRequired[str]
     idempotencyKey: str
     item: ItemInput
     timeChoice: NotRequired[Literal["earlier", "later"]]
 
 
-class ItemUpdateParams(TypedDict):
+class ItemUpdateParams(DisplayedParams):
     id: str
     expected: str
     patch: ItemPatch
     timeChoice: NotRequired[Literal["earlier", "later"]]
 
 
-class ItemMoveParams(TypedDict):
+class ItemMoveParams(DisplayedParams):
     id: str
     expected: str
     orderExpected: str
@@ -167,7 +275,7 @@ class ItemMoveParams(TypedDict):
     timeChoice: NotRequired[Literal["earlier", "later"]]
 
 
-class ItemReorderParams(TypedDict):
+class ItemReorderParams(DisplayedParams):
     expected: str
     order: list[str]
 
@@ -175,6 +283,10 @@ class ItemReorderParams(TypedDict):
 class IdExpectedParams(TypedDict):
     id: str
     expected: str
+
+
+class ItemRemoveParams(IdExpectedParams, DisplayedParams):
+    pass
 
 
 class ItemResult(TypedDict):
@@ -276,12 +388,12 @@ class Expense(ExpenseInput):
     conversion: Conversion
 
 
-class ExpenseCreateParams(TypedDict):
+class ExpenseCreateParams(DisplayedParams):
     idempotencyKey: str
     expense: ExpenseInput
 
 
-class ExpenseUpdateParams(TypedDict):
+class ExpenseUpdateParams(DisplayedParams):
     expected: str
     expense: ExpenseInput
 
@@ -331,6 +443,10 @@ class SnapshotSelector(TypedDict):
     kind: Literal["snapshot"]
 
 
+class AlternativesSelector(TypedDict):
+    kind: Literal["alternatives"]
+
+
 class ItemsSelector(PageSelector):
     kind: Literal["items"]
     dayId: NotRequired[str | None]
@@ -374,12 +490,12 @@ class FinanceSelector(TypedDict):
     kind: Literal["finance"]
 
 
-ReadSelector = (SnapshotSelector | ItemsSelector | ItemSelector | TripmatesSelector |
-                TripmateSelector | ExpensesSelector | ExpenseSelector |
+ReadSelector = (SnapshotSelector | AlternativesSelector | ItemsSelector | ItemSelector |
+                TripmatesSelector | TripmateSelector | ExpensesSelector | ExpenseSelector |
                 PaymentsSelector | PaymentSelector | FinanceSelector)
 
 
-class TripReadParams(TypedDict):
+class TripReadParams(DisplayedParams):
     select: ReadSelector
 
 
@@ -410,6 +526,14 @@ class SnapshotRead(TypedDict):
     kind: Literal["snapshot"]
     snapshot: Snapshot
     versions: RecordVersions
+
+
+class AlternativesRead(TypedDict):
+    kind: Literal["alternatives"]
+    choices: list[TripChoice]
+    items: dict[str, StoredItem]
+    order: list[str]
+    version: str
 
 
 class VersionedItem(TypedDict):
@@ -485,13 +609,14 @@ class FinanceRead(TypedDict):
     suggestions: list[Suggestion]
 
 
-ReadResult = (SnapshotRead | ItemsRead | ItemRead | TripmatesRead | TripmateRead |
-              ExpensesRead | ExpenseRead | PaymentsRead | PaymentRead | FinanceRead)
+ReadResult = (SnapshotRead | AlternativesRead | ItemsRead | ItemRead | TripmatesRead |
+              TripmateRead | ExpensesRead | ExpenseRead | PaymentsRead | PaymentRead | FinanceRead)
 
 
 class TripChange(TypedDict):
     trip: bool
     order: bool
+    alternatives: bool
     items: list[str]
     tripmates: list[str]
     expenses: list[str]

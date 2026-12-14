@@ -216,7 +216,11 @@ impl Endpoints {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{PlaceReference, TripCreate, TripCreateParams};
+    use crate::{
+        AlternativeChange, AlternativesUpdate, AlternativesUpdateParams, ItemCreate,
+        ItemCreateParams, OnRoute, OptionSelection, PlaceReference, ReadResult, TimeChoice,
+        TripCreate, TripCreateParams,
+    };
 
     #[test]
     fn full_request_uses_named_wire_fields() {
@@ -239,6 +243,116 @@ mod tests {
                     "idempotencyKey": "create-trip-example-01", "title": "April", "startDate": "2026-04-01",
                     "endDate": "2026-04-04", "destination": {"placeId": "abc"}, "timeZone": "Europe/Paris"
                 }
+            })
+        );
+    }
+
+    #[test]
+    fn option_placement_keeps_fractional_order_and_lodging_off_the_shared_item() {
+        let body = serde_json::json!({
+            "jsonrpc": "2.0", "id": 4,
+            "result": {
+                "kind": "alternatives", "version": "a".repeat(64), "order": ["hotel"],
+                "items": {
+                    "hotel": {
+                        "id": "hotel", "type": "lodging", "title": "Inn", "details": "",
+                        "dayId": null, "startTime": null, "durationMinutes": 0,
+                        "place": null, "reservation": null, "lodging": null, "transport": null,
+                        "travelMode": "WALKING"
+                    }
+                },
+                "choices": [{
+                    "id": "train", "name": "Train", "dayId": "2026-11-01",
+                    "parentOptionId": null, "selectedId": "early",
+                    "options": [
+                        {"id": "early", "name": "Early", "note": "", "placements": []},
+                        {"id": "late", "name": "Late", "note": "", "placements": []}
+                    ]
+                }, {
+                    "id": "stay", "name": "Overnight", "dayId": "2026-11-01",
+                    "parentOptionId": "late", "selectedId": "skip",
+                    "options": [
+                        {"id": "skip", "name": "Day trip", "note": "", "placements": []},
+                        {"id": "night", "name": "Stay", "note": "Near station", "placements": [{
+                            "itemId": "hotel", "dayId": "2026-11-01", "startTime": "01:30",
+                            "timeChoice": "later", "durationMinutes": 30, "position": 0.5,
+                            "travelMode": "TRANSIT", "lodging": {
+                                "startDate": "2026-11-01", "endDate": "2026-11-02",
+                                "leaveTimes": {"2026-11-02": "08:00"}
+                            }
+                        }]}
+                    ]
+                }]
+            }
+        });
+        let result = response::<ReadResult>(4, &serde_json::to_vec(&body).unwrap()).unwrap();
+        let ReadResult::Alternatives(routes) = result else {
+            panic!("expected alternatives");
+        };
+        let choice = &routes.choices[1];
+        assert_eq!(choice.parent_option_id.as_deref(), Some("late"));
+        assert!(choice.options[0].placements.is_empty());
+        let stay = &choice.options[1].placements[0];
+        assert_eq!(stay.position, 0.5);
+        assert_eq!(stay.time_choice, Some(TimeChoice::Later));
+        assert_eq!(
+            stay.lodging.as_ref().unwrap().leave_times["2026-11-02"],
+            "08:00"
+        );
+        assert!(routes.items[&stay.item_id].item.day_id.is_none());
+    }
+
+    #[test]
+    fn placing_a_new_item_scopes_the_request_not_the_shared_record() {
+        let item = serde_json::json!({
+            "id": "stop", "type": "note", "title": "Coffee", "details": "",
+            "dayId": "2026-04-01", "startTime": null, "durationMinutes": 20,
+            "place": null, "reservation": null, "lodging": null, "transport": null,
+            "travelMode": "WALKING"
+        });
+        let params = OnRoute::from(ItemCreateParams {
+            idempotency_key: "coffee-stop-example".into(),
+            item: Deserialize::deserialize(&item).unwrap(),
+            time_choice: None,
+        })
+        .displayed(OptionSelection::from([
+            ("train".into(), "late".into()),
+            ("stop".into(), "long".into()),
+        ]))
+        .in_option("long");
+        let body: Value =
+            serde_json::from_slice(&request::<ItemCreate>(1, &params).unwrap()).unwrap();
+        assert_eq!(
+            body["params"],
+            serde_json::json!({
+                "idempotencyKey": "coffee-stop-example",
+                "item": item,
+                "displayed": {"train": "late", "stop": "long"},
+                "optionId": "long"
+            })
+        );
+    }
+
+    #[test]
+    fn assigning_a_link_omits_the_independent_copy_and_inbox_fields() {
+        let params = AlternativesUpdateParams {
+            expected: "a".repeat(64),
+            change: AlternativeChange::Assign {
+                option_id: "late".into(),
+                item_id: "hotel".into(),
+                from_option_id: Some("early".into()),
+                new_id: None,
+                day_id: None,
+                time_choice: None,
+            },
+        };
+        let body: Value =
+            serde_json::from_slice(&request::<AlternativesUpdate>(3, &params).unwrap()).unwrap();
+        assert_eq!(body["method"], "alternatives.update");
+        assert_eq!(
+            body["params"]["change"],
+            serde_json::json!({
+                "kind": "assign", "optionId": "late", "itemId": "hotel", "fromOptionId": "early"
             })
         );
     }

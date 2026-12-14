@@ -20,9 +20,12 @@ macro_rules! socket {
             /// Send one request and queue notices until the reply arrives.
             /// If you cancel a call in progress, open a new socket. The server may
             /// have applied a write even if you did not receive its reply.
-            pub async fn call<M: Method>(&mut self, params: M::Params) -> Result<M::Result, Error> {
+            pub async fn call<M: Method>(
+                &mut self,
+                params: impl Into<M::Params>,
+            ) -> Result<M::Result, Error> {
                 let id = self.next_id;
-                let text = String::from_utf8(wire::request::<M>(id, &params)?)
+                let text = String::from_utf8(wire::request::<M>(id, &params.into())?)
                     .map_err(|_| Error::Protocol("outgoing JSON is not UTF-8"))?;
                 // The future owns the connection until a matching reply proves it
                 // is safe to reuse. Cancellation drops the stream with the future.

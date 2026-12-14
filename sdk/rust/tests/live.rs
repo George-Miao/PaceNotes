@@ -19,7 +19,7 @@ use tokio_tungstenite::tungstenite;
 
 fn change() -> Value {
     json!({
-        "trip": false, "order": false, "items": ["changed"],
+        "trip": false, "order": false, "alternatives": true, "items": ["changed"],
         "tripmates": [], "expenses": [], "payments": []
     })
 }
@@ -137,7 +137,10 @@ macro_rules! live_tests {
                                 seen.borrow_mut()
                                     .extend([snapshot.trip.title, versions.trip]);
                             },
-                            |change| seen.borrow_mut().extend(change.items),
+                            |change| {
+                                assert!(change.alternatives);
+                                seen.borrow_mut().extend(change.items);
+                            },
                         )
                         .await;
                     assert!(matches!(result, Err(Error::Disconnected)), "{result:?}");
@@ -161,7 +164,9 @@ macro_rules! live_tests {
                         panic!("expected a snapshot");
                     };
                     assert_eq!(snapshot.trip.title, "Initial");
-                    assert_eq!(socket.next_notice().await.unwrap().items, ["changed"]);
+                    let change = socket.next_notice().await.unwrap();
+                    assert!(change.alternatives);
+                    assert_eq!(change.items, ["changed"]);
                     let call = socket.call::<TripRead>(params());
                     assert!(Abortable::new(call, registration).await.is_err());
                     release.send(()).unwrap();
