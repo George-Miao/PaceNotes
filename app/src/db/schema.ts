@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   customType,
@@ -37,6 +38,24 @@ export const documents = pgTable("documents", {
   data: bytea("data").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const entryFiles = pgTable(
+  "entry_files",
+  {
+    id: uuid("id").primaryKey(),
+    tripId: varchar("trip_id", { length: 32 }).references(() => trips.id, { onDelete: "set null" }),
+    itemId: varchar("item_id", { length: 64 }).notNull(),
+    name: varchar("name", { length: 255 }),
+    bytes: integer("bytes").notNull(),
+    deleteAfter: timestamp("delete_after", { withTimezone: true }).default(
+      sql`now() + interval '1 day'`,
+    ),
+  },
+  (table) => [
+    index("entry_files_trip_idx").on(table.tripId),
+    index("entry_files_expiry_idx").on(table.deleteAfter),
+  ],
+);
 
 export const tripImages = pgTable("trip_images", {
   tripId: varchar("trip_id", { length: 32 })

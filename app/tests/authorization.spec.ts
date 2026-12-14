@@ -237,6 +237,26 @@ test("credentials protect external reads, expire on revocation, and never replac
       });
     expect([401, 403]).toContain(await syncHandshake({ Authorization: `Bearer ${key}` }));
     const tripUrl = `${origin}/trips/${trip}`;
+    const uploadPath = `/media/${trip}`;
+    const upload = {
+      headers: {
+        Origin: origin,
+        "X-PaceNotes-Item": lastStopId,
+        "X-PaceNotes-File": "private.pdf",
+        "Content-Type": "application/octet-stream",
+      },
+      data: Buffer.from("Test ticket"),
+    };
+    expect((await http.post(uploadPath, upload)).status()).toBe(401);
+    expect(
+      (
+        await request.post(origin + uploadPath, {
+          ...upload,
+          headers: { ...upload.headers, Origin: "https://unrelated.invalid" },
+        })
+      ).status(),
+    ).toBe(403);
+    expect((await request.post(origin + uploadPath, upload)).status()).toBe(204);
     await page.route("https://maps.googleapis.com/**", (route) => route.abort());
     await page.setViewportSize({ width: 1680, height: 1568 });
     await page.goto(tripUrl);
@@ -251,6 +271,11 @@ test("credentials protect external reads, expire on revocation, and never replac
     }
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.locator('[data-day-id="2027-05-14"]').scrollIntoViewIfNeeded();
+    const privateFile = page.getByRole("link", { name: "private.pdf" });
+    await expect(privateFile).toBeVisible();
+    const filePath = await privateFile.getAttribute("href");
+    if (!filePath) throw new Error("Missing file link");
+    expect((await request.get(origin + filePath)).status()).toBe(200);
     await expect(
       page.getByRole("button", { name: "Itinerary day 14", exact: true }),
     ).toBeInViewport();
@@ -385,6 +410,11 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
       expect((await visitor.content()).includes("Private member record")).toBe(false);
+      expect((await visitor.content()).includes("private.pdf")).toBe(false);
+      expect((await http.get(filePath)).status()).toBe(401);
+      expect(
+        (await http.get(filePath, { headers: { Authorization: `Bearer ${key}` } })).status(),
+      ).toBe(401);
       expect((await http.get("/mcp")).status()).toBe(401);
 
       const lastStop = visitor.getByText("Itinerary day 14", { exact: true });

@@ -55,6 +55,7 @@ describe.skipIf(!database)("PostgreSQL trip storage", () => {
       "0001_google_place_ids.sql",
       "0002_external_access.sql",
       "0005_trip_public_view.sql",
+      "0009_entry_files.sql",
     ]) {
       await sql
         .unsafe(await readFile(new URL(`../../drizzle/${file}`, import.meta.url), "utf8"))
@@ -113,6 +114,20 @@ describe.skipIf(!database)("PostgreSQL trip storage", () => {
     expect(await sql`SELECT 1 FROM external_idempotency WHERE trip_id = ${legacyId}`).toHaveLength(
       0,
     );
+  });
+
+  it("revokes file access on trip deletion and leaves the objects for scheduled cleanup", async () => {
+    const tripId = await sql.begin((tx) => insertTrip(tx, "192.0.2.8", () => input));
+    if (!tripId) throw new Error("Missing test trip");
+    const file = randomUUID();
+    await sql`INSERT INTO entry_files (id, trip_id, item_id, bytes, delete_after)
+      VALUES (${file}, ${tripId}, 'ticket', 10, NULL)`;
+    await sync.deleteLiveTrip(tripId);
+    const { lookupFile } = await import("../features/media/files.server");
+    expect(await lookupFile(tripId, file)).toBeUndefined();
+    expect(await sql`SELECT trip_id FROM entry_files WHERE id = ${file}`).toEqual([
+      { trip_id: null },
+    ]);
   });
 
   it("finishes interrupted deletes at startup and expires receipts without deleting active trips", async () => {

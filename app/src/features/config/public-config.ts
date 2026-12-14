@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authConfig } from "../auth/config.server";
+import { uploadsEnabled } from "../media/config.server";
 
 export type PublicConfig = {
   googleMapsApiKey: string;
@@ -8,6 +9,7 @@ export type PublicConfig = {
 
 export const getPublicConfig = createServerFn({ method: "GET" }).handler(async () => ({
   authEnabled: authConfig() !== null,
+  uploadsEnabled: uploadsEnabled(),
   googleMapsApiKey: requiredEnvironment("GOOGLE_MAPS_API_KEY"),
   googleMapId: requiredEnvironment("GOOGLE_MAP_ID"),
 }));

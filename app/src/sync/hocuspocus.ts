@@ -9,6 +9,8 @@ import {
 } from "@hocuspocus/server";
 import { sql } from "../db/client.js";
 import { cleanTripStorage } from "../db/trip-cleanup.js";
+import { entryFileIds } from "../features/collaboration/document.js";
+import { cleanEntryFiles } from "../features/media/files.server.js";
 import { WebSessions } from "./web-sessions.js";
 
 async function active(id: string): Promise<boolean> {
@@ -48,11 +50,23 @@ class TripStore extends Database {
         return row.data;
       },
       store: async ({ documentName, document, state }) => {
+        // Commit reachability with the document. Allow one day to undo an entry deletion.
+        const ids = sql.array(entryFileIds(document), 2950);
         const saved = await sql`
-          UPDATE documents SET data = ${state}, updated_at = now()
-          WHERE name = ${documentName} AND EXISTS (
-            SELECT 1 FROM trips WHERE id = ${documentName} AND state = 'active' FOR SHARE
+          WITH saved AS (
+            UPDATE documents SET data = ${state}, updated_at = now()
+            WHERE name = ${documentName} AND EXISTS (
+              SELECT 1 FROM trips WHERE id = ${documentName} AND state = 'active' FOR SHARE
+            ) RETURNING name
+          ), linked AS (
+            SELECT f.id, f.id = ANY(${ids}::uuid[]) AS present
+            FROM entry_files f JOIN saved ON f.trip_id = saved.name
+          ), reconciled AS (
+            UPDATE entry_files f SET delete_after = CASE WHEN linked.present THEN NULL
+              ELSE now() + interval '1 day' END
+            FROM linked WHERE f.id = linked.id AND (f.delete_after IS NULL) <> linked.present
           )
+          SELECT name FROM saved
         `;
         if (saved.count === 1) return;
         if (await active(documentName)) throw new Error("Trip was not saved");
@@ -197,6 +211,7 @@ export async function deleteLiveTrip(id: string): Promise<boolean> {
   `;
   if (!marked.count) return false;
   await closeTrip(id);
+  // The foreign key revokes file access now. Object storage can be slow or unavailable.
   await sql`DELETE FROM trips WHERE id = ${id} AND state = 'deleting'`;
   return true;
 }
@@ -209,6 +224,7 @@ const cleanup =
     cleaning = true;
     try {
       await cleanTripStorage(closeTrip);
+      await cleanEntryFiles();
     } catch {
       console.error("Trip storage cleanup failed");
     } finally {
