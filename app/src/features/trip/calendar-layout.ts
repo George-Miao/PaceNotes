@@ -1,6 +1,7 @@
 import type { RouteLeg } from "~/features/routing/route-legs";
 import {
   type CalendarStartHour,
+  type ItineraryItem,
   type Lodging,
   lodgingLeaveTime,
   type TripDay,
@@ -13,9 +14,9 @@ export const calendarMinimumMinutes = 15;
 export const calendarDayMinutes = 24 * 60;
 export const calendarLastSlot = calendarDayMinutes - calendarSnapMinutes;
 
-export type CalendarSegment = {
+export type CalendarSegment<T extends ItineraryItem = TripItem> = {
   key: string;
-  item: TripItem;
+  item: T;
   dayId: string;
   startMinute: number;
   endMinute: number;
@@ -26,9 +27,9 @@ export type CalendarSegment = {
   laneCount: number;
 };
 
-export type CalendarStay = {
+export type CalendarStay<T extends ItineraryItem = TripItem> = {
   key: string;
-  item: TripItem;
+  item: T;
   dayId: string;
   endMinute: number;
   conflict: boolean;
@@ -48,13 +49,15 @@ export type CalendarLodgingLayout = {
   missingDayIds: ReadonlySet<string>;
 };
 
-type CalendarNoteGroup = {
+type CalendarNoteGroup<T extends ItineraryItem> = {
   anchorItemId: string | null;
-  notes: TripItem[];
+  notes: T[];
 };
 
 type CalendarRouteGap = {
   key: string;
+  fromId: string;
+  toId: string;
   dayId: string;
   startMinute: number;
   durationMinutes: number;
@@ -66,24 +69,28 @@ type CalendarRouteGap = {
   laneCount: number;
 };
 
-export type CalendarDayLayout = {
+export type CalendarDayLayout<T extends ItineraryItem = TripItem> = {
   day: TripDay;
-  segments: CalendarSegment[];
-  noteGroups: CalendarNoteGroup[];
-  overflow: TripItem[];
-  stays: CalendarStay[];
+  segments: CalendarSegment<T>[];
+  noteGroups: CalendarNoteGroup<T>[];
+  overflow: T[];
+  stays: CalendarStay<T>[];
   routeGaps: CalendarRouteGap[];
 };
 
-export function buildCalendarLayout(
+function dayLists<T>(days: readonly TripDay[]) {
+  return new Map<string, T[]>(days.map((day) => [day.id, []]));
+}
+
+export function buildCalendarLayout<T extends ItineraryItem = TripItem>(
   days: readonly TripDay[],
-  orderedItems: readonly TripItem[],
+  orderedItems: readonly T[],
   legsByDay: ReadonlyMap<string, readonly RouteLeg[]>,
   calendarStartHour: CalendarStartHour,
-): CalendarDayLayout[] {
+): CalendarDayLayout<T>[] {
   const dayIndex = new Map(days.map((day, index) => [day.id, index]));
-  const segmentsByDay = new Map(days.map((day) => [day.id, [] as CalendarSegment[]]));
-  const overflowByDay = new Map(days.map((day) => [day.id, [] as TripItem[]]));
+  const segmentsByDay = dayLists<CalendarSegment<T>>(days);
+  const overflowByDay = dayLists<T>(days);
   const notesByDay = buildNoteGroups(days, orderedItems);
   const staysByDay = buildCalendarStays(days, orderedItems, calendarStartHour);
 
@@ -91,7 +98,7 @@ export function buildCalendarLayout(
     if (!item.dayId || item.type === "note" || item.type === "lodging") continue;
     const index = dayIndex.get(item.dayId);
     if (index === undefined) continue;
-    const duration = Math.max(calendarMinimumMinutes, item.durationMinutes || 60);
+    const duration = item.durationMinutes || 60;
     if (item.startTime) {
       addSegments(
         days,
@@ -131,23 +138,18 @@ export function buildCalendarLayout(
     addSegments(days, segmentsByDay, item, index, start, duration, true);
   }
 
-  const laidOutByDay = new Map(
-    days.map((day) => [day.id, assignLanes(segmentsByDay.get(day.id) ?? [])]),
-  );
-  const routeGapsByDay = buildRouteGaps(days, laidOutByDay, staysByDay, legsByDay);
-  const result = days.map((day) => {
-    const segments = laidOutByDay.get(day.id) ?? [];
-    return {
-      day,
-      segments,
-      noteGroups: notesByDay.get(day.id) ?? [],
-      overflow: overflowByDay.get(day.id) ?? [],
-      stays: staysByDay.get(day.id) ?? [],
-      routeGaps: routeGapsByDay.get(day.id) ?? [],
-    };
-  });
-  return result;
+  for (const segments of segmentsByDay.values()) assignLanes(segments);
+  const routeGapsByDay = buildRouteGaps(days, segmentsByDay, staysByDay, legsByDay);
+  return days.map((day) => ({
+    day,
+    segments: segmentsByDay.get(day.id) ?? [],
+    noteGroups: notesByDay.get(day.id) ?? [],
+    overflow: overflowByDay.get(day.id) ?? [],
+    stays: staysByDay.get(day.id) ?? [],
+    routeGaps: routeGapsByDay.get(day.id) ?? [],
+  }));
 }
+
 export function buildCalendarLodgingLayout(
   days: readonly TripDay[],
   orderedItems: readonly TripItem[],
@@ -279,10 +281,10 @@ function minutesForTime(value: string): number {
   return Number(hour) * 60 + Number(minute);
 }
 
-function addSegments(
+function addSegments<T extends ItineraryItem>(
   days: readonly TripDay[],
-  byDay: Map<string, CalendarSegment[]>,
-  item: TripItem,
+  byDay: Map<string, CalendarSegment<T>[]>,
+  item: T,
   startDay: number,
   startMinute: number,
   durationMinutes: number,
@@ -315,7 +317,7 @@ function addSegments(
 }
 
 function firstOpenMinute(
-  segments: readonly CalendarSegment[],
+  segments: readonly CalendarSegment<ItineraryItem>[],
   initial: number,
   duration: number,
 ): number {
@@ -330,19 +332,18 @@ function firstOpenMinute(
   return candidate;
 }
 
-function incomingRouteArrivalMinute(
-  item: TripItem,
+function incomingRouteArrivalMinute<T extends ItineraryItem>(
+  item: T,
   itemDayIndex: number,
   dayIndex: ReadonlyMap<string, number>,
-  segmentsByDay: ReadonlyMap<string, readonly CalendarSegment[]>,
-  staysByDay: ReadonlyMap<string, readonly CalendarStay[]>,
+  segmentsByDay: ReadonlyMap<string, readonly CalendarSegment<T>[]>,
+  staysByDay: ReadonlyMap<string, readonly CalendarStay<T>[]>,
   legsByDay: ReadonlyMap<string, readonly RouteLeg[]>,
 ): number {
   let latestArrival = 0;
   for (const leg of legsByDay.get(item.dayId ?? "") ?? []) {
     if (baseItemId(leg.toId) !== baseItemId(item.id)) continue;
-    const duration =
-      leg.durationMinutes === null ? 0 : Math.max(calendarMinimumMinutes, leg.durationMinutes);
+    const duration = leg.durationMinutes ?? 0;
     for (const stay of staysByDay.get(item.dayId ?? "") ?? []) {
       if (`${stay.item.id}:start` === leg.fromId) {
         latestArrival = Math.max(latestArrival, stay.endMinute + duration);
@@ -364,8 +365,8 @@ function incomingRouteArrivalMinute(
   return latestArrival;
 }
 
-function assignLanes(input: readonly CalendarSegment[]): CalendarSegment[] {
-  const segments = [...input].sort(
+function assignLanes<T extends ItineraryItem>(segments: CalendarSegment<T>[]): void {
+  segments.sort(
     (left, right) =>
       left.startMinute - right.startMinute || left.item.id.localeCompare(right.item.id),
   );
@@ -392,15 +393,14 @@ function assignLanes(input: readonly CalendarSegment[]): CalendarSegment[] {
     }
     groupStart = groupEnd;
   }
-  return segments;
 }
 
-function buildCalendarStays(
+function buildCalendarStays<T extends ItineraryItem>(
   days: readonly TripDay[],
-  orderedItems: readonly TripItem[],
+  orderedItems: readonly T[],
   calendarStartHour: CalendarStartHour,
-): Map<string, CalendarStay[]> {
-  const stays = new Map(days.map((day) => [day.id, [] as CalendarStay[]]));
+): Map<string, CalendarStay<T>[]> {
+  const stays = dayLists<CalendarStay<T>>(days);
   for (const item of orderedItems) {
     if (item.type !== "lodging" || item.dayId === null || !item.lodging) continue;
     for (const day of days) {
@@ -420,11 +420,11 @@ function buildCalendarStays(
   return stays;
 }
 
-function buildNoteGroups(
+function buildNoteGroups<T extends ItineraryItem>(
   days: readonly TripDay[],
-  orderedItems: readonly TripItem[],
-): Map<string, CalendarNoteGroup[]> {
-  const groups = new Map(days.map((day) => [day.id, [] as CalendarNoteGroup[]]));
+  orderedItems: readonly T[],
+): Map<string, CalendarNoteGroup<T>[]> {
+  const groups = dayLists<CalendarNoteGroup<T>>(days);
   for (const day of days) {
     let anchorItemId: string | null = null;
     for (const item of orderedItems) {
@@ -443,18 +443,18 @@ function buildNoteGroups(
   return groups;
 }
 
-function buildRouteGaps(
+function buildRouteGaps<T extends ItineraryItem>(
   days: readonly TripDay[],
-  segmentsByDay: ReadonlyMap<string, readonly CalendarSegment[]>,
-  staysByDay: ReadonlyMap<string, readonly CalendarStay[]>,
+  segmentsByDay: ReadonlyMap<string, readonly CalendarSegment<T>[]>,
+  staysByDay: ReadonlyMap<string, readonly CalendarStay<T>[]>,
   legsByDay: ReadonlyMap<string, readonly RouteLeg[]>,
 ): Map<string, CalendarRouteGap[]> {
-  const gaps = new Map(days.map((day) => [day.id, [] as CalendarRouteGap[]]));
+  const gaps = dayLists<CalendarRouteGap>(days);
   const dayIndex = new Map(days.map((day, index) => [day.id, index]));
   const segments = [...segmentsByDay.values()].flat();
-  const absoluteStart = (segment: CalendarSegment) =>
+  const absoluteStart = (segment: CalendarSegment<T>) =>
     (dayIndex.get(segment.dayId) ?? 0) * calendarDayMinutes + segment.startMinute;
-  const absoluteEnd = (segment: CalendarSegment) =>
+  const absoluteEnd = (segment: CalendarSegment<T>) =>
     (dayIndex.get(segment.dayId) ?? 0) * calendarDayMinutes + segment.endMinute;
   for (const [routeDayId, legs] of legsByDay) {
     for (const leg of legs) {
@@ -487,12 +487,11 @@ function buildRouteGaps(
         continue;
       }
       if (leg.durationMinutes === null) continue;
-      const durationMinutes = Math.max(calendarMinimumMinutes, leg.durationMinutes);
       const sourceIndex = dayIndex.get(source.dayId) ?? 0;
       let cursor = sourceIndex * calendarDayMinutes + source.endMinute;
-      let remaining = durationMinutes;
+      let remaining = leg.durationMinutes;
       const conflict = Boolean(
-        destination && cursor + durationMinutes > absoluteStart(destination),
+        destination && cursor + leg.durationMinutes > absoluteStart(destination),
       );
       let part = 0;
       while (remaining > 0) {
@@ -503,6 +502,8 @@ function buildRouteGaps(
         const used = Math.min(remaining, calendarDayMinutes - startMinute);
         gaps.get(day.id)?.push({
           key: `${leg.fromId}:${leg.toId}:${part}`,
+          fromId: baseItemId(leg.fromId),
+          toId: baseItemId(leg.toId),
           dayId: day.id,
           startMinute,
           durationMinutes: used,

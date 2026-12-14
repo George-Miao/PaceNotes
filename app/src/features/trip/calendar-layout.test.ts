@@ -138,6 +138,42 @@ describe("calendar layout", () => {
     expect(calendarOrder(snapshot, timed, "second")).toEqual(["first", "timed", "second"]);
   });
 
+  it.each([
+    ["15:25", 15, "15:50", 7, false],
+    ["16:40", 25, "17:15", 3, false],
+    ["14:40", 25, "15:25", 25, true],
+    ["15:30", 10, "15:50", 10, false],
+    ["15:30", 10, "15:50", 11, true],
+  ] as const)(
+    "checks a stop at %s for %i minutes before %s with a %i minute walk",
+    (start, stay, next, walk, conflict) => {
+      const source = place("source", firstDay, start, stay);
+      const destination = place("destination", firstDay, next);
+      const leg: RouteLeg = {
+        fromId: source.id,
+        toId: destination.id,
+        from: { placeId: source.id, latitude: 0, longitude: 0 },
+        to: { placeId: destination.id, latitude: 1, longitude: 1 },
+        mode: "WALKING",
+        color: "#000000",
+        durationMinutes: walk,
+        distanceMeters: 1,
+        geometryQuality: "detailed",
+        path: [],
+        state: "ready",
+      };
+      const [day] = buildCalendarLayout(
+        days,
+        [source, destination],
+        new Map([[firstDay, [leg]]]),
+        0,
+      );
+      expect(day?.routeGaps).toMatchObject([
+        { startMinute: calendarMinuteForTime(start, 0) + stay, durationMinutes: walk, conflict },
+      ]);
+    },
+  );
+
   it("spaces a flexible item after its transportation leg", () => {
     const source = place("source", firstDay, "08:00");
     const flexible = place("flexible", firstDay, null);
@@ -158,13 +194,13 @@ describe("calendar layout", () => {
     const [day] = buildCalendarLayout(days, [source, flexible], new Map([[firstDay, [leg]]]), 0);
 
     expect(day?.segments.find((segment) => segment.item.id === flexible.id)).toMatchObject({
-      startMinute: 555,
+      startMinute: 550,
       provisional: true,
     });
     expect(day?.routeGaps).toEqual([
       expect.objectContaining({
         startMinute: 540,
-        durationMinutes: 15,
+        durationMinutes: 10,
         conflict: false,
       }),
     ]);
