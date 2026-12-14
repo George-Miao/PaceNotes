@@ -1,0 +1,73 @@
+.list,
+.editList {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  column-gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.6875rem;
+}
+
+.list {
+  grid-column: 3 / -1;
+}
+
+[data-entry-photo] ~ .list {
+  grid-column-end: -2;
+}
+
+.list li,
+.editList li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: var(--space-1);
+}
+
+.list a,
+.editList a {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  min-height: 1.5rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.list a:hover,
+.editList a:hover {
+  text-decoration: underline;
+}
+
+.list bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.editList bdi {
+  overflow-wrap: anywhere;
+}
+
+.list svg,
+.editList svg,
+.editList button {
+  flex-shrink: 0;
+}
+
+.editList button {
+  width: 1.5rem;
+  min-height: 1.5rem;
+}
+
+.list svg,
+.editList svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}

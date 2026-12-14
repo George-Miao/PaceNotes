@@ -4,6 +4,8 @@ import pencilIcon from "@iconify-icons/lucide/pencil";
 import xIcon from "@iconify-icons/lucide/x";
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ExpenseCostControl } from "~/components/expenses/CostControl";
+import { AttachmentEditor } from "~/components/media/AttachmentEditor";
+import { EntryPhoto } from "~/components/media/EntryPhoto";
 import { Dropdown } from "~/components/ui/Dropdown";
 import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
 import type { GooglePlaceView } from "~/features/google/google";
@@ -81,7 +83,7 @@ export function ItemEditor({
   const draftIds = [draft.place, draft.transport?.from, draft.transport?.to].flatMap((place) =>
     place && !places.has(place.placeId) ? [place.placeId] : [],
   );
-  const { places: localPlaces } = useGooglePlaceViews(draftIds, language);
+  const { places: localPlaces, error: placeError } = useGooglePlaceViews(draftIds, language);
   const editorPlaces = useMemo(() => new Map([...places, ...localPlaces]), [places, localPlaces]);
   const title =
     draft.title ||
@@ -146,6 +148,12 @@ export function ItemEditor({
         close();
       }}
     >
+      <EntryPhoto
+        item={draft}
+        places={editorPlaces}
+        expanded
+        loadingPlace={!!draft.place && !editorPlaces.has(draft.place.placeId) && !placeError}
+      />
       <div className="section-heading">
         <div className={styles.title}>
           {titleDraft === null ? (
@@ -407,6 +415,7 @@ export function ItemEditor({
           <p className="field-error field-wide">{text("chooseArrival")}</p>
         ) : null}
       </div>
+      <AttachmentEditor itemId={item.id} />
     </aside>
   );
 }

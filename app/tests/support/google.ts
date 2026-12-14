@@ -31,6 +31,14 @@ export async function mockGoogle(page: Page, cluster = false) {
     ]);
     class MockPlace {
       id: string;
+      get photos() {
+        if (this.id !== "photo-stop") return [];
+        return ["Garden", "Bridge"].map((name) => ({
+          authorAttributions: [{ displayName: name, uri: `https://example.com/${name}` }],
+          getURI: ({ maxWidth }: { maxWidth: number }) =>
+            `/icon.svg?view=${name}&width=${maxWidth}`,
+        }));
+      }
       displayName: string;
       location: { lat: () => number; lng: () => number };
       private language: string;

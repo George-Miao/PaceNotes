@@ -60,6 +60,7 @@ export type GooglePlaceView = {
   countryCode: string | null;
   primaryType: string | null;
   types: readonly string[];
+  photos?: readonly google.maps.places.Photo[];
 };
 
 export async function readGooglePlaceSelection(
@@ -81,9 +82,18 @@ export async function resolveGooglePlace(
   const { Place } = await loadPlacesLibrary(language);
   const place = new Place({ id: placeId, requestedLanguage: languageTag(language) });
   await place.fetchFields({
-    fields: ["id", "location", "displayName", "addressComponents", "primaryType", "types"],
+    fields: [
+      "id",
+      "location",
+      "displayName",
+      "addressComponents",
+      "primaryType",
+      "types",
+      "photos",
+    ],
   });
   if (!place.location) throw new Error("Google did not return a place location");
+  const photos = place.photos;
   const countryCode =
     place.addressComponents
       ?.find((component) => component.types.includes("country"))
@@ -96,6 +106,7 @@ export async function resolveGooglePlace(
     countryCode: countryCode?.match(/^[A-Z]{2}$/) ? countryCode : null,
     primaryType: place.primaryType ?? null,
     types: place.types ?? [],
+    ...(photos ? { photos } : {}),
   };
 }
 

@@ -13,6 +13,8 @@ import {
   Suspense,
   useRef,
 } from "react";
+import { EntryAttachments } from "~/components/media/EntryAttachments";
+import { EntryPhoto } from "~/components/media/EntryPhoto";
 import { mapEntry } from "~/components/places/map-hover";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
@@ -272,6 +274,7 @@ export function ItineraryList({
               const leg = legByDestination.get(key);
               const gap = key !== keys[0] && !leg && !continuations.has(key);
               const title = itemTitle(item, places);
+              const editor = renderAfter?.(item);
               return (
                 <div className={`itinerary-unit${gap ? " entry-gap" : ""}`} key={item.id}>
                   {renderBefore?.(item)}
@@ -315,7 +318,6 @@ export function ItineraryList({
                           ref={drag.innerRef}
                           {...mapEntry(item)}
                           {...drag.draggableProps}
-                          {...(!boundary ? drag.dragHandleProps : {})}
                           style={{
                             ...drag.draggableProps.style,
                             ...(state.isDropAnimating
@@ -334,6 +336,7 @@ export function ItineraryList({
                           </span>
                           <div className="entry-copy">
                             <button
+                              {...(!boundary ? drag.dragHandleProps : {})}
                               type="button"
                               className="entry-select"
                               onClick={() => onSelect(item.id)}
@@ -356,6 +359,7 @@ export function ItineraryList({
                               {text("confirmed")}
                             </span>
                           ) : null}
+                          {!editor && <EntryPhoto item={item} places={places} />}
                           <div className="entry-actions">
                             {!boundary ? (
                               <>
@@ -401,11 +405,12 @@ export function ItineraryList({
                               <Icon icon={trashIcon} />
                             </button>
                           </div>
+                          <EntryAttachments itemId={item.id} />
                         </article>
                       </>
                     )}
                   </Draggable>
-                  {renderAfter?.(item)}
+                  {editor}
                 </div>
               );
             })}
