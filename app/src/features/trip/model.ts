@@ -4,6 +4,7 @@ import * as PlainDate from "temporal-polyfill/fns/PlainDate";
 import * as ZonedDateTime from "temporal-polyfill/fns/ZonedDateTime";
 import { z } from "zod";
 import type { Expense, Friend, Settlement } from "../expense/model";
+import type { EntryMedia } from "../media/model";
 import type { TripChoice } from "./alternatives";
 import { addDateDays } from "./temporal";
 
@@ -108,6 +109,7 @@ export type TripSnapshot = {
   days: TripDay[];
   order: string[];
   items: Record<string, TripItem>;
+  media?: Record<string, EntryMedia>;
   choices?: TripChoice[];
   currency: string | null;
   friends: Record<string, Friend>;

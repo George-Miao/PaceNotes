@@ -1,18 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { selectorsForDay } from "../../components/alternatives/useAlternatives";
+import { changeAlternatives, reorderSchedule, saveSchedule } from "./alternative-changes";
 import {
   type AlternativeChange,
   activeChoices,
   alternativePaths,
-  changeAlternatives,
   choiceDays,
   cleanChoices,
   itemsInOrder,
   projectTrip,
   rangeImpact,
-  reorderSchedule,
   resolveOptions,
-  saveSchedule,
   selectOption,
   type TripChoice,
 } from "./alternatives";
