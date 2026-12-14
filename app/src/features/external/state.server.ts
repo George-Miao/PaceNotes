@@ -1,4 +1,10 @@
 import { createHash } from "node:crypto";
+import {
+  type OptionSelection,
+  projectTrip,
+  resolveOptions,
+  selectOption,
+} from "../trip/alternatives";
 import { LocalTimeError, type TripItem, type TripSnapshot, validateItemTimes } from "../trip/model";
 import { ExternalError } from "./contract";
 
@@ -44,12 +50,67 @@ export function tripRecord(snapshot: TripSnapshot) {
   };
 }
 
-export function versions(snapshot: TripSnapshot) {
+export function displayedOptions(
+  snapshot: TripSnapshot,
+  displayed?: OptionSelection,
+  optionId?: string,
+): OptionSelection | undefined {
+  if (!displayed && !optionId) return;
+  const choices = snapshot.choices ?? [];
+  const resolved = resolveOptions(choices, displayed);
+  const selection = optionId ? selectOption(choices, resolved, optionId) : resolved;
+  // Never silently redirect a stale or contradictory request to the selected route.
+  if (displayed && Object.keys(displayed).some((id) => selection[id] !== displayed[id])) {
+    throw new ExternalError("INVALID_PARAMS", "Invalid route selection");
+  }
+  return selection;
+}
+
+type Owners = ReadonlyMap<string, string>;
+const noOwners: Owners = new Map();
+export type Itinerary = {
+  saved: TripSnapshot;
+  snapshot: TripSnapshot;
+  owners: Owners;
+  selection: OptionSelection | undefined;
+};
+
+export function itinerary(
+  saved: TripSnapshot,
+  displayed?: OptionSelection,
+  optionId?: string,
+): Itinerary {
+  const selection = displayedOptions(saved, displayed, optionId);
+  if (!saved.choices?.length) return { saved, snapshot: saved, owners: noOwners, selection };
+  const owners = new Map<string, string>();
+  const snapshot = projectTrip(saved, selection, owners);
+  return { saved, snapshot, owners, selection };
+}
+
+// Equal schedules on two linked options must not authorize writes to each other.
+export function itemVersion(item: TripItem, owners?: Owners) {
+  const owner = owners?.get(item.id);
+  return version(owner ? [owner, item] : item);
+}
+
+export function orderVersion(order: string[], owners?: Owners) {
+  return version(owners?.size ? [order, Object.fromEntries(owners)] : order);
+}
+
+export function currentItem(route: Itinerary, id: string) {
+  const items = route.snapshot.items;
+  const current = Object.hasOwn(items, id) ? (items[id] ?? null) : null;
+  return current
+    ? { current, version: itemVersion(current, route.owners) }
+    : { current: null, version: null };
+}
+
+export function versions(snapshot: TripSnapshot, owners?: Owners) {
   return {
     trip: version(tripRecord(snapshot)),
-    order: version(snapshot.order),
+    order: orderVersion(snapshot.order, owners),
     items: Object.fromEntries(
-      Object.entries(snapshot.items).map(([id, value]) => [id, version(value)]),
+      Object.entries(snapshot.items).map(([id, value]) => [id, itemVersion(value, owners)]),
     ),
     tripmates: Object.fromEntries(
       Object.entries(snapshot.friends).map(([id, value]) => [id, version(value)]),
@@ -63,17 +124,28 @@ export function versions(snapshot: TripSnapshot) {
   };
 }
 
-export function assertVersion<T>(current: T | null, expected: string): asserts current is T {
-  if (current === null || version(current) !== expected) {
+export function assertVersion<T>(
+  current: T | null,
+  expected: string,
+  actual = current === null ? null : version(current),
+): asserts current is T {
+  if (current === null || actual !== expected) {
     throw new ExternalError("CONFLICT", "The record changed. Read the current record and retry", {
       current,
-      version: current === null ? null : version(current),
+      version: actual,
     });
   }
 }
 
-export function assertOrder(order: string[], expected: string): void {
-  assertVersion(order, expected);
+export function assertItem(route: Itinerary, id: string, expected: string): TripItem {
+  const { current, version } = currentItem(route, id);
+  assertVersion(current, expected, version);
+  return current;
+}
+
+export function assertOrder(route: Itinerary, expected: string): void {
+  const { order } = route.snapshot;
+  assertVersion(order, expected, orderVersion(order, route.owners));
 }
 
 export function assertNew(current: unknown): void {
@@ -84,16 +156,20 @@ export function assertNew(current: unknown): void {
     });
 }
 
+export function invalidLocalTime(error: RangeError) {
+  return new ExternalError(
+    "INVALID_PARAMS",
+    error instanceof LocalTimeError ? error.message : "Invalid local time",
+    error instanceof LocalTimeError && error.offsets ? { offsets: error.offsets } : undefined,
+  );
+}
+
 export function assertItemTimes(item: TripItem, zone: string): void {
   try {
     validateItemTimes(item, zone);
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
-    throw new ExternalError(
-      "INVALID_PARAMS",
-      error instanceof LocalTimeError ? error.message : "Invalid local time",
-      error instanceof LocalTimeError && error.offsets ? { offsets: error.offsets } : undefined,
-    );
+    throw invalidLocalTime(error);
   }
 }
 
@@ -112,6 +188,7 @@ export function paginate<T extends { id: string }>(
   kind: string,
   limit = 100,
   cursor?: string,
+  recordVersion: (record: T) => string = version,
 ) {
   let start = 0;
   if (cursor) {
@@ -134,7 +211,7 @@ export function paginate<T extends { id: string }>(
   }
   const page = records.slice(start, start + limit);
   return {
-    records: page.map((record) => ({ record, version: version(record) })),
+    records: page.map((record) => ({ record, version: recordVersion(record) })),
     nextCursor:
       start + limit < records.length
         ? Buffer.from(JSON.stringify({ kind, after: page.at(-1)?.id })).toString("base64url")

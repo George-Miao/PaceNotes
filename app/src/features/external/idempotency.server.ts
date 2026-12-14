@@ -10,8 +10,8 @@ import {
   saveCreationReceipt,
 } from "../collaboration/document";
 import type { TripSnapshot } from "../trip/model";
-import { ExternalError, externalResults } from "./contract";
-import { version } from "./state.server";
+import { ExternalError, type ExternalParams, externalResults } from "./contract";
+import { assertNew, currentItem, itinerary, version } from "./state.server";
 
 type CreateMethod = "item.create" | "tripmate.create" | "expense.create" | "payment.create";
 type LiveDocument = NonNullable<LiveConnection["document"]>;
@@ -41,7 +41,7 @@ export async function idempotentRecord<T>(
   method: CreateMethod,
   tripId: string,
   key: string,
-  input: unknown,
+  input: ExternalParams<CreateMethod>,
   id: string,
   connection: LiveConnection,
   prepare: () => Promise<(doc: LiveDocument, snapshot: TripSnapshot) => T>,
@@ -112,13 +112,6 @@ export async function idempotentRecord<T>(
     if (prior) {
       response = replay(prior);
     } else {
-      const existing = record(readTripDocument(doc), method, id);
-      if (existing !== undefined) {
-        throw new ExternalError("CONFLICT", "Record exists without a matching creation receipt", {
-          current: existing,
-          version: version(existing),
-        });
-      }
       const action = await prepare();
       let created!: T;
       await connection.transact((live) => {
@@ -127,8 +120,16 @@ export async function idempotentRecord<T>(
           created = replay(saved);
           return;
         }
+        const snapshot = readTripDocument(live);
+        // Check all IDs, including other routes, but report the caller's own view on conflict.
+        const existing = record(snapshot, method, id);
+        if (existing !== undefined && "item" in input) {
+          const route = itinerary(snapshot, input.displayed, input.optionId);
+          throw new ExternalError("CONFLICT", "The item already exists", currentItem(route, id));
+        }
+        assertNew(existing);
         attemptedMutation = true;
-        const result = action(live, readTripDocument(live));
+        const result = action(live, snapshot);
         created = externalResults[method].parse(result) as T;
         saveCreationReceipt(live, marker, {
           hash: requestHash,

@@ -23,7 +23,8 @@ const changeTemplate = {
   uriTemplate: `${resourcePrefix}{tripId}${resourceSuffix}`,
   name: "Trip changes",
   mimeType: "application/json",
-  description: "Recent changed record IDs. Use trip.read with this tripId for the saved state.",
+  description:
+    "Recent changed IDs and flags. Use trip.read to refresh the snapshot and, when alternatives changed, read the alternatives selector too.",
 };
 const maxSubscriptions = 32;
 const serverInfo = { name: appPackage.name, version: appPackage.version };
@@ -92,7 +93,7 @@ function requiresTrip(name: ExternalMethod) {
 const tripArgument = tripIdSchema.describe("The ID from the trip link or the id from trip.create.");
 const tools = (Object.keys(externalMethods) as ExternalMethod[]).map((name) => ({
   name,
-  description: `${name} on a PaceNotes trip.`,
+  description: externalMethods[name].description ?? `${name} on a PaceNotes trip.`,
   inputSchema: z.toJSONSchema(
     requiresTrip(name)
       ? externalMethods[name].extend({ tripId: tripArgument })

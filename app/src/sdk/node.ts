@@ -9,7 +9,19 @@ import {
   parseTripChange,
 } from "./index";
 
-export type { ChangeCallbacks, MethodParams, MethodResult, PaceNotesClientOptions } from "./index";
+export type {
+  AlternativeChange,
+  AlternativesRead,
+  ChangeCallbacks,
+  MethodParams,
+  MethodResult,
+  OptionSelection,
+  PaceNotesClientOptions,
+  Placement,
+  TripChange,
+  TripChoice,
+  TripOption,
+} from "./index";
 export {
   createPaceNotesClient,
   PaceNotesClient,

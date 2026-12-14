@@ -7,9 +7,19 @@ import {
   tripChangeSchema,
 } from "../features/external/contract";
 
+export type {
+  AlternativeChange,
+  OptionSelection,
+  Placement,
+  TripChoice,
+  TripOption,
+} from "../features/trip/alternatives";
+export type { TripChange };
+
 export type MethodResult<M extends ExternalMethod> = z.output<(typeof externalResults)[M]>;
 export type MethodParams<M extends ExternalMethod> = ExternalParams<M>;
 export type TripSnapshot = Extract<MethodResult<"trip.read">, { kind: "snapshot" }>;
+export type AlternativesRead = MethodResult<"alternatives.update">;
 export type TripSelection<S extends MethodParams<"trip.read">["select"]> = Extract<
   MethodResult<"trip.read">,
   { kind: S["kind"] }
@@ -121,7 +131,10 @@ export function parseRpcResponse<M extends ExternalMethod>(
   const result = externalResults[method].safeParse(value.result);
   if (
     !result.success ||
-    ("kind" in result.data && (!("select" in params) || result.data.kind !== params.select.kind))
+    (method === "trip.read" &&
+      (!("select" in params) ||
+        !("kind" in result.data) ||
+        result.data.kind !== params.select.kind))
   ) {
     throw new Error("Invalid JSON-RPC result");
   }
@@ -205,9 +218,9 @@ export class PaceNotesClient {
 
   readonly trip = {
     create: (params: MethodParams<"trip.create">) => this.call("trip.create", params),
-    read: <S extends MethodParams<"trip.read">["select"]>(params: {
-      select: S;
-    }): Promise<TripSelection<S>> => this.call("trip.read", params) as Promise<TripSelection<S>>,
+    read: <S extends MethodParams<"trip.read">["select"]>(
+      params: Omit<MethodParams<"trip.read">, "select"> & { select: S },
+    ): Promise<TripSelection<S>> => this.call("trip.read", params) as Promise<TripSelection<S>>,
     update: (params: MethodParams<"trip.update">) => this.call("trip.update", params),
     setDates: (params: MethodParams<"trip.setDates">) => this.call("trip.setDates", params),
     changeCurrency: (params: MethodParams<"trip.changeCurrency">) =>
@@ -215,6 +228,10 @@ export class PaceNotesClient {
   };
   readonly place = {
     search: (params: MethodParams<"place.search">) => this.call("place.search", params),
+  };
+  readonly alternatives = {
+    update: (params: MethodParams<"alternatives.update">) =>
+      this.call("alternatives.update", params),
   };
   readonly item = {
     create: (params: MethodParams<"item.create">) => this.call("item.create", params),

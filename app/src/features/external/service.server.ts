@@ -6,8 +6,10 @@ import { clientAddressHash, insertTrip } from "../../db/trip-creation";
 import { type LiveConnection, withLiveTrip } from "../../sync/hocuspocus";
 import {
   addTripItem,
+  applyAlternativeChange,
   createTripmate,
   moveTripItem,
+  normalizeExpenseAttachment,
   readTripDocument,
   removeExpense,
   removeSettlement,
@@ -32,8 +34,10 @@ import {
 } from "../expense/money";
 import { prepareCurrencyChange } from "../expense/rebase.server";
 import { destinationTimeZone, searchPlaces, validTimeZone } from "../google/places.server";
+import { type OptionSelection, optionOwners } from "../trip/alternatives";
 import {
   calendarStartHourSchema,
+  LocalTimeError,
   type TripItem,
   type TripSnapshot,
   tripItemSchema,
@@ -47,12 +51,20 @@ import {
 } from "./contract";
 import { idempotentRecord } from "./idempotency.server";
 import {
+  assertItem,
   assertItemSchedule,
   assertItemTimes,
   assertNew,
   assertOrder,
   assertVersion,
   canonical,
+  currentItem,
+  displayedOptions,
+  type Itinerary,
+  invalidLocalTime,
+  itemVersion,
+  itinerary,
+  orderVersion,
   paginate,
   tripRecord,
   version,
@@ -183,13 +195,22 @@ function recordResult(snapshot: TripSnapshot) {
   return { record, version: version(record) };
 }
 
-function itemResult(snapshot: TripSnapshot, id: string, includeOrder = false) {
-  const record = snapshot.items[id];
-  if (!record) throw new ExternalError("NOT_FOUND", "Item not found");
+function alternativesRecord({ choices = [], items, order }: TripSnapshot) {
+  return { choices, items, order };
+}
+
+function alternativesResult(snapshot: TripSnapshot) {
+  const record = alternativesRecord(snapshot);
+  return { kind: "alternatives", ...record, version: version(record) };
+}
+
+function itemResult(route: Itinerary, id: string, includeOrder = false) {
+  const { current, version } = currentItem(route, id);
+  if (!current) throw new ExternalError("NOT_FOUND", "Item not found");
   return {
-    record,
-    version: version(record),
-    ...(includeOrder ? { orderVersion: version(snapshot.order) } : {}),
+    record: current,
+    version,
+    ...(includeOrder ? { orderVersion: orderVersion(route.snapshot.order, route.owners) } : {}),
   };
 }
 
@@ -206,12 +227,6 @@ function requireCurrency(snapshot: TripSnapshot): string {
 function validTripZone(zone: string): void {
   if (!validTimeZone(zone))
     throw new ExternalError("INVALID_PARAMS", "Time zone must be an IANA time zone");
-}
-
-function checkZoneTimes(snapshot: TripSnapshot, zone: string): void {
-  for (const item of Object.values(snapshot.items)) {
-    assertItemTimes(item, zone);
-  }
 }
 
 function ledgerConflict(snapshot: TripSnapshot): never {
@@ -236,20 +251,21 @@ async function currentLedger(connection: LiveConnection, live: Y.Doc): Promise<T
 function normalizedExpense(
   snapshot: TripSnapshot,
   input: Input<"expense.create">["expense"],
+  displayed?: OptionSelection,
 ): Omit<Expense, "conversion"> {
-  const item = input.itemId ? snapshot.items[input.itemId] : null;
-  if (input.itemId && !item)
+  if (input.itemId && !Object.hasOwn(snapshot.items, input.itemId))
     throw new ExternalError("INVALID_PARAMS", "Attached item no longer exists");
   if (input.followsItemDate && !input.itemId)
     throw new ExternalError("INVALID_PARAMS", "A dated attachment needs an item");
-  return { ...input, date: input.followsItemDate ? (item?.dayId ?? null) : input.date };
+  return normalizeExpenseAttachment(snapshot, input, displayedOptions(snapshot, displayed));
 }
 
 async function expenseWithConversion(
   snapshot: TripSnapshot,
   input: Input<"expense.create">["expense"],
+  displayed?: OptionSelection,
 ): Promise<Expense> {
-  const base = normalizedExpense(snapshot, input);
+  const base = normalizedExpense(snapshot, input, displayed);
   const currency = requireCurrency(snapshot);
   const previous = snapshot.expenses[base.id];
   const conversion =
@@ -268,10 +284,13 @@ function verifyExpenseQuote(
   input: Input<"expense.create">["expense"],
   quoted: Expense,
   base: TripSnapshot,
+  displayed?: OptionSelection,
 ): void {
+  const attachment = normalizedExpense(snapshot, input, displayed);
   if (
     snapshot.currency !== base.currency ||
-    normalizedExpense(snapshot, input).date !== quoted.date
+    attachment.date !== quoted.date ||
+    attachment.followsItemDate !== quoted.followsItemDate
   ) {
     throw new ExternalError("CONFLICT", "Trip currency or attached item date changed", {
       current: snapshot.expenses[input.id] ?? null,
@@ -296,28 +315,42 @@ function verifyPaymentQuote(
   }
 }
 
-function readSelection(snapshot: TripSnapshot, select: Input<"trip.read">["select"]): unknown {
+function readSelection(snapshot: TripSnapshot, { select, displayed }: Input<"trip.read">): unknown {
   switch (select.kind) {
-    case "snapshot":
-      return { kind: "snapshot", snapshot, versions: versions(snapshot) };
+    case "alternatives":
+      return alternativesResult(snapshot);
+    case "snapshot": {
+      const route = itinerary(snapshot, displayed);
+      return {
+        kind: "snapshot",
+        snapshot: route.snapshot,
+        versions: versions(route.snapshot, route.owners),
+      };
+    }
     case "items": {
-      const items = snapshot.order
-        .map((id) => snapshot.items[id])
+      const route = itinerary(snapshot, displayed);
+      const items = route.snapshot.order
+        .map((id) => route.snapshot.items[id])
         .filter((item): item is TripItem => !!item)
         .filter((item) => select.dayId === undefined || item.dayId === select.dayId)
         .filter((item) => select.type === undefined || item.type === select.type);
+      const scope =
+        route.owners.size && (select.cursor || items.length > (select.limit ?? 100))
+          ? `:${orderVersion(route.snapshot.order, route.owners)}`
+          : "";
       return {
         kind: "items",
         ...paginate(
           items,
-          `items:${select.dayId ?? (select.dayId === null ? "null" : "all")}:${select.type ?? "all"}`,
+          `items:${select.dayId ?? (select.dayId === null ? "null" : "all")}:${select.type ?? "all"}${scope}`,
           select.limit,
           select.cursor,
+          (item) => itemVersion(item, route.owners),
         ),
       };
     }
     case "item":
-      return { kind: "item", ...financeRecord(snapshot.items[select.id]) };
+      return { kind: "item", ...itemResult(itinerary(snapshot, displayed), select.id) };
     case "tripmates":
       return {
         kind: "tripmates",
@@ -389,10 +422,21 @@ async function dispatch(
     const live = connection.document;
     if (!live) throw new ExternalError("NOT_FOUND", "Trip not found");
     if (method === "trip.read") {
-      const { select } = input as Input<"trip.read">;
+      const p = input as Input<"trip.read">;
       const snapshot =
-        select.kind === "finance" ? await currentLedger(connection, live) : readTripDocument(live);
-      return readSelection(snapshot, select);
+        p.select.kind === "finance"
+          ? await currentLedger(connection, live)
+          : readTripDocument(live);
+      return readSelection(snapshot, p);
+    }
+
+    if (method === "alternatives.update") {
+      const p = input as Input<"alternatives.update">;
+      return apply(connection, (doc, saved) => {
+        assertVersion(alternativesRecord(saved), p.expected);
+        applyAlternativeChange(doc, p.change);
+        return alternativesResult(readTripDocument(doc));
+      });
     }
 
     if (method === "trip.update") {
@@ -407,7 +451,6 @@ async function dispatch(
       validTripZone(zone);
       return apply(connection, (doc, saved) => {
         assertVersion(tripRecord(saved), p.expected);
-        if (zone !== saved.timeZone) checkZoneTimes(saved, zone);
         setTripSettings(doc, {
           startDate: saved.startDate,
           endDate: saved.endDate,
@@ -469,21 +512,23 @@ async function dispatch(
         p.item.id,
         connection,
         async () => (doc, saved) => {
-          assertNew(saved.items[p.item.id]);
           if (saved.order.length >= 500)
             throw new ExternalError("INVALID_PARAMS", "The trip already has 500 items");
+          const selection = displayedOptions(saved, p.displayed, p.optionId);
           const record = tripItemSchema.parse({ ...p.item, timeChoice: p.timeChoice ?? null });
+          if (p.optionId && !record.dayId)
+            throw new ExternalError("INVALID_PARAMS", "An option item needs a day");
           assertItemSchedule(record, saved);
-          addTripItem(doc, record);
-          return itemResult(readTripDocument(doc), record.id, true);
+          addTripItem(doc, record, undefined, selection, p.optionId);
+          return itemResult(itinerary(readTripDocument(doc), selection), record.id, true);
         },
       );
     }
     if (method === "item.update") {
       const p = input as Input<"item.update">;
       return apply(connection, (doc, saved) => {
-        const current = saved.items[p.id] ?? null;
-        assertVersion(current, p.expected);
+        const route = itinerary(saved, p.displayed);
+        const current = assertItem(route, p.id, p.expected);
         const changedTime =
           (p.patch.startTime !== undefined && p.patch.startTime !== current.startTime) ||
           (p.patch.lodging !== undefined &&
@@ -491,19 +536,30 @@ async function dispatch(
         const choice = p.timeChoice ?? (changedTime ? null : (current.timeChoice ?? null));
         const next = tripItemSchema.parse({ ...current, ...p.patch, timeChoice: choice });
         if (changedTime || p.timeChoice) assertItemTimes(next, saved.timeZone);
-        updateTripItem(doc, p.id, { ...(p.patch as Partial<TripItem>), timeChoice: choice });
-        return itemResult(readTripDocument(doc), p.id);
+        updateTripItem(
+          doc,
+          p.id,
+          { ...(p.patch as Partial<TripItem>), timeChoice: choice },
+          route.selection,
+        );
+        return itemResult(itinerary(readTripDocument(doc), route.selection), p.id);
       });
     }
     if (method === "item.move") {
       const p = input as Input<"item.move">;
       return apply(connection, (doc, saved) => {
-        const current = saved.items[p.id] ?? null;
-        assertVersion(current, p.expected);
-        assertOrder(saved.order, p.orderExpected);
-        const remaining = saved.order.filter((id) => id !== p.id);
-        if (!saved.order.includes(p.id) || (p.beforeId && !remaining.includes(p.beforeId))) {
-          throw new ExternalError("INVALID_PARAMS", "Item position is not in the saved order");
+        const route = itinerary(saved, p.displayed);
+        const current = assertItem(route, p.id, p.expected);
+        assertOrder(route, p.orderExpected);
+        const remaining = route.snapshot.order.filter((id) => id !== p.id);
+        if (p.beforeId && !remaining.includes(p.beforeId)) {
+          throw new ExternalError("INVALID_PARAMS", "Item position is not in the displayed order");
+        }
+        if (p.dayId === null && optionOwners(saved.choices ?? [], p.id).length > 1) {
+          throw new ExternalError(
+            "INVALID_PARAMS",
+            "This item is linked to more than one option. Use alternatives.update with remove to unlink a placement",
+          );
         }
         const changedTime = p.dayId !== current.dayId || p.startTime !== current.startTime;
         const choice = p.timeChoice ?? (changedTime ? null : (current.timeChoice ?? null));
@@ -515,36 +571,48 @@ async function dispatch(
         });
         if (changedTime || p.timeChoice) assertItemSchedule(next, saved);
         remaining.splice(p.beforeId ? remaining.indexOf(p.beforeId) : remaining.length, 0, p.id);
-        moveTripItem(doc, p.id, p.dayId, p.startTime, remaining, undefined, choice);
-        return itemResult(readTripDocument(doc), p.id, true);
+        moveTripItem(
+          doc,
+          p.id,
+          p.dayId,
+          p.startTime,
+          remaining,
+          undefined,
+          choice,
+          route.selection,
+        );
+        return itemResult(itinerary(readTripDocument(doc), route.selection), p.id, true);
       });
     }
     if (method === "item.reorder") {
       const p = input as Input<"item.reorder">;
       return apply(connection, (doc, saved) => {
-        assertOrder(saved.order, p.expected);
-        const savedIds = new Set(saved.order);
+        const route = itinerary(saved, p.displayed);
+        assertOrder(route, p.expected);
+        const savedIds = new Set(route.snapshot.order);
         if (
-          p.order.length !== saved.order.length ||
+          p.order.length !== savedIds.size ||
           new Set(p.order).size !== p.order.length ||
           p.order.some((id) => !savedIds.has(id))
         ) {
           throw new ExternalError(
             "INVALID_PARAMS",
-            "Order must contain every saved item exactly once",
+            "Order must contain every displayed item exactly once",
           );
         }
-        setTripOrder(doc, p.order);
-        const current = readTripDocument(doc).order;
-        return { order: current, version: version(current) };
+        setTripOrder(doc, p.order, route.selection);
+        const { snapshot, owners } = itinerary(readTripDocument(doc), route.selection);
+        return { order: snapshot.order, version: orderVersion(snapshot.order, owners) };
       });
     }
     if (method === "item.remove") {
       const p = input as Input<"item.remove">;
       return apply(connection, (doc, saved) => {
-        assertVersion(saved.items[p.id] ?? null, p.expected);
+        const route = itinerary(saved, p.displayed);
+        assertItem(route, p.id, p.expected);
         removeTripItem(doc, p.id);
-        return { removed: true as const, orderVersion: version(readTripDocument(doc).order) };
+        const { snapshot, owners } = itinerary(readTripDocument(doc), route.selection);
+        return { removed: true as const, orderVersion: orderVersion(snapshot.order, owners) };
       });
     }
 
@@ -557,8 +625,7 @@ async function dispatch(
         p,
         p.id,
         connection,
-        async () => (doc, saved) => {
-          assertNew(saved.friends[p.id]);
+        async () => (doc) => {
           createTripmate(doc, { id: p.id, name: p.name, color: p.color, archived: false });
           return financeRecord(readTripDocument(doc).friends[p.id]);
         },
@@ -617,11 +684,10 @@ async function dispatch(
         async () => {
           const base = readTripDocument(live);
           assertNew(base.expenses[p.expense.id]);
-          const quoted = await expenseWithConversion(base, p.expense);
+          const quoted = await expenseWithConversion(base, p.expense, p.displayed);
           return (doc, saved) => {
-            assertNew(saved.expenses[p.expense.id]);
-            verifyExpenseQuote(saved, p.expense, quoted, base);
-            upsertExpense(doc, quoted);
+            verifyExpenseQuote(saved, p.expense, quoted, base, p.displayed);
+            upsertExpense(doc, quoted, undefined, p.displayed);
             return financeRecord(readTripDocument(doc).expenses[p.expense.id]);
           };
         },
@@ -631,11 +697,11 @@ async function dispatch(
       const p = input as Input<"expense.update">;
       const base = readTripDocument(live);
       assertVersion(base.expenses[p.expense.id] ?? null, p.expected);
-      const quoted = await expenseWithConversion(base, p.expense);
+      const quoted = await expenseWithConversion(base, p.expense, p.displayed);
       return apply(connection, (doc, saved) => {
         assertVersion(saved.expenses[p.expense.id] ?? null, p.expected);
-        verifyExpenseQuote(saved, p.expense, quoted, base);
-        upsertExpense(doc, quoted);
+        verifyExpenseQuote(saved, p.expense, quoted, base, p.displayed);
+        upsertExpense(doc, quoted, undefined, p.displayed);
         return financeRecord(readTripDocument(doc).expenses[p.expense.id]);
       });
     }
@@ -662,7 +728,6 @@ async function dispatch(
           assertNew(base.settlements[p.payment.id]);
           const quoted = await paymentWithConversion(base, p.payment);
           return (doc, saved) => {
-            assertNew(saved.settlements[p.payment.id]);
             verifyPaymentQuote(saved, base, p.payment);
             validatePayment(saved, quoted, p.acknowledgeOverpayment === true);
             upsertSettlement(doc, quoted);
@@ -724,6 +789,7 @@ export async function executeExternalMethod(
     return externalResults[method].parse(result);
   } catch (error) {
     if (error instanceof ExternalError) throw error;
+    if (error instanceof LocalTimeError) throw invalidLocalTime(error);
     if (error instanceof z.ZodError || error instanceof RangeError) {
       throw new ExternalError("INVALID_PARAMS", error.message);
     }

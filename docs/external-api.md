@@ -137,16 +137,54 @@ Every field is defined in `app/openrpc.json`.
 
 - **Bootstrap methods** (no trip ID): `trip.create`, `place.search`.
 - **Read method:** `trip.read`
-  - Selectors: `snapshot`, `items`, `item`, `tripmates`, `tripmate`, `expenses`, `expense`, `payments`, `payment`, `finance`.
-  - `snapshot` returns saved records (`days`, `order`, `items`, `friends`, `expenses`, `settlements`) plus trip settings, not a derived day view.
+  - Selectors: `snapshot`, `items`, `item`, `alternatives`, `tripmates`, `tripmate`, `expenses`, `expense`, `payments`, `payment`, `finance`.
+  - `snapshot` returns trip settings, `days`, `order`, `items`, `friends`, `expenses` and `settlements`. The order and items reflect the selected or displayed route. The ledger always covers the whole trip.
+  - `alternatives` returns all choices, options, placements and shared items, including routes that are not selected.
   - List selectors accept `limit` (up to `100`) and an opaque `cursor`, returning `records` and `nextCursor`.
   - `finance` returns computed balances and suggested payments, not a money transfer.
 - **Mutation methods:**
   - Trip: `trip.update`, `trip.setDates`, `trip.changeCurrency`
+  - Alternatives: `alternatives.update`
   - Items: `item.create`, `item.update`, `item.move`, `item.reorder`, `item.remove`
   - Tripmates: `tripmate.create`, `tripmate.update`, `tripmate.remove`
   - Expenses: `expense.create`, `expense.update`, `expense.remove`
   - Payments: `payment.create`, `payment.update`, `payment.remove`
+
+### Read and edit alternatives
+
+These methods work the same over HTTP, WebSocket and MCP. For MCP, include `tripId` in the arguments as usual. Reading a different route never selects it for the trip.
+
+1. Call `trip.read` with `{"select":{"kind":"alternatives"}}`. The result is `{kind:"alternatives", choices, items, order, version}`. Each choice has a `dayId` anchor, a `selectedId`, an optional parent option (`parentOptionId` is `null` at the top level), and named options with notes and placements. A placement holds an item's own day, time, daylight-saving choice, duration, lodging dates and departures, travel mode and position for that option. An option can span days or be empty. Shared item records have `dayId:null` while placed in options; they are **not** in the inbox. Use the placements or a route read for scheduling.
+2. Read `snapshot`, `items` or `item` with a top-level `displayed` map from choice ID to option ID. For example, `{"select":{"kind":"snapshot"},"displayed":{"train":"late","visit":"short"}}` shows the late train and the short visit nested under it. Include the parent choices to reach a nested route. Omitted choices use the trip selection. A hidden item is absent from lists and returns `NOT_FOUND` on an individual read.
+3. Pass the same `displayed` and the returned record and order versions to `item.update`, `item.move`, `item.reorder` or `item.remove`. Even identical linked schedules can have different versions. Reorder only the IDs returned in that route's snapshot. `item.create` adds a common item unless you supply `optionId` and a scheduled day; that option and its ancestors then determine the route for the creation result. Keep both `optionId` and `displayed` unchanged on retries.
+4. Call `alternatives.update` with `expected` from the alternatives read and **one** `change`. The result is another full alternatives read. Its version covers all choices, items and order, so read again after item writes. On a conflict, inspect the current data before retrying. Unlike `item.create`, this method uses `expected` and caller-supplied IDs, not an idempotency key.
+
+Choose distinct IDs of 1 to 64 characters. Names can have 1 to 120 characters, and an option note can have up to 4,000 characters.
+
+For example, to put an existing morning train in its own option, then add another departure with linked details, send these two `change` values in separate calls. Use the first result's `version` as the second `expected`:
+
+```json
+{"kind":"create","id":"train","name":"Morning train","dayId":"2027-11-07","optionId":"early","optionName":"Early","itemIds":["train-ride"]}
+```
+
+```json
+{"kind":"addOption","choiceId":"train","optionId":"late","name":"Late","copyFromId":"early"}
+```
+
+Read `{"select":{"kind":"item","id":"train-ride"},"displayed":{"train":"late"}}`, then pass its version as `expected` to `item.update` with the same `id`, `displayed` and `{"startTime":"10:30"}` as `patch`. The early time stays unchanged. Edits to title, details, place, booking or transport affect **all** linked options. PaceNotes does not shift other times automatically.
+
+| `change.kind` | Arguments and effect |
+| --- | --- |
+| `create` | `id`, `name`, `dayId`, `optionId`, `optionName`, `itemIds`, optional `parentOptionId`. Move common or parent entries into the first, selected option. |
+| `addOption` | `choiceId`, `optionId`, `name`, optional `note` and `copyFromId`. Start empty or copy a linked schedule including selected descendants. |
+| `editChoice`, `editOption` | `choiceId` and `name`, or `optionId`, `name` and `note`. Anyone with access to the itinerary can read all options and their notes. |
+| `select` | `optionId`. Select this option and its ancestors for the whole trip. |
+| `assign` | `optionId`, `itemId`, optional `fromOptionId` for a source option, `dayId` to schedule an inbox entry or change the day, and `newId` for an independent copy instead of a link. If the time repeats on the new day, include `timeChoice: "earlier"` or `"later"` in `change`. |
+| `remove` | `optionId` and `itemId`. Remove one placement. The last removal returns the item to the inbox. Use this instead of moving a linked item to `dayId:null`. **`item.remove` deletes the item everywhere.** |
+| `removeOption` | `optionId`. Remove the option and its children. If selected, use the next option or the preceding one at the end. A sole remaining option becomes part of its parent route, keeping its nested choices. |
+| `collapse` | `choiceId`. Keep the selected route through this choice and its descendants. Unused entries return to the inbox. |
+
+Expenses are real records, not estimates per option. An expense linked to an option item appears once even if the item is hidden. With `followsItemDate:true`, `expense.create` and `expense.update` use the item's day on the selected or `displayed` route (the first placement if hidden), then store that date with `followsItemDate:false` so changing routes cannot move it.
 
 ### Write, concurrency, and time rules
 
@@ -170,7 +208,7 @@ Every field is defined in `app/openrpc.json`.
 
 ### Live notice payload and reconnect rules
 
-- **Notice shape (`trip.changed`):** Boolean flags `trip` and `order`, plus arrays of changed IDs in `items`, `tripmates`, `expenses`, and `payments`. Full records are not included.
+- **Notice shape (`trip.changed`):** Boolean flags `trip`, `order` and `alternatives`, plus arrays of changed IDs in `items`, `tripmates`, `expenses`, and `payments`. Full records are not included. The order and item IDs describe the selected route, including items entering or leaving it. If `alternatives` is true, refresh the alternatives read and any separately displayed route, even when `items` is empty. Older servers omit this flag; treat it as false.
 - **No replay:** Subscribe first on every connection. For SSE, wait for the successful `text/event-stream` response before you request the snapshot over HTTP. For WebSocket, send `trip.read` on the same socket. A separate HTTP request can return before the socket listener is ready.
 
 ### MCP protocol and local proxy details

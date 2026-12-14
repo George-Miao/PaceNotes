@@ -230,6 +230,7 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("MCP stdio proxy",
       const created = {
         trip: false,
         order: true,
+        alternatives: false,
         items: [item.id],
         tripmates: [],
         expenses: [],
@@ -262,6 +263,26 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("MCP stdio proxy",
         ...created,
         order: false,
         items: [first.record.id],
+      });
+      const alternatives = await editor.read({ kind: "alternatives" });
+      await editor.call("alternatives.update", {
+        expected: alternatives.version,
+        change: {
+          kind: "create",
+          id: "dinner",
+          name: "Dinner",
+          dayId: "2027-11-07",
+          optionId: "eat-out",
+          optionName: "Restaurant",
+          itemIds: [],
+        },
+      });
+      await proxy.updated(remaining);
+      expect(changes(await proxy.rpc(11, "resources/read", { uri }), version, uri)).toEqual({
+        ...created,
+        alternatives: true,
+        order: false,
+        items: [],
       });
       await proxy.close();
     });

@@ -16,6 +16,7 @@ const snapshot = createInitialSnapshot(tripId, {
 });
 const result = { kind: "snapshot", snapshot, versions: versions(snapshot) };
 const change = { trip: true, order: false, items: [], tripmates: [], expenses: [], payments: [] };
+const routeChange = { ...change, trip: false, alternatives: true };
 
 async function listen(server: Server) {
   server.listen(0, "127.0.0.1");
@@ -84,12 +85,68 @@ it.each([
   );
 });
 
+it("accepts tagged alternatives writes but rejects that same payload for a displayed snapshot", async () => {
+  const choice = {
+    id: "rail",
+    name: "Train",
+    dayId: "2027-01-01",
+    parentOptionId: null,
+    selectedId: "early",
+    options: [
+      { id: "early", name: "Early", note: "", placements: [] },
+      { id: "late", name: "Late", note: "Lunch first", placements: [] },
+    ],
+  };
+  const alternatives = {
+    kind: "alternatives",
+    choices: [choice],
+    items: {},
+    order: [],
+    version: "a".repeat(64),
+  };
+  const client = createPaceNotesClient({
+    baseUrl: "https://planner.example/",
+    tripId,
+    fetch: async (input, init) => {
+      const { id, method, params } = await new Request(input, init).json();
+      const updated = method === "alternatives.update";
+      if (updated) {
+        expect(params.expected).toBe(alternatives.version);
+      } else if (params.select.kind === "snapshot") {
+        expect(params.displayed).toEqual({ rail: "late" });
+      }
+      return Response.json({
+        jsonrpc: "2.0",
+        id,
+        result: updated
+          ? {
+              ...alternatives,
+              choices: [{ ...choice, selectedId: "late" }],
+              version: "b".repeat(64),
+            }
+          : alternatives,
+      });
+    },
+  });
+  const read = await client.trip.read({ select: { kind: "alternatives" } });
+  const saved = await client.alternatives.update({
+    expected: read.version,
+    change: { kind: "select", optionId: "late" },
+  });
+  expect(saved.choices[0]?.selectedId).toBe("late");
+  expect(saved.version).toBe("b".repeat(64));
+  await expect(
+    client.trip.read({ select: { kind: "snapshot" }, displayed: { rail: "late" } }),
+  ).rejects.toThrow("Invalid JSON-RPC result");
+});
+
 it.each(["sse", "websocket"] as const)(
   "subscribes before the snapshot, queues notices, and refreshes the token on %s reconnect",
   async (transport) => {
     const seen: unknown[] = [];
     const reads: unknown[] = [];
     const delivered: unknown[] = [];
+    const notices = [change, routeChange];
     const answer = (body: string) => {
       const { id, method, params } = JSON.parse(body);
       reads.push({ method, params });
@@ -107,7 +164,7 @@ it.each(["sse", "websocket"] as const)(
       record(request);
       if (request.url === "/api/v1/events") {
         response.writeHead(200, { "Content-Type": "text/event-stream" });
-        response.write(`event: trip.changed\ndata: ${JSON.stringify(change)}\n\n`);
+        response.write(`event: trip.changed\ndata: ${JSON.stringify(notices[reads.length])}\n\n`);
         disconnect = () => response.end();
         return;
       }
@@ -119,7 +176,9 @@ it.each(["sse", "websocket"] as const)(
     sockets.on("connection", (socket, request) => {
       record(request);
       socket.on("message", (data) => {
-        socket.send(JSON.stringify({ jsonrpc: "2.0", method: "trip.changed", params: change }));
+        socket.send(
+          JSON.stringify({ jsonrpc: "2.0", method: "trip.changed", params: notices[reads.length] }),
+        );
         socket.send(answer(data.toString()));
       });
       disconnect = () => socket.close();
@@ -160,7 +219,7 @@ it.each(["sse", "websocket"] as const)(
     await reconnected.promise;
     const read = { method: "trip.read", params: { select: { kind: "snapshot" } } };
     expect(reads).toEqual([read, read]);
-    expect(delivered).toEqual([result, change, result, change]);
+    expect(delivered).toEqual([result, { ...change, alternatives: false }, result, routeChange]);
     const paths =
       transport === "sse"
         ? ["/api/v1/events", "/api/v1/rpc", "/api/v1/events", "/api/v1/rpc"]

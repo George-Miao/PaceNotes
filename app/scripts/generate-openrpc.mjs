@@ -27,6 +27,36 @@ const examples = {
       ],
     },
   },
+  "alternatives.update": {
+    params: {
+      expected: recordVersion,
+      change: {
+        kind: "create",
+        id: "morning",
+        name: "Morning train",
+        dayId: "2026-08-10",
+        optionId: "early",
+        optionName: "Early train",
+        itemIds: [],
+      },
+    },
+    result: {
+      kind: "alternatives",
+      choices: [
+        {
+          id: "morning",
+          name: "Morning train",
+          dayId: "2026-08-10",
+          parentOptionId: null,
+          selectedId: "early",
+          options: [{ id: "early", name: "Early train", note: "", placements: [] }],
+        },
+      ],
+      items: {},
+      order: [],
+      version: "b".repeat(64),
+    },
+  },
   "item.reorder": {
     params: { expected: recordVersion, order: ["example-item"] },
     result: { order: ["example-item"], version: recordVersion },
@@ -85,6 +115,7 @@ const methods = Object.entries(externalMethods).map(([name, schema]) => {
   return {
     name,
     summary: `PaceNotes ${name}`,
+    description: schema.description,
     paramStructure: "by-name",
     "x-requires-trip": name !== "trip.create" && name !== "place.search",
     params,

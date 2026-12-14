@@ -92,14 +92,41 @@ Source-only TypeScript client for PaceNotes JSON-RPC v1. Import `createPaceNotes
 
 ### Methods
 
-All 20 JSON-RPC v1 methods in [openrpc.json](../../openrpc.json) are exposed as typed namespaces plus generic `client.call(method, params, signal?)`:
+All JSON-RPC v1 methods in [openrpc.json](../../openrpc.json) are exposed as typed namespaces plus generic `client.call(method, params, signal?)`:
 
 - `client.trip`: `create`, `read`, `update`, `setDates`, `changeCurrency`
 - `client.place`: `search`
+- `client.alternatives`: `update`
 - `client.item`: `create`, `update`, `move`, `reorder`, `remove`
 - `client.tripmate`: `create`, `update`, `remove`
 - `client.expense`: `create`, `update`, `remove`
 - `client.payment`: `create`, `update`, `remove`
+
+### Alternatives
+
+`trip.read` normally returns the route selected for the trip. Read `alternatives` for every choice, option note, schedule placement, and canonical item. The alternatives `version` is the `expected` value for `alternatives.update`, which returns the same shape with the new version.
+
+```ts
+const routes = await client.trip.read({ select: { kind: "alternatives" } });
+const choice = routes.choices.find((choice) => choice.parentOptionId === null);
+const other = choice?.options.find((option) => option.id !== choice.selectedId);
+if (choice && other) {
+  // Read another route without changing the shared selection.
+  const displayed = { [choice.id]: other.id };
+  const route = await client.trip.read({ select: { kind: "snapshot" }, displayed });
+  console.log("Items on this route:", route.snapshot.order.length);
+
+  // Only this write changes the trip's selected route.
+  await client.alternatives.update({
+    expected: routes.version,
+    change: { kind: "select", optionId: other.id },
+  });
+}
+```
+
+`displayed` maps choice IDs to option IDs. Include the ancestors of nested choices. Use the same `displayed` and the displayed snapshot's versions for item edits. Pass `optionId` to `item.create` to place a new item in that option. `item.remove` deletes everywhere; `alternatives.update` with `kind: "remove"` removes only one placement. `expense.create` and `expense.update` also accept `displayed` when linking to a scheduled item.
+
+When `change.alternatives` is true, refetch the choices and any affected route, even if `change.items` is empty. The SDK reports `false` for notices from older servers without the flag.
 
 ### Reconnect and subscription rules
 

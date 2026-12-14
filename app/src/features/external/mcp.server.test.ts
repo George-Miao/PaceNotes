@@ -100,7 +100,13 @@ it("publishes creation and editing tools in one private catalog", async () => {
   const { result } = await modernRequest("tools/list");
   expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private" });
   expect(result.tools.map(({ name }: { name: string }) => name)).toEqual(
-    expect.arrayContaining(["trip.create", "place.search", "trip.read", "item.create"]),
+    expect.arrayContaining([
+      "trip.create",
+      "place.search",
+      "trip.read",
+      "item.create",
+      "alternatives.update",
+    ]),
   );
 });
 

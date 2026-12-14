@@ -1,14 +1,19 @@
 import { isDeepStrictEqual } from "node:util";
 import type * as Y from "yjs";
 import { createTripSnapshotStore } from "../collaboration/document";
-import type { TripSnapshot } from "../trip/model";
 import { type TripChange, tripChangeSchema } from "./contract";
-import { tripRecord } from "./state.server";
+import { type Itinerary, itinerary, tripRecord } from "./state.server";
 
-function changedIds<T>(before: Record<string, T>, after: Record<string, T>): string[] {
+function changedIds<T>(
+  before: Record<string, T>,
+  after: Record<string, T>,
+  oldOwners?: ReadonlyMap<string, string>,
+  newOwners?: ReadonlyMap<string, string>,
+): string[] {
   const ids: string[] = [];
   for (const id of Object.keys(before)) {
-    if (!isDeepStrictEqual(before[id], after[id])) ids.push(id);
+    if (oldOwners?.get(id) !== newOwners?.get(id) || !isDeepStrictEqual(before[id], after[id]))
+      ids.push(id);
   }
   for (const id of Object.keys(after)) {
     if (!Object.hasOwn(before, id)) ids.push(id);
@@ -18,11 +23,21 @@ function changedIds<T>(before: Record<string, T>, after: Record<string, T>): str
 
 // Compare what readers see. Deleting an item can detach a concurrently added
 // expense, for example, even when no field of the expense was written.
-function changes(before: TripSnapshot, after: TripSnapshot): TripChange {
+function changes(previous: Itinerary, current: Itinerary): TripChange {
+  const before = previous.snapshot;
+  const after = current.snapshot;
   return tripChangeSchema.parse({
     trip: !isDeepStrictEqual(tripRecord(before), tripRecord(after)),
-    order: !isDeepStrictEqual(before.order, after.order),
-    items: changedIds(before.items, after.items),
+    // An inactive placement or its shared details can change without a visible item edit.
+    alternatives:
+      !isDeepStrictEqual(before.choices, after.choices) ||
+      (!!after.choices?.length &&
+        (!isDeepStrictEqual(previous.saved.items, current.saved.items) ||
+          !isDeepStrictEqual(previous.saved.order, current.saved.order))),
+    order:
+      !isDeepStrictEqual(before.order, after.order) ||
+      !isDeepStrictEqual(previous.owners, current.owners),
+    items: changedIds(before.items, after.items, previous.owners, current.owners),
     tripmates: changedIds(before.friends, after.friends),
     expenses: changedIds(before.expenses, after.expenses),
     payments: changedIds(before.settlements, after.settlements),
@@ -37,15 +52,16 @@ export function observeTripChanges(document: Y.Doc, notify: Listener): () => voi
   let feed = feeds.get(document);
   if (!feed) {
     const store = createTripSnapshotStore(document);
-    let previous = store.getSnapshot();
+    let previous = itinerary(store.getSnapshot());
     const listeners = new Set<Listener>();
     store.subscribe(() => {
-      const current = store.getSnapshot();
+      const current = itinerary(store.getSnapshot());
       const change = changes(previous, current);
       previous = current;
       if (
         change.trip ||
         change.order ||
+        change.alternatives ||
         change.items.length ||
         change.tripmates.length ||
         change.expenses.length ||

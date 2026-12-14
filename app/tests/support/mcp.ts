@@ -148,8 +148,9 @@ export async function connect(origin: string, version: McpVersion, tripId?: stri
   }
   async function read<S extends ExternalParams<"trip.read">["select"]>(
     select: S,
+    displayed?: ExternalParams<"trip.read">["displayed"],
   ): Promise<TripSelection<S>> {
-    const result = await call("trip.read", { select });
+    const result = await call("trip.read", { select, displayed });
     expect(result.kind).toBe(select.kind);
     return result as TripSelection<S>;
   }
