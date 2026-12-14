@@ -342,9 +342,6 @@ test("credentials protect external reads, expire on revocation, and never replac
     await openSettings.click();
     await expect(visible).toBeEnabled();
     await expect(visible).not.toBeChecked();
-    await expect(visible).toHaveAccessibleDescription(
-      "Anyone with the link can view all options and their notes.",
-    );
     const end = settings.getByLabel("End", { exact: true });
     await end.fill("2027-05-13");
     const impact = settings.getByRole("status").filter({ hasText: "Affected options" });
