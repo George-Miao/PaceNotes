@@ -30,22 +30,6 @@
               pkgs.noto-fonts-cjk-sans
             ];
           };
-          # NSS 3.131.1 removes the compromised eMudhra root. Its cross-sign
-          # also requires excluding the Comodo root until the chain is safe.
-          trustedCacert =
-            (pkgs.cacert.override {
-              blacklist = [ "Comodo AAA Services root" ];
-            }).overrideAttrs
-              (_: {
-                version = "3.131.1";
-                src = pkgs.fetchurl {
-                  urls = [
-                    "https://hg-edge.mozilla.org/projects/nss/raw-file/NSS_3_131_1_RTM/lib/ckfw/builtins/certdata.txt"
-                    "https://raw.githubusercontent.com/nss-dev/nss/refs/tags/NSS_3_131_1_RTM/lib/ckfw/builtins/certdata.txt"
-                  ];
-                  hash = "sha256-PsK00kDcEsdH6vRQBh24SvdXxIO72jAvninOtdcL5RA=";
-                };
-              });
           app = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
             pname = "pacenotes";
             version = "0.7.0";
@@ -77,7 +61,7 @@
               hash = "sha256-/aHEvzHJfodvKBEZyE9ZftVU/VZyDCmVCQeWXQAxlKs=";
             };
             preBuild = ''
-              # pnpmConfigHook skips scripts and pnpm 11.22 omits root binary links.
+              # pnpmConfigHook skips scripts and can omit root binary links.
               # Reinstall from its offline store with approved builds enabled.
               rm -rf node_modules
               pnpm install --offline --frozen-lockfile
@@ -110,7 +94,7 @@
               paths = [
                 pkgs.nodejs_24
                 (lib.getBin pkgs.librsvg)
-                trustedCacert
+                pkgs.cacert
                 app
               ];
               pathsToLink = [
@@ -152,7 +136,7 @@
             name = "build-patched-motis";
             runtimeInputs = with pkgs; [
               bzip2
-              trustedCacert
+              cacert
               cmake
               coreutils
               curl
@@ -232,7 +216,7 @@
             packages = [
               pkgs.infisical
               pkgs.nodejs_24
-              pkgs.typescript-go
+              pkgs.typescript
               (lib.getBin pkgs.librsvg)
               pnpm
               pkgs.postgresql_18
