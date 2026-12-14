@@ -18,7 +18,7 @@ With sign-in enabled, trips are private by default, including existing trips. A 
 - **Included in anonymous view**: the itinerary, the map, and all alternative routes and notes. A visitor can switch options and compare routes without changing the trip. Do not put private information in an option name or note.
 - **Excluded from anonymous view**: reservation provider and confirmation fields, tripmates, expenses, payments, balances, and the editable collaboration document.
 
-Turning off anonymous viewing does not recall a copy that someone already saved.
+In link-only mode or with **Public itinerary** on, chat apps can show the trip title, dates, duration, and up to three place labels. If Google route previews are enabled, the image can also show the selected route, including overnight stops. The image link does not grant access to the trip. Turning off anonymous viewing disables the image link. It cannot remove copies that a person or chat app already saved.
 
 ### Exposure and data boundaries
 
@@ -68,7 +68,7 @@ Keep MCP request bodies, resource URIs, and the `Mcp-Name` header out of logs. T
 ## Protecting provider keys and Google content
 
 - **Browser key (`GOOGLE_MAPS_API_KEY`)**: visible to browser users by design. Restrict it by exact origin and required interface. Do not use an unrestricted key, and do not reuse the browser key for server work.
-- **Server key (`GOOGLE_MAPS_SERVER_API_KEY`)**: use a separate server-only key restricted to Places API (New), and set Google API quotas for paid place search and Place Details calls.
+- **Server key (`GOOGLE_MAPS_SERVER_API_KEY`)**: allow Places API (New) for external place search and time zones. Keep [Google map previews](deployment.md#trip-link-previews) off unless your agreement permits you to serve map copies to chat apps. Restrict the key to the server's IP address and set quotas for each service. Do not expose the key or Google request URLs to chat apps.
 - **Google content**: store only Google Place IDs. Keep Google names, addresses, coordinates, reviews, and photos in memory and within allowed Google map and Places UI Kit surfaces. Never copy that Google content into Yjs or PostgreSQL.
 
 ## Protecting sync and durable storage

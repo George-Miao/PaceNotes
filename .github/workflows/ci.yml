@@ -78,6 +78,8 @@ jobs:
       - name: Install dependencies
         working-directory: app
         run: pnpm install --frozen-lockfile
+      - name: Install trip image renderer
+        run: sudo apt-get update && sudo apt-get install -y librsvg2-bin fonts-inter fonts-noto-cjk
       - name: Install browser
         working-directory: app
         run: pnpm exec playwright install --with-deps chromium firefox

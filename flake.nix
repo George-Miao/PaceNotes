@@ -24,6 +24,12 @@
           pkgs = import nixpkgs { inherit system; };
           inherit (pkgs) lib;
           pnpm = pkgs.pnpm_11;
+          previewFonts = pkgs.makeFontsConf {
+            fontDirectories = [
+              pkgs.inter
+              pkgs.noto-fonts-cjk-sans
+            ];
+          };
           # NSS 3.131.1 removes the compromised eMudhra root. Its cross-sign
           # also requires excluding the Comodo root until the chain is safe.
           trustedCacert =
@@ -103,6 +109,7 @@
               name = "pacenotes-root";
               paths = [
                 pkgs.nodejs_24
+                (lib.getBin pkgs.librsvg)
                 trustedCacert
                 app
               ];
@@ -116,6 +123,7 @@
               WorkingDir = "/lib/pacenotes";
               Env = [
                 "NODE_ENV=production"
+                "FONTCONFIG_FILE=${previewFonts}"
                 "NODE_OPTIONS=--use-openssl-ca"
                 "SSL_CERT_DIR=/etc/ssl/certs"
                 "SSL_CERT_FILE=/etc/ssl/certs/ca-bundle.crt"
@@ -215,10 +223,12 @@
               pkgs.infisical
               pkgs.nodejs_24
               pkgs.typescript-go
+              (lib.getBin pkgs.librsvg)
               pnpm
               pkgs.postgresql_18
               pkgs.docker-compose
             ];
+            FONTCONFIG_FILE = previewFonts;
             PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
             PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
             shellHook = ''

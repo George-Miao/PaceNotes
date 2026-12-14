@@ -1,0 +1,219 @@
+import { z } from "zod";
+import { dayColor } from "../trip/day-colors";
+import { type MapLeg, type MapPlan, previewMapSize } from "./preview-plan.server";
+
+const routes = z.object({
+  routes: z
+    .array(
+      z.object({
+        polyline: z.object({
+          geoJsonLinestring: z.object({
+            type: z.literal("LineString"),
+            coordinates: z
+              .array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]))
+              .min(2)
+              .max(50_000),
+          }),
+        }),
+      }),
+    )
+    .max(1),
+});
+
+type Point = [number, number];
+type Path = { day: number; points: Point[] };
+const dayMs = 86_400_000;
+const maximumUrl = 16_384;
+const inFlight = new Map<string, Promise<Buffer | null>>();
+const requests = new Map<string, { start: number; count: number }>();
+class MapUnavailable extends Error {}
+
+async function route(leg: MapLeg, key: string, signal: AbortSignal): Promise<Path | null> {
+  const { places, mode, departure } = leg;
+  const transit = mode === "BUS" || mode === "TRAIN" || mode === "TRANSIT";
+  const delta = departure ? Date.parse(departure) - Date.now() : null;
+  const timed =
+    delta !== null && (transit ? delta >= -7 * dayMs && delta < 100 * dayMs : delta > 60_000);
+  const response = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+    method: "POST",
+    redirect: "error",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": key,
+      "X-Goog-FieldMask": "routes.polyline.geoJsonLinestring",
+    },
+    body: JSON.stringify({
+      origin: { placeId: places[0] },
+      destination: { placeId: places.at(-1) },
+      ...(places.length > 2 && {
+        intermediates: places.slice(1, -1).map((placeId) => ({ placeId })),
+      }),
+      travelMode: transit ? "TRANSIT" : mode,
+      ...(timed && { departureTime: departure }),
+      ...(timed && mode === "DRIVE" && { routingPreference: "TRAFFIC_AWARE" }),
+      ...((mode === "BUS" || mode === "TRAIN") && {
+        transitPreferences: { allowedTravelModes: [mode] },
+      }),
+      polylineQuality: "OVERVIEW",
+      polylineEncoding: "GEO_JSON_LINESTRING",
+    }),
+    signal,
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 400 || response.status === 404) return null;
+    throw new MapUnavailable();
+  }
+  const result = routes.safeParse(await response.json());
+  const points = result.data?.routes[0]?.polyline.geoJsonLinestring.coordinates;
+  return points ? { day: leg.day, points } : null;
+}
+
+// Google encoded polyline format uses signed deltas at five decimal places.
+function encodeDelta(delta: number) {
+  let value = delta < 0 ? ~(delta << 1) : delta << 1;
+  let encoded = "";
+  while (value >= 32) {
+    encoded += String.fromCharCode((value & 31) + 95);
+    value >>>= 5;
+  }
+  return encoded + String.fromCharCode(value + 63);
+}
+
+function polyline(points: Point[], stride: number) {
+  let lat = 0;
+  let lng = 0;
+  let result = "";
+  for (let index = 0; ; index = Math.min(index + stride, points.length - 1)) {
+    const point = points[index];
+    if (!point) break;
+    const y = Math.round(point[1] * 1e5);
+    const x = Math.round(point[0] * 1e5);
+    result += encodeDelta(y - lat) + encodeDelta(x - lng);
+    lat = y;
+    lng = x;
+    if (index === points.length - 1) break;
+  }
+  return result;
+}
+
+function staticMap(paths: Path[], language: string, key: string) {
+  const url = new URL("https://maps.googleapis.com/maps/api/staticmap");
+  const params = url.searchParams;
+  params.set("size", `${previewMapSize.width / 2}x${previewMapSize.height / 2}`);
+  params.set("scale", "2");
+  params.set("format", "png");
+  params.set("language", language);
+  params.set("key", key);
+  params.append("style", "feature:poi|visibility:off");
+  params.append("style", "feature:water|element:geometry|color:0xb7e5fa");
+  const markers = new Map<string, Set<string>>();
+  let longest = 0;
+  for (const { day, points } of paths) {
+    longest = Math.max(longest, points.length);
+    const color = dayColor(day).background.slice(1);
+    const pins = markers.get(color) ?? new Set<string>();
+    for (const point of [points[0], points.at(-1)]) {
+      if (point) pins.add(`${point[1].toFixed(5)},${point[0].toFixed(5)}`);
+    }
+    markers.set(color, pins);
+  }
+  for (const [color, pins] of markers) {
+    params.append("markers", `size:tiny|color:0x${color}|${[...pins].join("|")}`);
+  }
+  // Reduce detail only if necessary. Keep every routed leg separate and both endpoints.
+  for (let stride = 1; stride <= longest; stride *= 2) {
+    params.delete("path");
+    for (const { day, points } of paths) {
+      const color = dayColor(day).background.slice(1);
+      params.append("path", `weight:4|color:0x${color}|enc:${polyline(points, stride)}`);
+    }
+    if (url.href.length <= maximumUrl) return url;
+  }
+  return null;
+}
+
+const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+async function loadMap(plan: MapPlan, key: string): Promise<Buffer | null> {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 6000);
+  const { signal } = controller;
+  try {
+    const paths: (Path | null)[] = [];
+    let cursor = 0;
+    async function worker() {
+      while (!signal.aborted && cursor < plan.legs.length) {
+        const index = cursor++;
+        const leg = plan.legs[index];
+        if (leg) paths[index] = await route(leg, key, signal);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(plan.legs.length, 5) }, worker));
+    const available = paths.filter((path) => path !== null);
+    if (!available.length) return null;
+    const url = staticMap(available, plan.language, key);
+    if (!url) return null;
+    const response = await fetch(url, { signal, redirect: "error" });
+    if (
+      !response.ok ||
+      response.headers.has("X-Staticmap-API-Warning") ||
+      response.headers.get("content-type")?.split(";")[0] !== "image/png"
+    ) {
+      await response.body?.cancel();
+      return null;
+    }
+    const png = Buffer.from(await response.arrayBuffer());
+    if (
+      png.length < 24 ||
+      !png.subarray(0, 8).equals(pngHeader) ||
+      png.readUInt32BE(16) !== previewMapSize.width ||
+      png.readUInt32BE(20) !== previewMapSize.height
+    )
+      return null;
+    return png;
+  } catch (error) {
+    // Provider errors may contain the API key, place IDs, or path coordinates.
+    if (
+      signal.aborted ||
+      error instanceof TypeError ||
+      error instanceof SyntaxError ||
+      error instanceof MapUnavailable
+    )
+      return null;
+    throw error;
+  } finally {
+    clearTimeout(deadline);
+    controller.abort();
+  }
+}
+
+// A Places key does not grant permission to serve copies of Google maps.
+export function previewMapEnabled() {
+  const key = process.env.GOOGLE_MAPS_SERVER_API_KEY;
+  return (
+    process.env.PACENOTES_GOOGLE_MAP_PREVIEWS === "true" &&
+    !!key &&
+    key !== process.env.GOOGLE_MAPS_API_KEY
+  );
+}
+
+// Share concurrent crawler requests, not the completed map or its geometry.
+export async function previewMap(version: string, plan: MapPlan) {
+  const key = process.env.GOOGLE_MAPS_SERVER_API_KEY;
+  if (!key || !previewMapEnabled()) return null;
+  const pending = inFlight.get(version);
+  if (pending) return pending;
+  if (inFlight.size >= 4) return null;
+  // Repeated crawler requests must not trigger unlimited billable work.
+  const now = Date.now();
+  for (const [id, bucket] of requests) {
+    if (now - bucket.start >= 60_000) requests.delete(id);
+  }
+  const bucket = requests.get(version) ?? { start: now, count: 0 };
+  if (bucket.count >= 4) return null;
+  bucket.count++;
+  requests.set(version, bucket);
+  const request = loadMap(plan, key).finally(() => inFlight.delete(version));
+  inFlight.set(version, request);
+  return request;
+}

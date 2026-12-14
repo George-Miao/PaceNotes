@@ -8,6 +8,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uuid,
   varchar,
 } from "drizzle-orm/pg-core";
 
@@ -24,6 +25,7 @@ export const trips = pgTable("trips", {
   timeZone: varchar("time_zone", { length: 100 }).notNull(),
   state: varchar("state", { length: 16 }).notNull().default("active"),
   publicItinerary: boolean("public_itinerary").notNull().default(false),
+  previewId: uuid("preview_id").notNull().defaultRandom().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -34,6 +36,17 @@ export const documents = pgTable("documents", {
     .references(() => trips.id, { onDelete: "cascade" }),
   data: bytea("data").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const tripImages = pgTable("trip_images", {
+  tripId: varchar("trip_id", { length: 32 })
+    .primaryKey()
+    .references(() => trips.id, { onDelete: "cascade" }),
+  version: varchar("version", { length: 24 }).notNull(),
+  revision: timestamp("revision", { withTimezone: true }).notNull(),
+  generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
+  png: bytea("png").notNull(),
+  routePlan: jsonb("route_plan"),
 });
 
 export const creationEvents = pgTable(

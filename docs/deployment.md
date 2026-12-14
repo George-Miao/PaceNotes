@@ -45,6 +45,18 @@ DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/DATABASE
 PORT=3000
 ```
 
+## Trip link previews
+
+The Docker images and Nix development shell include `rsvg-convert`, Inter, and Noto Sans CJK. For a native installation on Debian, install `librsvg2-bin`, `fonts-inter`, and `fonts-noto-cjk`.
+
+The first image request creates the preview. If the selected route, title, or dates change, PaceNotes updates the preview after midnight UTC. Chat apps can keep their own copies for longer.
+
+By default, the preview shows the trip text. A server key alone does not enable maps. [Google's standard terms](https://developers.google.com/maps/faq#tos_staticmaps_reuse) require Google to serve static maps directly. PaceNotes puts the trip text beside the map and serves the image to chat apps. Leave `PACENOTES_GOOGLE_MAP_PREVIEWS` off unless your agreement with Google permits this use.
+
+If you have that permission, set `PACENOTES_GOOGLE_MAP_PREVIEWS=true` and allow **Routes API** and **Maps Static API** on the existing `GOOGLE_MAPS_SERVER_API_KEY`. Do not use the browser key. Set quotas on both services. Each map can cost up to 32 route requests and one map request. Each server process limits each preview to four map requests per minute. Additional requests get the text image. PaceNotes keeps the daily itinerary inputs, not Google images or route geometry.
+
+The map shows the paths Google can calculate for the selected itinerary, in the day colors. It can differ from the planner, especially for MOTIS transit, routes outside Google's timetable, and custom transfers. If there is no server key or Google returns no usable map, the preview shows the trip text instead.
+
 ## Google Maps Platform setup
 
 Use separate Google Cloud projects for development and production. PaceNotes stores only Google Place IDs; Google names, addresses, coordinates, reviews, and photos stay in memory and render only on allowed Google map and Places UI Kit surfaces.
@@ -119,6 +131,7 @@ The stack starts PostgreSQL and waits for it to become healthy. Only the web ser
 Put a reverse proxy with TLS in front of the web process:
 
 - Route normal HTTP requests and WebSocket upgrades for `/sync` to port 3000. Browsers connect to `/sync` with `ws://` locally and `wss://` through production TLS.
+- Preserve the public `Host` header and set `X-Forwarded-Proto: https` for link previews. Forward `/og/` to the app. Do not cache trip pages or their images at the proxy.
 - Keep PostgreSQL private on the internal network.
 - If you enable sign-in or the external API, also route their paths to the same public origin and web process as described below.
 
@@ -187,11 +200,11 @@ Set `PACENOTES_EXTERNAL_ENABLED=true` to enable `/api/v1/rpc`, `/api/v1/events`,
 - The external API and MCP cannot delete a trip.
 - Use HTTPS and keep request paths, headers, bodies, and query strings out of access logs.
 
-### Server-side Places key
+### Server-side Google key
 
 For external place search and trip creation without an explicit valid IANA `timeZone`, set `GOOGLE_MAPS_SERVER_API_KEY`:
 
-- Create a separate server key in the Google Cloud project and restrict it to Places API (New).
+- Restrict the server key to Places API (New) for place search and time zones. See [Trip link previews](#trip-link-previews) before you allow other services on this key.
 - If the server has a fixed public egress address, restrict the key to that address too.
 - Do not place this key in browser configuration.
 - A Place Details request for `timeZone.id` uses a paid Pro SKU; set Places project quotas and billing alerts. A trip creation call with an explicit valid `timeZone` does not need this lookup.

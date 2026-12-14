@@ -380,6 +380,8 @@ test("credentials protect external reads, expire on revocation, and never replac
       const privateMessage = visitor.getByText("Sign in to open this trip.", { exact: true });
       const itinerary = visitor.getByText("Shared test itinerary", { exact: true });
       await expect(privateMessage).toBeVisible();
+      const previewHtml = async () => (await http.get(tripUrl)).text();
+      expect(await previewHtml()).not.toContain("Shared test itinerary");
       await settings.getByLabel("Trip time zone").fill("Europe/Paris");
       await save.click();
       await expect(settings).toHaveCount(0);
@@ -433,7 +435,14 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(settings.getByLabel("Trip time zone")).toHaveValue("Europe/Paris");
       await expect(visible).toBeChecked();
       await visible.uncheck();
-      await visitor.reload();
+      const response = await visitor.reload();
+      const html = await response?.text();
+      expect(html).toContain('property="og:title" content="Shared test itinerary"');
+      expect(html).not.toContain("Private member record");
+      expect(html).not.toContain("Meet back at the hotel.");
+      const image = await visitor.locator('meta[property="og:image"]').getAttribute("content");
+      if (!image?.startsWith(`${origin}/og/`)) throw new Error("Missing public image");
+      expect((await http.get(image)).headers()["content-type"]).toBe("image/png");
       await expect(itinerary.first()).toBeVisible();
       await expect(lastStop).toBeVisible();
       await save.click();
@@ -443,6 +452,9 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(
         visitor.getByRole("link", { name: "Sign in", exact: true }).first(),
       ).toBeVisible();
+      expect(await previewHtml()).not.toContain("Shared test itinerary");
+      expect((await http.get(image)).status()).toBe(404);
+      expect((await page.request.get(image)).status()).toBe(404);
       // No edit changed the document revision while this itinerary was private.
       await openSettings.click();
       await visible.check();
@@ -450,6 +462,7 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(settings).toHaveCount(0);
       await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
+      expect((await http.get(image)).status()).toBe(404);
     } finally {
       await guest.close();
     }

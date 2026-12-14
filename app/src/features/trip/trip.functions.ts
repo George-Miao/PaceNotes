@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import {
   getRequest,
   getRequestIP,
+  getRequestUrl,
   setResponseHeader,
   setResponseStatus,
 } from "@tanstack/react-start/server";
@@ -9,12 +10,13 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { H3Event } from "nitro/h3";
 import { z } from "zod";
 import { db, sql } from "../../db/client";
-import { trips } from "../../db/schema";
+import { tripImages, trips } from "../../db/schema";
 import { insertTrip } from "../../db/trip-creation";
 import { deleteLiveTrip } from "../../sync/hocuspocus";
 import { authConfig } from "../auth/config.server";
 import { decodePublicItinerary } from "../collaboration/document";
 import { newTripSchema } from "./model";
+import { posterVersion, tripPreview } from "./preview.server";
 import { requireWebEditor, webAccess } from "./web-access.server";
 
 const tripIdSchema = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{20,32}$/) });
@@ -35,26 +37,42 @@ export const createTrip = createServerFn({ method: "POST" })
     return { id };
   });
 
+const metadataSchema = z.object({
+  public_itinerary: z.boolean(),
+  preview_id: z.uuid(),
+  data: z.instanceof(Uint8Array).nullable(),
+  version: z.string().nullable(),
+});
+
 export const getTripMetadata = createServerFn({ method: "GET" })
   .validator(tripIdSchema)
   .handler(async ({ data }) => {
     const access = await webAccess();
-    // Do not serialize even a private trip's existence or title in an anonymous loader.
-    if (access === "anonymous") return { access, title: null } as const;
-    const [trip] = await db
-      .select({
-        id: trips.id,
-        title: trips.title,
-        startDate: trips.startDate,
-        endDate: trips.endDate,
-        state: trips.state,
-        publicItinerary: trips.publicItinerary,
-      })
-      .from(trips)
-      .where(eq(trips.id, data.id))
-      .limit(1);
-    if (trip?.state !== "active") return null;
-    return { ...trip, access };
+    setResponseHeader("Cache-Control", "private, no-store");
+    const [trip] = await sql`
+      SELECT t.public_itinerary, t.preview_id,
+             CASE WHEN t.public_itinerary OR ${access === "unconfigured"} THEN d.data END AS data,
+             CASE WHEN i.generated_at >= date_trunc('day', now(), 'UTC') THEN i.version END AS version
+      FROM trips t JOIN documents d ON d.name = t.id
+      LEFT JOIN trip_images i ON i.trip_id = t.id
+      WHERE t.id = ${data.id} AND t.state = 'active'
+        AND (t.public_itinerary OR ${access !== "anonymous"})
+    `;
+    // A private trip and an unknown link must look the same to a visitor.
+    if (!trip) return access === "anonymous" ? ({ access, preview: null } as const) : null;
+    const row = metadataSchema.parse(trip);
+    let preview = null;
+    if (row.data) {
+      const card = tripPreview(decodePublicItinerary(row.data));
+      const origin = authConfig()?.origin ?? getRequestUrl().origin;
+      preview = {
+        title: card.title,
+        description: card.description,
+        url: `${origin}/trips/${data.id}`,
+        image: `${origin}/og/${row.preview_id}/trip.png?v=${row.version?.startsWith(posterVersion) ? row.version : card.version}`,
+      };
+    }
+    return { access, publicItinerary: row.public_itinerary, preview };
   });
 export const getExistingTripIds = createServerFn({ method: "GET" })
   .validator(tripIdsSchema)
@@ -83,11 +101,20 @@ export const setPublicItinerary = createServerFn({ method: "POST" })
       setResponseStatus(404);
       throw new Error("Not found");
     }
-    const [trip] = await db
-      .update(trips)
-      .set({ publicItinerary: data.enabled, updatedAt: new Date() })
-      .where(and(eq(trips.id, data.id), eq(trips.state, "active")))
-      .returning({ enabled: trips.publicItinerary });
+    const trip = await db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(trips)
+        .set({
+          publicItinerary: data.enabled,
+          updatedAt: new Date(),
+          ...(!data.enabled && { previewId: crypto.randomUUID() }),
+        })
+        .where(and(eq(trips.id, data.id), eq(trips.state, "active")))
+        .returning({ enabled: trips.publicItinerary });
+      if (updated && !data.enabled)
+        await tx.delete(tripImages).where(eq(tripImages.tripId, data.id));
+      return updated;
+    });
     if (!trip) {
       setResponseStatus(404);
       throw new Error("Trip not found");
