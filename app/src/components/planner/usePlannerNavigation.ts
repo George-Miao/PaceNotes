@@ -107,6 +107,22 @@ export function usePlannerNavigation({
     }
   }, [activeDay, snapshot.days]);
 
+  // A short last day may not reach the top. Keep the clicked tab selected while
+  // the browser delivers the scroll events from either kind of jump.
+  const settleDayJump = useCallback((id: string) => {
+    setActiveDay(id);
+    mapDestinationDay.current = id;
+    if (jumpTimeout.current !== null) window.clearTimeout(jumpTimeout.current);
+    jumpTimeout.current = window.setTimeout(() => {
+      if (pendingJump.current === id) {
+        pendingJump.current = null;
+        setActiveDay(id);
+      }
+      setNavigationDay((current) => (current === id ? null : current));
+      jumpTimeout.current = null;
+    }, 100);
+  }, []);
+
   // Signed-in sync can supply all dates while the loading screen still has no list.
   // Attach on mount and replace the observers when the set of day sections changes.
   const attachItinerary = useCallback(
@@ -146,19 +162,19 @@ export function usePlannerNavigation({
         observer.observe(section);
         measure.observe(section);
       }
-      // A link from expenses can request a day or the inbox before the lazy list mounts.
+      // Date tabs and expense links can request a jump before the lazy list mounts.
       if (pendingInboxJump.current) {
         scrollToInbox(root, inboxRef.current);
       } else if (pendingJump.current) {
         const id = pendingJump.current;
-        pendingJump.current = null;
         const top = dayScrollTop(root, id);
         if (top !== null) {
           root.scrollTo({ top, behavior: "instant" });
-          mapDestinationDay.current = id;
-          setActiveDay(id);
+          settleDayJump(id);
+        } else {
+          pendingJump.current = null;
+          setNavigationDay(null);
         }
-        setNavigationDay(null);
       }
       return () => {
         itineraryRef.current = null;
@@ -166,7 +182,7 @@ export function usePlannerNavigation({
         measure.disconnect();
       };
     },
-    [dayKey, plannerContent],
+    [dayKey, plannerContent, settleDayJump],
   );
 
   const changePlannerContent = (content: "itinerary" | "calendar" | "expenses") => {
@@ -263,16 +279,7 @@ export function usePlannerNavigation({
     if (Math.abs(panel.scrollTop - top) > 1) {
       panel.scrollTo({ top, behavior: "instant" });
     }
-    setActiveDay(id);
-    mapDestinationDay.current = id;
-    jumpTimeout.current = window.setTimeout(() => {
-      if (pendingJump.current === id) {
-        pendingJump.current = null;
-        setActiveDay(id);
-      }
-      setNavigationDay((current) => (current === id ? null : current));
-      jumpTimeout.current = null;
-    }, 100);
+    settleDayJump(id);
   };
   const cancelDayJump = () => {
     const id = pendingJump.current;
@@ -308,7 +315,7 @@ export function usePlannerNavigation({
     clearJumpAnimation();
     clearJumpTimeout();
     pendingJump.current = id;
-    if (plannerContent !== "itinerary") {
+    if (plannerContent !== "itinerary" || !itineraryRef.current) {
       setNavigationDay(id);
       return;
     }
