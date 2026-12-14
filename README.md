@@ -1,4 +1,6 @@
-# PaceNotes
+<h1 align="center">
+  <img src="assets/pacenotes-stacked.svg" alt="PaceNotes" width="224">
+</h1>
 
 PaceNotes is an open source web itinerary planner for real-time collaborative fixed-date trips. Editors can plan days, manage a planning inbox, view routes on a map, and track shared costs, balances, and payments in the Expenses tab.
 
@@ -7,7 +9,7 @@ PaceNotes supports two access modes:
 - **Link-only mode (default):** The trip URL grants view, edit, share, and delete access with no sign-in required.
 - **Sign-in mode (optional):** Operators can [require OpenID Connect sign-in](docs/deployment.md#optional-sign-in) for all edits, keep trips private by default with optional read-only anonymous itinerary viewing, and issue OAuth tokens or API keys for external clients.
 
-![PaceNotes trip planner showing a Maine itinerary and route map](assets/pacenotes-trip.webp)
+![PaceNotes showing a day in Tokyo with six stops and their routes on the map](assets/pacenotes-trip.webp)
 
 ## Compare routes for the same trip
 
