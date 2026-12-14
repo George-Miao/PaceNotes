@@ -1,0 +1,89 @@
+@layer modules {
+  @media (prefers-reduced-motion: no-preference) {
+    .item-editor {
+      transition:
+        opacity var(--transition),
+        translate var(--transition);
+    }
+    @starting-style {
+      .item-editor {
+        opacity: 0;
+        translate: 0 -0.375rem;
+      }
+    }
+    .item-editor[inert] {
+      opacity: 0;
+      translate: 0 -0.375rem;
+      transition-duration: 100ms;
+      transition-timing-function: ease-in;
+    }
+  }
+  .item-editor-content {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-3);
+    border: var(--line) solid var(--border);
+    border-top: 0;
+    border-radius: 0 0 var(--radius-s) var(--radius-s);
+    background: var(--raised);
+  }
+  .itinerary-unit > .itinerary-entry:has(+ .item-editor) {
+    border-radius: var(--radius-s) var(--radius-s) 0 0;
+  }
+  .item-editor .section-heading,
+  .editor-grid > * {
+    min-width: 0;
+  }
+  .item-editor .section-heading {
+    align-items: center;
+  }
+  .editor-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .field-wide {
+    grid-column: 1 / -1;
+  }
+  .field-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin: 0;
+  }
+  .trip-date-range {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .settings-language-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .field-group legend {
+    padding: 0;
+    color: var(--muted);
+    font-size: 0.6875rem;
+    font-weight: 680;
+  }
+  .markdown-preview {
+    min-height: 8rem;
+    padding: var(--space-3);
+    border: var(--line) solid var(--border);
+    border-radius: var(--radius-s);
+    background: var(--surface);
+  }
+  .markdown-preview > :last-child {
+    margin-bottom: 0;
+  }
+  .markdown-empty {
+    color: var(--muted);
+  }
+}

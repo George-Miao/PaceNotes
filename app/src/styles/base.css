@@ -1,0 +1,167 @@
+@layer reset, base, modules;
+
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  html,
+  body {
+    margin: 0;
+    min-height: 100%;
+  }
+  body {
+    min-width: 320px;
+  }
+  fieldset {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  legend {
+    padding: 0;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button,
+  a[href],
+  select,
+  summary,
+  [role="button"] {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  img,
+  svg {
+    display: block;
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+    --radius-s: 0.25rem;
+    --radius-m: 0.375rem;
+    --radius-l: 0.625rem;
+    --line: 1px;
+    --canvas: #f2f6fa;
+    --surface: #fafcff;
+    --raised: #ffffff;
+    --muted-surface: #f0f6fb;
+    --hover-surface: #e6f0f8;
+    --ink: #1c2935;
+    --icon-ink: #10202e;
+    --muted: #526575;
+    --faint: #5d7080;
+    --border: #c3d0dc;
+    --border-strong: #94aabd;
+    /* Keep filled controls dark enough for white text in both color schemes. */
+    --accent-fill: #087cc0;
+    --accent: #2495c9;
+    --accent-strong: #0069aa;
+    --accent-soft: #eaf7ff;
+    --accent-ink: #006eae;
+    --on-accent: #fff;
+    --danger-fill: #a23b48;
+    --danger: var(--danger-fill);
+    --danger-strong: #8f303d;
+    --danger-soft: #fce9eb;
+    --warning: #88600e;
+    --warning-soft: #fff3df;
+    --success: #25704f;
+    --success-soft: #e3f5eb;
+    --shadow: 0 1px 2px rgb(25 30 36 / 8%);
+    --shadow-panel: 0 10px 30px rgb(25 30 36 / 10%);
+    --transition: 140ms ease-out;
+    font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--ink);
+    background: var(--canvas);
+  }
+
+  body {
+    background: var(--canvas);
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+  a {
+    color: var(--accent-ink);
+    text-decoration-thickness: 0.0625rem;
+    text-underline-offset: 0.18em;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    color: var(--ink);
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    margin-top: 0;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --canvas: #202a34;
+      --surface: #2a3541;
+      --raised: #31404c;
+      --muted-surface: #26323d;
+      --hover-surface: #3a4a59;
+      --ink: #f0f7fc;
+      --icon-ink: #ffffff;
+      --muted: #c1d0dd;
+      --faint: #a9b9c7;
+      --border: #4d6071;
+      --border-strong: #73869a;
+      --accent: #a4e9ff;
+      --accent-soft: #245875;
+      --accent-ink: #a8e8ff;
+      --danger: #f3919a;
+      --danger-soft: #50353c;
+      --warning: #efc178;
+      --warning-soft: #51432d;
+      --success: #80caa3;
+      --success-soft: #2e4d3d;
+      --shadow: 0 1px 2px rgb(0 0 0 / 22%);
+      --shadow-panel: 0 14px 36px rgb(0 0 0 / 30%);
+    }
+  }
+}

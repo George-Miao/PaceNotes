@@ -1,0 +1,99 @@
+@layer modules {
+  .update-toast {
+    position: fixed;
+    z-index: 1100;
+    right: var(--space-4);
+    bottom: var(--space-4);
+    display: flex;
+    max-width: 32rem;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: var(--line) solid var(--border-strong);
+    border-radius: var(--radius-m);
+    background: var(--raised);
+    box-shadow: var(--shadow-panel);
+  }
+  .update-toast-copy {
+    display: grid;
+    flex: 1;
+  }
+  .update-toast span {
+    color: var(--muted);
+    font-size: 0.6875rem;
+  }
+  .planner-loading,
+  .not-found {
+    display: grid;
+    min-height: 100dvh;
+    place-content: center;
+    place-items: center;
+    gap: var(--space-2);
+    color: var(--muted);
+  }
+  .planner-loading strong,
+  .not-found strong {
+    color: var(--ink);
+    font-size: 1.25rem;
+  }
+  .spinner {
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  .static-page {
+    display: flex;
+    min-height: 100dvh;
+    flex-direction: column;
+    background: var(--surface);
+  }
+  .static-page > article {
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 5rem var(--space-5);
+  }
+  .static-page h1 {
+    margin: var(--space-2) 0 var(--space-4);
+    font-size: clamp(2.5rem, 7vw, 5rem);
+    letter-spacing: -0.055em;
+  }
+  .static-page .lead {
+    color: var(--muted);
+    font-size: 1.1rem;
+  }
+  .static-page h2 {
+    margin-top: var(--space-6);
+    font-size: 1rem;
+  }
+  .static-page.static-page li,
+  .static-page.static-page p {
+    line-height: 1.7;
+  }
+  .static-page > footer {
+    display: flex;
+    max-width: 48rem;
+    width: 100%;
+    gap: var(--space-4);
+    margin: auto auto 0;
+    padding: var(--space-5);
+    border-top: var(--line) solid var(--border);
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes pulse {
+    from {
+      opacity: 0.45;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}

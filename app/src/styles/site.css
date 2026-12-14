@@ -1,0 +1,347 @@
+@layer modules {
+  .brand {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    text-decoration: none;
+  }
+  .brand-lockup {
+    width: 7.75rem;
+    height: auto;
+  }
+  .brand-mark {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+  .brand-compact .brand-mark {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .site-header {
+    display: flex;
+    max-width: 76rem;
+    width: 100%;
+    min-height: 4rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin: 0 auto;
+    padding: 0 var(--space-5);
+  }
+  .site-header nav,
+  .site-footer nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+  .user-menu-trigger {
+    anchor-name: --user-menu-trigger;
+  }
+  .user-menu-positioner {
+    z-index: 100;
+  }
+  .user-menu[popover] {
+    position: fixed;
+    inset: 3.5rem var(--space-3) auto auto;
+    margin: 0;
+  }
+  .user-menu {
+    min-width: 10rem;
+    padding: var(--space-1);
+    border: var(--line) solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: var(--shadow-panel);
+  }
+  @supports (top: anchor(bottom)) {
+    .user-menu[popover] {
+      position-anchor: --user-menu-trigger;
+      top: calc(anchor(bottom) + var(--space-1));
+      right: anchor(right);
+      position-try-fallbacks: flip-inline, flip-block;
+    }
+  }
+  .user-menu a,
+  .user-menu button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-s);
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.5;
+    text-align: start;
+    text-decoration: none;
+  }
+  .user-menu button {
+    color: var(--danger);
+  }
+  .user-menu :is(a, button):hover,
+  .user-menu [data-highlighted] {
+    background: var(--hover-surface);
+  }
+
+  .site-footer a,
+  .site-header nav > a {
+    color: var(--muted);
+    font-size: 0.75rem;
+    text-decoration: none;
+  }
+  .site-footer a:hover,
+  .site-header nav > a:hover {
+    color: var(--ink);
+  }
+
+  .empty-state {
+    display: grid;
+    min-height: 11rem;
+    place-content: center;
+    justify-items: center;
+    padding: var(--space-6);
+    text-align: center;
+  }
+  .empty-state > svg {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-bottom: var(--space-3);
+    padding: 0.625rem;
+    border-radius: var(--radius-m);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .empty-state strong {
+    font-size: 0.8125rem;
+  }
+  .empty-state p {
+    max-width: 28rem;
+    margin: var(--space-2) 0 0;
+    color: var(--muted);
+    font-size: 0.6875rem;
+    line-height: 1.6;
+  }
+
+  .landing {
+    display: flex;
+    min-height: 100dvh;
+    flex-direction: column;
+    background: var(--surface);
+  }
+  .landing-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .hero {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    width: calc(100% - 2 * var(--space-5));
+    max-width: 82rem;
+    grid-template-columns: minmax(0, 0.9fr) minmax(26rem, 1.1fr);
+    gap: clamp(2rem, 6vw, 6rem);
+    align-items: center;
+    overflow: hidden;
+    margin: var(--space-4) auto var(--space-6);
+    padding: clamp(4rem, 8vw, 7rem) clamp(2rem, 5vw, 5rem);
+    border: var(--line) solid var(--border);
+    border-radius: var(--radius-m);
+    background:
+      linear-gradient(rgb(14 138 183 / 5%) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(14 138 183 / 5%) 1px, transparent 1px),
+      radial-gradient(circle at 76% 42%, var(--accent-soft), transparent 36%), var(--raised);
+    background-size:
+      3rem 3rem,
+      3rem 3rem,
+      auto,
+      auto;
+  }
+  .hero::after {
+    position: absolute;
+    z-index: -1;
+    width: 28rem;
+    height: 28rem;
+    border: 5rem solid rgb(14 138 183 / 5%);
+    border-radius: 50%;
+    content: "";
+    inset: -12rem auto auto -10rem;
+  }
+  .hero-copy {
+    position: relative;
+    z-index: 1;
+  }
+  .hero-copy h1 {
+    max-width: 42rem;
+    margin: var(--space-3) 0 var(--space-4);
+    font-size: clamp(3.25rem, 6vw, 5.75rem);
+    line-height: 0.92;
+    letter-spacing: -0.065em;
+  }
+  .hero-copy h1 span {
+    color: var(--accent);
+  }
+  .hero-copy p {
+    max-width: 36rem;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+  .text-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 750;
+  }
+  .hero-create {
+    display: grid;
+    min-width: 0;
+    align-items: center;
+  }
+  .create-card {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    width: min(100%, 29rem);
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border: var(--line) solid var(--border-strong);
+    border-radius: var(--radius-m);
+    background: var(--raised);
+    box-shadow: 0 24px 60px rgb(25 30 36 / 18%);
+  }
+  .create-card .section-heading {
+    padding-bottom: var(--space-3);
+    border-bottom: var(--line) solid var(--border);
+  }
+  .date-field-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: var(--space-3);
+  }
+  .place-picker {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .google-place-picker {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    color-scheme: light dark;
+  }
+  .item-editor .google-place-picker {
+    height: 2.25rem;
+    min-height: 2.25rem;
+    border: var(--line) solid var(--border);
+    border-radius: var(--radius-s);
+    background: var(--raised);
+  }
+  .item-editor .google-place-picker:hover {
+    border-color: var(--border-strong);
+  }
+  .form-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.6875rem;
+    text-align: center;
+  }
+
+  .feature-grid {
+    display: grid;
+    width: calc(100% - 2 * var(--space-5));
+    max-width: 76rem;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--space-3);
+    margin: 0 auto;
+  }
+  .feature-grid article {
+    min-width: 0;
+    padding: var(--space-5);
+    border: var(--line) solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--raised);
+    box-shadow: var(--shadow);
+    transition:
+      border-color var(--transition),
+      transform var(--transition);
+  }
+  .feature-grid article:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-2px);
+  }
+  .feature-grid article > svg {
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-bottom: var(--space-5);
+    padding: 0.5rem;
+    border-radius: var(--radius-s);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .feature-grid h2 {
+    margin-bottom: var(--space-2);
+    font-size: 0.875rem;
+  }
+  .feature-grid p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1.6;
+  }
+  .recent-section {
+    width: calc(100% - 2 * var(--space-5));
+    max-width: 76rem;
+    margin: var(--space-6) auto 4rem;
+    padding: var(--space-5);
+    border: var(--line) solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--raised);
+    box-shadow: var(--shadow);
+  }
+  .recent-section > .section-heading {
+    padding-bottom: var(--space-3);
+  }
+  .recent-list article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
+    border-bottom: var(--line) solid var(--border);
+  }
+  .recent-list article:last-child {
+    border-bottom: 0;
+  }
+  .recent-list article > a {
+    display: grid;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .landing > footer {
+    display: flex;
+    max-width: 76rem;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-5);
+    margin: auto auto 0;
+    padding: var(--space-5);
+    border-top: var(--line) solid var(--border);
+  }
+  .landing > footer > div {
+    display: grid;
+  }
+  .landing > footer span,
+  .recent-list article > a span {
+    color: var(--muted);
+    font-size: 0.6875rem;
+  }
+}

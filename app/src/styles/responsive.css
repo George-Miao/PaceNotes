@@ -1,0 +1,301 @@
+@layer modules {
+  @media (max-width: 72rem) {
+    .planner-header {
+      position: relative;
+      z-index: 20;
+    }
+    .planner-header-title {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .planner-header .planner-view-tools {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .planner-header-actions {
+      grid-column: 3;
+      grid-row: 1;
+    }
+    .planner-header .presence-stack span:nth-child(n + 2) {
+      display: none;
+    }
+    .planner-header-more-positioner {
+      z-index: 100;
+    }
+    .planner-header-more-trigger[aria-expanded="true"] {
+      color: var(--accent-ink);
+      background: var(--accent-soft);
+    }
+    .planner-header-more-menu {
+      display: grid;
+      gap: var(--space-1);
+      width: min(14rem, calc(100vw - 1.5rem));
+      max-height: min(70dvh, 22rem);
+      overflow: auto;
+      padding: var(--space-1);
+      border: var(--line) solid var(--border);
+      border-radius: var(--radius-s);
+      background: var(--raised);
+      box-shadow: var(--shadow-panel);
+    }
+    .planner-header-more-menu .icon-button {
+      width: 100%;
+      min-height: 2.25rem;
+      justify-content: flex-start;
+      gap: var(--space-2);
+      padding: var(--space-2);
+      text-align: left;
+    }
+    .planner-header-more-menu
+      .icon-button:not(.danger-icon)[data-highlighted]:not([data-disabled]) {
+      background: var(--hover-surface);
+    }
+    .planner-header-more-menu .danger-icon[data-highlighted] {
+      border-color: var(--danger);
+      color: #fff;
+      background: var(--danger-fill);
+    }
+  }
+
+  @media (max-width: 62rem) {
+    .hero {
+      max-width: 48rem;
+      grid-template-columns: 1fr;
+    }
+    .hero-create {
+      width: 100%;
+      max-width: 40rem;
+      margin: 0 auto;
+    }
+    .feature-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .planner-header .sync-state {
+      display: none;
+    }
+  }
+
+  @media (max-width: 48rem) {
+    .site-header {
+      padding-inline: var(--space-3);
+    }
+    .hero {
+      width: 100%;
+      grid-template-columns: 1fr;
+      padding: 3rem var(--space-3);
+      border-inline: 0;
+      border-radius: 0;
+    }
+    .hero-create {
+      display: grid;
+      min-height: auto;
+      gap: var(--space-3);
+    }
+    .hero-copy h1 {
+      font-size: clamp(2.7rem, 14vw, 4.5rem);
+    }
+    .create-card {
+      position: relative;
+      width: 100%;
+      order: -1;
+      padding: var(--space-4);
+      inset: auto;
+    }
+    .feature-grid {
+      grid-template-columns: 1fr;
+    }
+    .recent-section {
+      padding-inline: var(--space-3);
+    }
+    .recent-list article {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+    .recent-list article .ghost-button {
+      display: none;
+    }
+    .landing > footer {
+      align-items: flex-start;
+      padding-inline: var(--space-3);
+    }
+    .landing > footer nav {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .planner {
+      grid-template-rows: auto auto minmax(0, 1fr);
+    }
+    .planner-header {
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: var(--space-1);
+      padding-block: var(--space-1);
+    }
+    .planner-header-actions {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .planner-header .planner-view-tools {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      width: 100%;
+      min-width: 0;
+      justify-self: stretch;
+    }
+    .planner-header .planner-view-tools .content-tabs {
+      flex: 3 1 0;
+    }
+    .planner-header .planner-view-tools .view-tabs {
+      flex: 1 1 0;
+    }
+    .planner-header .planner-view-separator {
+      margin-inline: 0;
+    }
+    .planner-view-tools button[aria-pressed="true"]::after {
+      bottom: calc(-1 * var(--space-1));
+    }
+    .planner-header .secondary-button {
+      font-size: 0;
+    }
+    .planner-header .secondary-button svg {
+      margin: 0;
+    }
+    .planner-tabs {
+      padding: var(--space-2);
+    }
+    .content-tabs button,
+    .view-tabs button {
+      display: flex;
+      width: auto;
+      min-width: 0;
+      flex: 1 1 0;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.125rem;
+      padding-inline: 0.125rem;
+      font-size: 0.6875rem;
+      white-space: nowrap;
+    }
+    .view-tabs .map-view-label {
+      display: inline;
+    }
+    .planner-body,
+    .view-map,
+    .view-list {
+      position: relative;
+      display: block;
+      min-height: 0;
+    }
+    .map-panel {
+      display: block;
+      height: 100%;
+    }
+    .panel-resizer {
+      display: none;
+    }
+    .planner-panel {
+      position: absolute;
+      z-index: 10;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      display: grid;
+      height: var(--sheet-height);
+      --panel-padding: var(--space-2);
+      border-top: var(--line) solid var(--border-strong);
+      border-radius: var(--radius-l) var(--radius-l) 0 0;
+      background: var(--surface);
+      box-shadow: 0 -6px 24px rgb(25 30 36 / 15%);
+    }
+    .view-list .planner-panel {
+      position: relative;
+      height: 100%;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .view-list .map-panel {
+      display: none;
+    }
+    .view-map .planner-panel {
+      display: none;
+    }
+    .has-map-details:not(.has-item-editor):not(.view-list) .planner-panel {
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .has-item-editor.view-split .map-panel {
+      height: max(0px, calc(100% - var(--sheet-height)));
+    }
+    .mobile-sheet-handle {
+      position: absolute;
+      z-index: 13;
+      top: 0;
+      left: 0;
+      display: grid;
+      width: 100%;
+      height: 1.5rem;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: ns-resize;
+      touch-action: none;
+    }
+    .mobile-sheet-handle span {
+      width: 2.5rem;
+      height: 0.2rem;
+      border-radius: 999px;
+      background: var(--border-strong);
+    }
+    .planner-days {
+      padding-top: 1.5rem;
+    }
+    @media (max-width: 30rem) {
+      .day-heading {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+      }
+      .day-actions {
+        flex-wrap: wrap;
+      }
+    }
+    .itinerary-entry {
+      grid-template-columns: auto 1.5rem minmax(0, 1fr) var(--entry-end, auto);
+    }
+    .entry-type-icon {
+      width: 1.5rem;
+    }
+    .itinerary-entry .status-pill {
+      display: none;
+    }
+    .route-endpoint,
+    .transport-leg {
+      grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+    }
+    .editor-grid,
+    .field-group {
+      grid-template-columns: 1fr;
+    }
+    .field-wide {
+      grid-column: auto;
+    }
+    .update-toast {
+      right: var(--space-2);
+      bottom: var(--space-2);
+      left: var(--space-2);
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root:root *,
+    :root:root *::before,
+    :root:root *::after {
+      scroll-behavior: auto;
+      animation-duration: 0.01ms;
+      animation-iteration-count: 1;
+      transition-duration: 0.01ms;
+    }
+  }
+}
