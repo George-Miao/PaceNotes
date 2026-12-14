@@ -1,3 +1,4 @@
+import { Skeleton } from "~/components/ui/Skeleton";
 import { useTripText } from "~/features/trip/language";
 import type { TripItem } from "~/features/trip/model";
 import styles from "./ItemEditorSkeleton.module.css";
@@ -9,7 +10,7 @@ export function ItemEditorSkeleton({ item }: { item: TripItem }) {
   const isLodging = item.type === "lodging";
 
   return (
-    <aside className="item-editor" aria-label={text("loadingEditor")} aria-busy="true">
+    <aside className="item-editor-content" aria-label={text("loadingEditor")} aria-busy="true">
       <div className="section-heading">
         <div className={styles.heading} aria-hidden="true">
           <Skeleton className={styles.title} />
@@ -70,8 +71,4 @@ function FieldSkeleton({ wide = false, tall = false }: { wide?: boolean; tall?: 
       <Skeleton className={tall ? styles.textarea : styles.control} />
     </div>
   );
-}
-
-function Skeleton({ className }: { className: string | undefined }) {
-  return <span className={`${styles.skeleton} ${className ?? ""}`} />;
 }

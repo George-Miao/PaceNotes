@@ -8,7 +8,6 @@ import {
   timeForCalendarMinute,
 } from "~/features/trip/calendar-layout";
 import type { CalendarStartHour, TripDay, TripItem } from "~/features/trip/model";
-import type { CalendarItemAction } from "./CalendarMenus";
 import {
   addDays,
   type CalendarPreview,
@@ -17,6 +16,7 @@ import {
   itemVersion,
   previewForAbsolute,
 } from "./calendar-coordinates";
+import type { CalendarItemAction } from "./Menus";
 
 export type ItemChange = {
   item: TripItem;

@@ -1,0 +1,184 @@
+.lodging {
+  position: sticky;
+  top: calc(var(--calendar-header-height) + 0.375em + var(--calendar-lodging-offset));
+  z-index: 10;
+  display: block;
+  min-width: 0;
+  height: 1.75em;
+  align-self: start;
+  margin: calc(var(--calendar-lodging-offset) + 0.375em) 0.375em 0.375em;
+  touch-action: none;
+  border: var(--line) solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--muted-surface);
+  cursor: pointer;
+}
+
+.lodgingResizing {
+  z-index: 12;
+}
+
+.lodgingOrigin {
+  visibility: hidden;
+}
+
+.lodgingTarget,
+.lodgingDragProxy {
+  min-width: 0;
+  overflow: hidden;
+  border: var(--line) dashed var(--accent);
+  border-radius: var(--radius-s);
+  color: var(--ink);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.lodgingDragProxy,
+.lodgingTargetContent {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.35em;
+  overflow: hidden;
+  padding: 0.375em 0.5em;
+  font-size: 0.75em;
+}
+
+.lodgingTarget {
+  display: block;
+  position: sticky;
+  top: calc(var(--calendar-header-height) + 0.375em + var(--calendar-lodging-offset));
+  z-index: 12;
+  align-self: start;
+  margin: calc(var(--calendar-lodging-offset) + 0.375em) 0.375em 0.375em;
+  background: color-mix(in srgb, var(--accent) 20%, var(--raised));
+  opacity: 0.55;
+}
+
+.lodgingDragProxy {
+  position: fixed;
+  z-index: 100;
+  background: var(--raised);
+  box-shadow: var(--shadow-panel);
+  opacity: 0.92;
+}
+
+.lodgingTarget svg,
+.lodgingDragProxy svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  color: var(--accent);
+}
+
+.lodgingTarget span,
+.lodgingDragProxy span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lodgingTarget small {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font: inherit;
+}
+
+.lodgingResizeGuide {
+  position: fixed;
+  z-index: 11;
+  height: 0;
+  border-top: 0.15em solid var(--accent);
+  pointer-events: none;
+}
+
+.lodgingResizeGuide::before,
+.lodgingResizeGuide::after {
+  position: absolute;
+  top: -0.45em;
+  width: 0.15em;
+  height: 0.8em;
+  background: var(--accent);
+  content: "";
+}
+
+.lodgingResizeGuide::before {
+  left: 0;
+}
+
+.lodgingResizeGuide::after {
+  right: 0;
+}
+
+.lodging > button:not(.dateHandle) {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  padding: 0.375em 0.5em;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.75em;
+  font-weight: 700;
+  text-align: left;
+  cursor: inherit;
+  height: 100%;
+}
+
+.lodgingTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lodgingDuration {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--muted);
+  font: inherit;
+}
+
+.lodging svg {
+  width: 1em;
+  height: 1em;
+  color: var(--accent);
+  vertical-align: -0.15em;
+}
+
+.checkIn {
+  border-left: 0.2em solid var(--accent);
+}
+
+.checkOut {
+  border-right: 0.2em solid var(--accent);
+}
+
+.dateHandle {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  width: 1em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+}
+
+.dateHandleStart {
+  inset-inline-start: 0;
+}
+
+.dateHandleEnd {
+  inset-inline-end: 0;
+}
+
+.lodgingOrigin > button:not(.dateHandle) {
+  cursor: grabbing;
+}

@@ -1,7 +1,29 @@
 import { useEffect, useState } from "react";
-import { type TripLanguage, tripLanguages } from "./model";
+import { type TripLanguage, tripLanguageSchema, tripLanguages } from "./model";
 
-export const uiLanguageStorageKey = "pacenotes-ui-language";
+const uiLanguageKey = "pacenotes-ui-language";
+
+function languageCookie(cookies: string): TripLanguage | undefined {
+  const prefix = `${uiLanguageKey}=`;
+  for (const field of cookies.split(";")) {
+    const part = field.trim();
+    if (part.startsWith(prefix))
+      return tripLanguageSchema.safeParse(part.slice(prefix.length)).data;
+  }
+}
+
+function syncLanguageCookie(language: TripLanguage) {
+  // Native account and consent pages cannot read the planner's local storage.
+  if (languageCookie(document.cookie) === language) return;
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  // biome-ignore lint/suspicious/noDocumentCookie: The preference must be set before navigation, including on HTTP development origins.
+  document.cookie = `${uiLanguageKey}=${language}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`;
+}
+
+export function saveUiLanguage(language: TripLanguage) {
+  localStorage.setItem(uiLanguageKey, language);
+  syncLanguageCookie(language);
+}
 
 function matchLanguage(tag: string): TripLanguage | undefined {
   const [base, variant] = tag.toLowerCase().split("-", 2);
@@ -14,6 +36,8 @@ function matchLanguage(tag: string): TripLanguage | undefined {
 }
 
 export function requestLanguage(request: Request): TripLanguage {
+  const saved = languageCookie(request.headers.get("cookie") ?? "");
+  if (saved) return saved;
   let preferred: TripLanguage = "en";
   let best = 0;
   for (const part of (request.headers.get("accept-language") ?? "").split(",")) {
@@ -30,9 +54,12 @@ export function requestLanguage(request: Request): TripLanguage {
 }
 
 export function preferredUiLanguage(): TripLanguage {
-  const stored = localStorage.getItem(uiLanguageStorageKey);
-  const saved = tripLanguages.find((language) => language === stored);
-  if (saved) return saved;
+  const stored = localStorage.getItem(uiLanguageKey);
+  const saved = stored && tripLanguageSchema.safeParse(stored).data;
+  if (saved) {
+    syncLanguageCookie(saved);
+    return saved;
+  }
   for (const requested of navigator.languages) {
     const supported = matchLanguage(requested);
     if (supported) return supported;

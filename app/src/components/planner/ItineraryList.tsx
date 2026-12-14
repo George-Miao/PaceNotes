@@ -222,7 +222,7 @@ export function ItineraryList({
   onTravelMode,
   renderBefore,
   renderAfter,
-  optionNames,
+  owners,
 }: {
   items: TripItem[];
   droppableId: string;
@@ -240,7 +240,7 @@ export function ItineraryList({
   onMove?: (id: string, delta: -1 | 1) => void;
   onTravelMode: (id: string, mode: TravelMode) => void;
   renderBefore?: (item: TripItem) => ReactNode;
-  optionNames?: ReadonlyMap<string, string>;
+  owners?: ReadonlyMap<string, string>;
   renderAfter?: (item: TripItem) => ReactNode;
   empty?: ReactNode;
 }) {
@@ -340,9 +340,6 @@ export function ItineraryList({
                             >
                               {title}
                             </button>
-                            {optionNames?.has(item.id) ? (
-                              <small>{optionNames.get(item.id)}</small>
-                            ) : null}
                             {item.details ? <small>{firstLine(item.details)}</small> : null}
                             {item.transport ? (
                               <small>{transportDescription(item, places, language)}</small>
@@ -392,7 +389,7 @@ export function ItineraryList({
                               type="button"
                               className="icon-button danger-icon"
                               aria-label={
-                                optionNames?.has(item.id)
+                                owners?.has(item.id)
                                   ? text("alternativeRemove")
                                   : text("deleteItem", { title })
                               }

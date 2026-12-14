@@ -5,7 +5,7 @@ import { requireTripMetadata, TripLoadError, TripNotFound } from "~/features/tri
 import { getTripMetadata } from "~/features/trip/trip.functions";
 
 const Planner = lazy(() =>
-  import("~/components/planner/Planner").then((m) => ({ default: m.Planner })),
+  import("~/components/planner/Workspace").then((m) => ({ default: m.Planner })),
 );
 const PublicTrip = lazy(() =>
   import("~/components/planner/PublicTrip").then((m) => ({ default: m.PublicTrip })),

@@ -114,7 +114,7 @@ export function comparisonPaths(
   limit = routeBatchSize,
 ) {
   const activeForTrip = activeChoices(choices).some((choice) => choice.id === focus.id);
-  function describe(selection: OptionSelection, number: number) {
+  function describePath(selection: OptionSelection, number: number) {
     const steps: { choice: TripChoice; option: TripOption }[] = [];
     const parents = new Set<string>();
     for (const choice of activeChoices(choices, selection)) {
@@ -133,7 +133,7 @@ export function comparisonPaths(
   const paths = [];
   for (const selection of alternativePaths(choices, displayed, focus.id)) {
     if (paths.length === limit) return { paths, more: true };
-    paths.push(describe(selection, paths.length + 1));
+    paths.push(describePath(selection, paths.length + 1));
   }
   return { paths, more: false };
 }

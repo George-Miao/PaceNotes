@@ -4,8 +4,8 @@ import clockIcon from "@iconify-icons/lucide/clock-3";
 import routeIcon from "@iconify-icons/lucide/route";
 import warningIcon from "@iconify-icons/lucide/triangle-alert";
 import { type CSSProperties, useState } from "react";
-import { CalendarTimeGutter, CalendarTrack } from "~/components/calendar/CalendarTrack";
 import { formatDay } from "~/components/calendar/calendar-coordinates";
+import { CalendarTimeGutter, CalendarTrack } from "~/components/calendar/Track";
 import { mapEntry } from "~/components/places/map-hover";
 import { DayLabel } from "~/components/planner/DayLabel";
 import { iconForItem } from "~/components/planner/item-icon";
@@ -14,7 +14,7 @@ import type { GooglePlaceView } from "~/features/google/google";
 import { type CalendarDayLayout, calendarDayMinutes } from "~/features/trip/calendar-layout";
 import { formatTravelDuration, useTripText, useUiLanguage } from "~/features/trip/language";
 import type { CalendarStartHour, ItineraryItem } from "~/features/trip/model";
-import styles from "./AlternativeComparison.module.css";
+import styles from "./Comparison.module.css";
 import type { branchStops } from "./comparison-paths";
 import { type ComparisonDay, sharedStops, splitTracks } from "./comparison-schedule";
 

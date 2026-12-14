@@ -15,6 +15,7 @@ type NavigationOptions = {
   view: ViewMode;
   setView: Dispatch<SetStateAction<ViewMode>>;
   closeEditor: () => void;
+  finishDismissal: () => void;
   cancelCreation: () => void;
 };
 
@@ -48,35 +49,55 @@ function dayScrollTop(panel: HTMLDivElement | null, id: string) {
   );
 }
 
+// Scrolling changes the active date tab, not the trip or the map.
+function createDateCursor() {
+  let position: { day: string | null; inboxActive: boolean } = { day: null, inboxActive: false };
+  const listeners = new Set<() => void>();
+  function update(day: string | null, inboxActive: boolean) {
+    if (position.day === day && position.inboxActive === inboxActive) return;
+    position = { day, inboxActive };
+    for (const listener of listeners) listener();
+  }
+  return {
+    getSnapshot: () => position,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    setActiveDay: (day: string | null) => update(day, false),
+    setInboxActive: (active: boolean) => update(position.day, active),
+  };
+}
+
 export function usePlannerNavigation({
   snapshot,
   view,
   setView,
   closeEditor,
+  finishDismissal,
   cancelCreation,
 }: NavigationOptions) {
   const [plannerContent, setPlannerContent] = useState<"itinerary" | "calendar" | "expenses">(
     "itinerary",
   );
-  const [activeDay, setActiveDay] = useState<string | null>(null);
+  const [cursor] = useState(createDateCursor);
+  const { setActiveDay, setInboxActive } = cursor;
   const [navigationDay, setNavigationDay] = useState<string | null>(null);
   const [calendarFocusRequest, setCalendarFocusRequest] = useState<{
     dayId: string;
     serial: number;
   } | null>(null);
-  const currentDay = navigationDay ?? activeDay;
+  const currentDay = () => navigationDay ?? cursor.getSnapshot().day;
   const mapDestinationDay = useRef<string | null>(null);
   const itineraryRef = useRef<HTMLDivElement>(null);
   const inboxRef = useRef<HTMLElement>(null);
-  const dayHeights = useRef(new Map<string, { layout: string; height: number }>());
-  const [visibleDays, setVisibleDays] = useState<ReadonlySet<string>>(() => new Set());
+  const sections = useRef<HTMLElement[]>([]);
   const pendingInboxJump = useRef(false);
   const pendingJump = useRef<string | null>(null);
   const jumpAnimation = useRef<number | null>(null);
   const jumpTimeout = useRef<number | null>(null);
   const dayKey = snapshot.days.map((day) => day.id).join(",");
   const [inboxOpen, setInboxOpen] = useState(true);
-  const [inboxActive, setInboxActive] = useState(false);
 
   useEffect(
     () => () => {
@@ -88,80 +109,52 @@ export function usePlannerNavigation({
 
   useEffect(() => {
     const readView = () => {
+      finishDismissal();
       const value = new URLSearchParams(window.location.search).get("view");
       setPlannerContent(value === "calendar" || value === "expenses" ? value : "itinerary");
     };
     readView();
     window.addEventListener("popstate", readView);
     return () => window.removeEventListener("popstate", readView);
-  }, []);
+  }, [finishDismissal]);
 
   useEffect(() => {
     const firstDay = snapshot.days[0]?.id;
-    if (!activeDay && firstDay) {
+    if (!cursor.getSnapshot().day && firstDay) {
       const fragment =
         typeof window === "undefined" ? "" : decodeURIComponent(window.location.hash.slice(1));
       const initial = snapshot.days.some((day) => day.id === fragment) ? fragment : firstDay;
       mapDestinationDay.current = initial;
       setActiveDay(initial);
     }
-  }, [activeDay, snapshot.days]);
+  }, [cursor, setActiveDay, snapshot.days]);
 
   // A short last day may not reach the top. Keep the clicked tab selected while
   // the browser delivers the scroll events from either kind of jump.
-  const settleDayJump = useCallback((id: string) => {
-    setActiveDay(id);
-    mapDestinationDay.current = id;
-    if (jumpTimeout.current !== null) window.clearTimeout(jumpTimeout.current);
-    jumpTimeout.current = window.setTimeout(() => {
-      if (pendingJump.current === id) {
-        pendingJump.current = null;
-        setActiveDay(id);
-      }
-      setNavigationDay((current) => (current === id ? null : current));
-      jumpTimeout.current = null;
-    }, 100);
-  }, []);
+  const settleDayJump = useCallback(
+    (id: string) => {
+      setActiveDay(id);
+      mapDestinationDay.current = id;
+      if (jumpTimeout.current !== null) window.clearTimeout(jumpTimeout.current);
+      jumpTimeout.current = window.setTimeout(() => {
+        if (pendingJump.current === id) {
+          pendingJump.current = null;
+          setActiveDay(id);
+        }
+        setNavigationDay((current) => (current === id ? null : current));
+        jumpTimeout.current = null;
+      }, 100);
+    },
+    [setActiveDay],
+  );
 
   // Signed-in sync can supply all dates while the loading screen still has no list.
-  // Attach on mount and replace the observers when the set of day sections changes.
+  // Cache section nodes on mount and whenever the set of dates changes.
   const attachItinerary = useCallback(
     (root: HTMLDivElement | null) => {
       itineraryRef.current = root;
       if (!root || plannerContent !== "itinerary" || !dayKey) return;
-      const observer = new IntersectionObserver(
-        (entries) => {
-          setVisibleDays((current) => {
-            const next = new Set(current);
-            let changed = false;
-            for (const entry of entries) {
-              const id = (entry.target as HTMLElement).dataset.dayId;
-              if (!id) continue;
-              if (entry.isIntersecting && !next.has(id)) {
-                next.add(id);
-                changed = true;
-              } else if (!entry.isIntersecting && next.delete(id)) changed = true;
-            }
-            return changed ? next : current;
-          });
-        },
-        { root, rootMargin: "120px" },
-      );
-      const measure = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          if (!(entry.target instanceof HTMLElement) || entry.target.dataset.rendered !== "true")
-            continue;
-          const id = entry.target.dataset.dayId;
-          const height =
-            entry.borderBoxSize[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
-          if (id && height > 0)
-            dayHeights.current.set(id, { layout: entry.target.dataset.layout ?? "", height });
-        }
-      });
-      for (const section of root.querySelectorAll("[data-day-id]")) {
-        observer.observe(section);
-        measure.observe(section);
-      }
+      sections.current = Array.from(root.querySelectorAll<HTMLElement>("[data-day-id]"));
       // Date tabs and expense links can request a jump before the lazy list mounts.
       if (pendingInboxJump.current) {
         scrollToInbox(root, inboxRef.current);
@@ -178,8 +171,7 @@ export function usePlannerNavigation({
       }
       return () => {
         itineraryRef.current = null;
-        observer.disconnect();
-        measure.disconnect();
+        sections.current = [];
       };
     },
     [dayKey, plannerContent, settleDayJump],
@@ -190,8 +182,9 @@ export function usePlannerNavigation({
       setView("map");
       return;
     }
-    const selectedDay = pendingJump.current ?? currentDay;
+    const selectedDay = pendingJump.current ?? currentDay();
     if (content !== plannerContent) {
+      finishDismissal();
       clearJumpAnimation();
       clearJumpTimeout();
       if (pendingJump.current) setActiveDay(pendingJump.current);
@@ -241,7 +234,7 @@ export function usePlannerNavigation({
     pendingJump.current = null;
   };
   const trackVisibleDay = () => {
-    if (plannerContent === "expenses") return;
+    if (plannerContent !== "itinerary" || pendingJump.current) return;
     const panel = itineraryRef.current;
     if (!panel || panel.clientHeight === 0) return;
     const top = panel.getBoundingClientRect().top + 16;
@@ -253,12 +246,16 @@ export function usePlannerNavigation({
       return;
     }
     if (pendingInboxJump.current) return;
-    setInboxActive(false);
-    let visible = snapshot.days[0]?.id;
-    for (const section of panel.querySelectorAll<HTMLElement>("[data-day-id]")) {
-      if (section.getBoundingClientRect().top > top) break;
-      visible = section.dataset.dayId;
+    const days = sections.current;
+    let first = 0;
+    let end = days.length;
+    while (first + 1 < end) {
+      const middle = (first + end) >> 1;
+      const section = days[middle];
+      if (section && section.getBoundingClientRect().top <= top) first = middle;
+      else end = middle;
     }
+    const visible = days[first]?.dataset.dayId;
     if (visible) {
       mapDestinationDay.current = visible;
       setActiveDay(visible);
@@ -376,7 +373,7 @@ export function usePlannerNavigation({
 
   return {
     plannerContent,
-    activeDay,
+    cursor,
     setActiveDay,
     navigationDay,
     setNavigationDay,
@@ -385,11 +382,8 @@ export function usePlannerNavigation({
     mapDestinationDay,
     itineraryRef: attachItinerary,
     inboxRef,
-    dayHeights,
-    visibleDays,
     inboxOpen,
     setInboxOpen,
-    inboxActive,
     changePlannerContent,
     selectCalendarDay,
     resetDayJump,

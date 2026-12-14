@@ -1,0 +1,227 @@
+.root {
+  min-width: 0;
+  height: 100%;
+  display: grid;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: var(--surface);
+}
+
+:global(html[data-calendar-dragging]),
+:global(html[data-calendar-dragging] *) {
+  cursor: grabbing;
+}
+
+.scroller {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.root > :global(.item-editor) {
+  min-height: 0;
+  overflow: auto;
+  max-height: min(45vh, 24rem);
+}
+
+.root > :global(.item-editor) > :global(.item-editor-content) {
+  border: 0;
+  border-top: var(--line) solid var(--border);
+  border-radius: 0;
+}
+
+.calendar {
+  --calendar-column-width: 18em;
+  --calendar-header-height: 3rem;
+  --calendar-track-height: max(96em, 106.666667vh);
+  --calendar-end-space: 4em;
+  --calendar-bottom-space: 4em;
+  position: relative;
+  display: grid;
+  width: max(
+    100%,
+    calc(
+      4.5em +
+      var(--calendar-day-count) *
+      var(--calendar-column-width) +
+      var(--calendar-end-space)
+    )
+  );
+  min-width: 100%;
+  grid-template-columns:
+    4.5em
+    repeat(var(--calendar-day-count), minmax(var(--calendar-column-width), 1fr))
+    var(--calendar-end-space);
+  grid-template-rows: auto auto auto var(--calendar-bottom-space);
+}
+
+.corner,
+.dayHeader,
+.allDayLabel,
+.allDayCell {
+  position: sticky;
+  z-index: 8;
+  background: var(--raised);
+}
+
+.endHeader,
+.endAllDay {
+  position: sticky;
+  z-index: 8;
+  grid-column: -2;
+  background: var(--raised);
+}
+
+.endHeader {
+  top: 0;
+  grid-row: 1;
+  border-bottom: var(--line) solid var(--border);
+}
+
+.endAllDay {
+  top: var(--calendar-header-height);
+  grid-row: 2;
+  border-bottom: var(--line) solid var(--border);
+}
+
+.endTrack {
+  height: var(--calendar-track-height);
+  grid-column: -2;
+  grid-row: 3;
+  background: var(--surface);
+}
+
+.corner {
+  top: 0;
+  left: 0;
+  grid-column: 1;
+  grid-row: 1;
+  border-right: var(--line) solid var(--border);
+  border-bottom: var(--line) solid var(--border);
+}
+
+.dayHeader {
+  top: 0;
+  display: flex;
+  min-width: 0;
+  min-height: var(--calendar-header-height);
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  grid-row: 1;
+  padding: 0.75em;
+  border-right: var(--line) solid var(--border);
+  border-bottom: var(--line) solid var(--border);
+  cursor: default;
+}
+
+.hasChoices {
+  --calendar-choices-height: 2.375rem;
+  --calendar-header-height: calc(3.25rem + var(--calendar-choices-height));
+}
+
+.hasChoices:has(.choices > :nth-child(2)) {
+  --calendar-choices-height: 4.75rem;
+}
+
+.hasChoices .dayHeader {
+  height: var(--calendar-header-height);
+  padding-bottom: calc(var(--calendar-choices-height) + 0.25rem);
+}
+
+.choices {
+  position: absolute;
+  inset: auto 0.375rem 0.25rem;
+  height: var(--calendar-choices-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 0.8rem;
+}
+
+.dayHeader time {
+  font-size: 0.8em;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.dayHeading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.missingLodging {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.1875rem;
+  padding: 0.0625rem 0.3125rem;
+  overflow: hidden;
+  border: var(--line) solid color-mix(in srgb, var(--warning) 38%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--warning) 9%, transparent);
+  color: var(--warning);
+  font-size: 0.75rem;
+  font-weight: 620;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.missingLodging svg {
+  flex: none;
+  font-size: 0.8125rem;
+}
+
+.allDayLabel {
+  top: var(--calendar-header-height);
+  left: 0;
+  z-index: 13;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  grid-column: 1;
+  grid-row: 2;
+  padding: 0.75em 0.625em;
+  border-right: var(--line) solid var(--border);
+  border-bottom: var(--line) solid var(--border);
+  color: var(--muted);
+  font-size: 0.625em;
+}
+
+.allDayCell {
+  top: var(--calendar-header-height);
+  min-height: max(3em, var(--calendar-lodging-height));
+  border-right: var(--line) solid var(--border);
+  border-bottom: var(--line) solid var(--border);
+}
+
+.allDayCell:focus-within {
+  z-index: 12;
+}
+
+.selectionBox {
+  position: fixed;
+  z-index: 100;
+  border: var(--line) solid var(--accent-ink);
+  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
+  pointer-events: none;
+}
+
+.message {
+  position: sticky;
+  z-index: 10;
+  bottom: 0.5em;
+  width: fit-content;
+  max-width: calc(100% - 1em);
+  margin: 0 auto;
+  padding: 0.5em 0.75em;
+  border: var(--line) solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow-panel);
+  color: var(--danger);
+  font-size: 0.75em;
+}

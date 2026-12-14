@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 const publicDirectory = new URL("../.output/public/", import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL(".vite/manifest.json", publicDirectory), "utf8"));
 const route = "src/routes/trips.$tripId.tsx?tsr-split=component";
-const planner = "src/components/planner/Planner.tsx";
+const planner = "src/components/planner/Workspace.tsx";
 const map = "src/components/places/TripMap.tsx";
 
 function staticGraph(roots) {

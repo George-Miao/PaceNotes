@@ -1,0 +1,96 @@
+.timeGutter {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+  height: var(--calendar-track-height);
+  grid-column: 1;
+  grid-row: 3;
+  border-right: var(--line) solid var(--border);
+  background: var(--surface);
+}
+
+.timeGutter time {
+  position: absolute;
+  right: 0.625em;
+  color: var(--muted);
+  font-size: 0.6875em;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.timeGutter:not(.rangeGutter) .hourLabel:first-of-type {
+  visibility: hidden;
+}
+
+.rangeGutter {
+  position: relative;
+  z-index: auto;
+  width: 100%;
+  border: 0;
+}
+
+.hourLines {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: var(--calendar-track-height);
+  grid-column: 2 / -2;
+  grid-row: 3;
+  color: var(--border);
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.timeGuideLayer {
+  position: relative;
+  z-index: 4;
+  height: var(--calendar-track-height);
+  grid-column: 1 / -2;
+  grid-row: 3;
+  pointer-events: none;
+}
+
+.timeGuide {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 0;
+  border-top: var(--line) solid var(--accent-ink);
+}
+
+.timeGutter .hoverTime {
+  --calendar-hover-arrow-width: 0.4375rem;
+  z-index: 2;
+  right: calc(var(--calendar-hover-arrow-width) - var(--line));
+  padding: 0.35em 0.65em;
+  border: var(--line) solid #111418;
+  border-radius: 0;
+  background: #22272d;
+  color: #fff;
+  font-size: 0.9375em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.timeGutter .hoverTime::before,
+.timeGutter .hoverTime::after {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 0;
+  height: 0;
+  border-top: 0.45em solid transparent;
+  border-bottom: 0.45em solid transparent;
+  border-left: var(--calendar-hover-arrow-width) solid #111418;
+  content: "";
+  transform: translateY(-50%);
+}
+
+.timeGutter .hoverTime::after {
+  left: calc(100% - var(--line));
+  border-top-width: 0.35em;
+  border-bottom-width: 0.35em;
+  border-left: 0.45em solid #22272d;
+}

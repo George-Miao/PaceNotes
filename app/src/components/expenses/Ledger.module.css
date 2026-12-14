@@ -1,0 +1,207 @@
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  align-items: end;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.searchField {
+  grid-column: 1 / -1;
+}
+
+.filters > * {
+  min-width: 0;
+}
+
+.ledger {
+  min-width: 0;
+  margin-bottom: var(--space-3);
+}
+
+.expenseOpen:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sortControls {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 2.25rem;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sortControls > button {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+}
+
+.expenseList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.expenseEntry {
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.expenseOpen {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: 2.25rem minmax(0, 1fr) minmax(7rem, 42%);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.expenseOpen:hover {
+  background: var(--hover-surface);
+}
+
+.expenseIcon {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--muted-surface);
+  color: var(--muted);
+}
+
+.expenseIcon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.expenseInfo,
+.expenseValue {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.expenseTitle,
+.expenseMeta,
+.expenseValue strong,
+.expenseValue small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expenseTitle {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.expenseMeta,
+.expenseValue small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.expenseValue {
+  justify-items: end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.expenseValue strong {
+  max-width: 100%;
+  font-size: 0.875rem;
+}
+
+.expensePeople {
+  display: flex;
+  justify-content: end;
+  padding-left: 0.25rem;
+}
+
+.expenseAvatar,
+.expenseOverflow {
+  display: grid;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+  place-items: center;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 0.625rem;
+  font-weight: 700;
+}
+
+.expenseAvatar + .expenseAvatar,
+.expenseOverflow {
+  margin-left: -0.25rem;
+}
+
+.expenseOverflow {
+  background: var(--muted-surface);
+}
+
+.expenseItemLink,
+.expenseNote {
+  display: block;
+  margin: 0 0 0.5rem 3.25rem;
+  padding: 0;
+  font-size: 0.75rem;
+  text-align: left;
+}
+
+.expenseEmpty {
+  display: flex;
+  min-height: 10rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  text-align: center;
+}
+
+.expenseEmpty svg {
+  width: 2rem;
+  height: 2rem;
+  color: var(--faint);
+}
+
+.expenseEmpty p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+@container (max-width: 28rem) {
+  .expenseOpen {
+    grid-template-columns: 2rem minmax(0, 1fr) minmax(6rem, 42%);
+    gap: 0.5rem;
+  }
+
+  .expenseIcon {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .expenseItemLink,
+  .expenseNote {
+    margin-left: 2.75rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .filters {
+    grid-template-columns: 1fr;
+  }
+}

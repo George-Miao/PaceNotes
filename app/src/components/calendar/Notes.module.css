@@ -1,0 +1,83 @@
+.noteStack button[data-option] {
+  border-bottom: 2px solid var(--accent);
+}
+
+[data-calendar-day-header]:has(.noteStack button:hover),
+[data-calendar-day-header]:has(.noteStack button:focus-visible),
+[data-calendar-item-id]:has(.noteStack button:hover),
+[data-calendar-item-id]:has(.noteStack button:focus-visible) {
+  z-index: 20;
+}
+
+.noteStack {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  top: 0.25em;
+  right: 0.25em;
+}
+
+[data-calendar-day-header] .noteStack {
+  position: relative;
+  top: auto;
+  right: auto;
+}
+
+.noteStack button {
+  position: relative;
+  display: grid;
+  width: 1.5em;
+  height: 1.5em;
+  place-items: center;
+  margin-left: -0.65em;
+  padding: 0;
+  border: var(--line) solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--accent);
+  cursor: grab;
+}
+
+.noteStack button:first-child {
+  margin-left: 0;
+}
+.noteStack svg {
+  width: 0.8em;
+  height: 0.8em;
+}
+
+.noteTooltip {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.4em);
+  left: 50%;
+  width: max-content;
+  max-width: 16rem;
+  visibility: hidden;
+  padding: 0.4rem 0.55rem;
+  border: var(--line) solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow-panel);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+  opacity: 0;
+  pointer-events: none;
+  text-align: left;
+  transform: translate(-50%, -0.2rem);
+  transition:
+    opacity 100ms ease,
+    transform 100ms ease,
+    visibility 100ms;
+  white-space: normal;
+}
+
+.noteStack button:hover .noteTooltip,
+.noteStack button:focus-visible .noteTooltip {
+  visibility: visible;
+  opacity: 1;
+  transform: translate(-50%, 0);
+}

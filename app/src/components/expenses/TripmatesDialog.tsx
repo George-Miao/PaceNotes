@@ -1,3 +1,4 @@
+import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
 import archiveIcon from "@iconify-icons/lucide/archive";
 import archiveRestoreIcon from "@iconify-icons/lucide/archive-restore";
@@ -5,8 +6,8 @@ import plusIcon from "@iconify-icons/lucide/plus";
 import userIcon from "@iconify-icons/lucide/user";
 import { useRef, useState } from "react";
 import type * as Y from "yjs";
+import { TripmateFields } from "~/components/tripmates/Fields";
 import { friendDropdownOption } from "~/components/tripmates/FriendName";
-import { TripmateFields } from "~/components/tripmates/TripmateFields";
 import { Dropdown } from "~/components/ui/Dropdown";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
@@ -14,7 +15,7 @@ import { createTripmate, upsertFriends } from "~/features/collaboration/document
 import type { Friend } from "~/features/expense/model";
 import { useTripText } from "~/features/trip/language";
 import type { TripSnapshot } from "~/features/trip/model";
-import styles from "./ExpensesWorkspace.module.css";
+import styles from "./TripmatesDialog.module.css";
 
 const friendColors = ["#087e9f", "#9560a6", "#b06235", "#437e5d", "#a94e75", "#566fb1"] as const;
 
@@ -34,6 +35,7 @@ export function TripmatesDialog({
   onClose: () => void;
 }) {
   const text = useTripText();
+  const modal = useRef<Dialog.Root.Actions>(null);
   const [drafts, setDrafts] = useState<Record<string, FriendDraft>>({});
   const [selectedDraft, setSelectedDraft] = useState(selectedFriendId);
   const [addOpen, setAddOpen] = useState(false);
@@ -66,7 +68,7 @@ export function TripmatesDialog({
     try {
       upsertFriends(document, changedFriends);
       if (selectedDraft !== selectedFriendId) onSelectFriend(selectedDraft);
-      onClose();
+      modal.current?.close();
     } catch {
       setError(text("expenseSaveFailed"));
     }
@@ -88,7 +90,7 @@ export function TripmatesDialog({
     />
   );
   return (
-    <Modal title={text("tripmates")} onClose={onClose}>
+    <Modal title={text("tripmates")} actionsRef={modal} onClose={onClose}>
       <div className={styles.friendIdentity}>
         <div className="field">
           <span>{text("tripmateIdentity")}</span>
@@ -155,11 +157,12 @@ function AddTripmateDialog({
   onClose: () => void;
 }) {
   const text = useTripText();
+  const modal = useRef<Dialog.Root.Actions>(null);
   const [name, setName] = useState("");
   const [color, setColor] = useState(nextColor);
   const [error, setError] = useState("");
   return (
-    <Modal title={text("expenseNewTripmate")} onClose={onClose} stacked>
+    <Modal title={text("expenseNewTripmate")} actionsRef={modal} onClose={onClose} stacked>
       <form
         className={modalStyles.form}
         onSubmit={(event) => {
@@ -177,7 +180,7 @@ function AddTripmateDialog({
               color,
               archived: false,
             });
-            onClose();
+            modal.current?.close();
           } catch {
             setError(text("expenseSaveFailed"));
           }
@@ -203,9 +206,7 @@ function AddTripmateDialog({
           </p>
         ) : null}
         <div className={modalStyles.actions}>
-          <button type="button" className="secondary-button" onClick={onClose}>
-            {text("cancel")}
-          </button>
+          <Dialog.Close className="secondary-button">{text("cancel")}</Dialog.Close>
           <button type="submit" className="primary-button" disabled={!name.trim()}>
             {text("expenseSave")}
           </button>

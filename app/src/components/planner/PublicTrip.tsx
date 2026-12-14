@@ -6,7 +6,7 @@ import {
   type AlternativePanel,
   ChoiceNotice,
   ChoiceSelector,
-} from "~/components/alternatives/AlternativeControls";
+} from "~/components/alternatives/Controls";
 import {
   noChoices,
   selectorsForDay,
@@ -36,8 +36,8 @@ import { placeReferences, usePlannerRoutes } from "./planner-routes";
 const TripMap = lazy(() =>
   import("~/components/places/TripMap").then((m) => ({ default: m.TripMap })),
 );
-const AlternativeManager = lazy(() => import("~/components/alternatives/AlternativeManager"));
-const AlternativeComparison = lazy(() => import("~/components/alternatives/AlternativeComparison"));
+const AlternativeManager = lazy(() => import("~/components/alternatives/Manager"));
+const AlternativeComparison = lazy(() => import("~/components/alternatives/Comparison"));
 type View = PublicItinerary | "loading" | "private" | "unavailable";
 
 /** Public pages never create a collaboration provider, Y.Doc, awareness or editor. */

@@ -7,19 +7,6 @@
   gap: var(--space-1);
 }
 
-.skeleton {
-  display: block;
-  border-radius: var(--radius-s);
-  background: linear-gradient(
-    100deg,
-    var(--muted-surface) 20%,
-    var(--surface) 40%,
-    var(--muted-surface) 60%
-  );
-  background-size: 220% 100%;
-  animation: editor-skeleton 1.25s ease-in-out infinite;
-}
-
 .title {
   width: min(12rem, 45%);
   height: 1rem;
@@ -66,15 +53,6 @@
   gap: var(--space-3);
 }
 
-@keyframes editor-skeleton {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -120% 0;
-  }
-}
-
 @media (max-width: 720px) {
   .compactPlace {
     width: min(9rem, 35%);
@@ -82,11 +60,5 @@
 
   .stayFields {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
   }
 }

@@ -1,0 +1,470 @@
+.dayTrack {
+  position: relative;
+  height: var(--calendar-track-height);
+  min-inline-size: 0;
+  grid-row: 3;
+  padding: 0;
+  margin: 0;
+  border-right: var(--line) solid var(--border);
+  background: var(--surface);
+}
+
+.readOnly {
+  width: 100%;
+  overflow: clip;
+  isolation: isolate;
+  border: 0;
+  background-image: linear-gradient(var(--border) var(--line), transparent var(--line));
+  background-repeat: repeat-y;
+}
+
+.stayArea {
+  --stay-stripe-color: color-mix(in srgb, var(--border-strong) 45%, transparent);
+
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: 0;
+  min-height: 0.75em;
+  background-color: color-mix(in srgb, var(--surface) 90%, var(--border));
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 0.45em,
+    var(--stay-stripe-color) 0.45em calc(0.45em + var(--line)),
+    transparent calc(0.45em + var(--line)) 0.9em
+  );
+  border-bottom: var(--route-stroke, calc(2 * var(--line))) solid var(--border-strong);
+  color: var(--muted);
+}
+
+.stayConflict {
+  --stay-stripe-color: color-mix(in srgb, currentcolor 45%, transparent);
+
+  background-color: color-mix(in srgb, currentcolor 12%, var(--surface));
+  border-bottom-color: var(--danger);
+  color: var(--danger);
+}
+
+.staySelect {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  padding: 0.5em;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8em;
+}
+
+button.staySelect,
+button.blockSelect {
+  cursor: pointer;
+}
+
+.staySelect svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.stayCopy {
+  display: grid;
+  min-width: 0;
+  gap: 0.1em;
+  text-align: left;
+}
+
+.stayCopy > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stayLeaveTime {
+  position: absolute;
+  left: 50%;
+  z-index: 3;
+  width: max-content;
+  max-width: calc(100% - 1em);
+  padding: 0.1em 0.35em;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.6875em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 0.35em));
+}
+.stayLeaveConflict {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.stayHandle {
+  position: absolute;
+  right: 0;
+  bottom: -0.5em;
+  left: 0;
+  z-index: 5;
+  height: 1em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.stayArea:not(.stayConflict):has(.stayHandle:hover),
+.stayArea:not(.stayConflict):has(.stayHandle:focus-visible) {
+  border-bottom-color: var(--accent);
+}
+
+.block {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  min-height: 1em;
+  align-content: start;
+  gap: 0.15em;
+  overflow: visible;
+  padding: 0;
+  border: var(--line) solid var(--border-strong);
+  border-left: 0.2em solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  cursor: default;
+}
+
+.dragOrigin {
+  cursor: grab;
+  opacity: 0.2;
+}
+
+.dropPreview,
+.dragProxy {
+  display: grid;
+  align-content: start;
+  gap: 0.15em;
+  overflow: hidden;
+  padding: 0.4em 0.5em;
+  border: var(--line) dashed var(--accent);
+  border-radius: var(--radius-s);
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.dropPreview {
+  position: absolute;
+  z-index: 5;
+  background: color-mix(in srgb, var(--accent) 20%, var(--raised));
+  opacity: 0.5;
+}
+
+.dragProxy {
+  position: fixed;
+  z-index: 100;
+  background: var(--raised);
+  box-shadow: var(--shadow-panel);
+  opacity: 0.92;
+}
+
+.dropPreview strong,
+.dragProxy strong {
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropPreview time,
+.dragProxy time {
+  color: var(--muted);
+  font-size: 0.65em;
+}
+
+.blockSelect {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  align-content: start;
+  gap: 0.15em;
+  overflow: hidden;
+  padding: 0.4em 0.5em;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.blockSelect {
+  touch-action: none;
+}
+
+.dragOrigin .blockSelect {
+  cursor: grabbing;
+}
+
+.blockSelect:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+
+.selected {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+
+.block strong,
+.block time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.block strong {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.blockTitle {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.blockTitle svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  color: var(--accent);
+}
+
+.blockTitle span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.block time {
+  color: var(--muted);
+  font-size: 0.65em;
+}
+
+.readOnly.shared {
+  position: absolute;
+  inset: 0;
+  grid-row: auto;
+  z-index: 1;
+  background: none;
+  pointer-events: none;
+}
+
+.shared .block,
+.shared .stayArea {
+  pointer-events: auto;
+}
+
+.shared .block {
+  display: block;
+}
+
+.shared .blockSelect,
+.shared .staySelect {
+  position: sticky;
+  inset: auto;
+  left: calc(var(--gutter) + 0.5rem);
+  width: min(100%, calc(100cqi - var(--gutter) - 1.25rem));
+}
+
+.shared .staySelect small {
+  flex: none;
+}
+
+fieldset.dayTrack .block {
+  touch-action: none;
+}
+
+.block[data-compact] .blockSelect {
+  padding-block: 0;
+  gap: 0;
+  align-content: center;
+  line-height: 1.1;
+}
+
+.block[data-compact="inline"] .blockSelect {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  line-height: 1;
+}
+
+.block[data-compact="inline"] time {
+  flex: none;
+  max-width: 45%;
+}
+
+.provisional {
+  border-style: dashed;
+  background: var(--muted-surface);
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.resizeStart,
+.resizeEnd {
+  position: absolute;
+  z-index: 3;
+  width: 100%;
+  height: 0.5em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ns-resize;
+  inset-inline: 0;
+}
+
+.resizeStart {
+  top: -0.2em;
+}
+.resizeEnd {
+  bottom: -0.2em;
+}
+
+.routeGap {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  min-height: 1em;
+  grid-template-columns: 0.5em minmax(0, 1fr);
+  align-items: center;
+  gap: 0.2em;
+  pointer-events: none;
+  container: route-gap / inline-size;
+}
+
+.routeGap i {
+  position: relative;
+  width: var(--route-stroke, calc(2 * var(--line)));
+  height: 100%;
+  justify-self: start;
+  margin-left: 0.2em;
+  background: var(--route-line, var(--border-strong));
+}
+
+.routeGap i::after {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 0.7em;
+  height: var(--route-stroke, calc(2 * var(--line)));
+  background: var(--route-line, var(--border-strong));
+  content: "";
+  transform: translateX(-50%);
+}
+
+.routeInfo {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  justify-self: start;
+  min-width: 0;
+  align-items: center;
+  gap: 0.3em;
+  overflow: hidden;
+  padding: 0.15em 0.35em;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.65em;
+  white-space: nowrap;
+}
+
+.routeIcon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.routeMode,
+.routeDuration {
+  flex: none;
+}
+
+@container route-gap (max-width: 10rem) {
+  .routeDuration {
+    display: none;
+  }
+}
+
+@container route-gap (max-width: 6rem) {
+  .routeMode {
+    display: none;
+  }
+}
+
+@container route-gap (max-width: 3rem) {
+  .routeInfo {
+    display: none;
+  }
+}
+
+.routeConflict {
+  --route-line: var(--danger);
+}
+
+.routeConflict .routeInfo {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.shared .routeGap i {
+  position: sticky;
+  left: calc(var(--gutter) + 0.75rem);
+}
+
+.shared .routeInfo {
+  position: sticky;
+  left: calc(var(--gutter) + 1.25rem);
+  align-self: start;
+  padding-block: 0;
+  line-height: 1.1;
+}
+
+.overflow {
+  position: absolute;
+  top: var(--calendar-track-height);
+  display: grid;
+  width: 100%;
+  gap: 0.25em;
+  padding: 0.5em;
+}
+
+.overflow button {
+  overflow: hidden;
+  padding: 0.5em;
+  border: var(--line) dashed var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--muted-surface);
+  color: var(--muted);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

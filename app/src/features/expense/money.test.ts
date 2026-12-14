@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createInitialSnapshot } from "../trip/model";
+import { exportExpensesCsv } from "./expense-csv";
 import { expenseSchema, settlementSchema } from "./model";
 import {
   balances,
   categoryTotals,
   dateOfPayment,
   expenseShares,
-  exportExpensesCsv,
   hasStaleConversions,
   isMoneyInput,
   OverpaymentError,

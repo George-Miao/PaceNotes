@@ -2,8 +2,8 @@ import { Icon } from "@iconify/react";
 import xIcon from "@iconify-icons/lucide/x";
 import { useEffect, useRef, useState } from "react";
 import { useTripText } from "~/features/trip/language";
+import { PlaceDetails } from "./Details";
 import styles from "./MapPlaceDetails.module.css";
-import { PlaceDetails } from "./PlaceDetails";
 
 export type MapEditActions = {
   placement: { itemId: string; dayNumber: number } | null;

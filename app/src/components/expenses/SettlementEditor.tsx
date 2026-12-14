@@ -1,6 +1,7 @@
+import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
 import trashIcon from "@iconify-icons/lucide/trash-2";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { Dropdown } from "~/components/ui/Dropdown";
 import { Modal } from "~/components/ui/Modal";
@@ -18,8 +19,8 @@ import { beginPayment } from "~/features/expense/payment-history";
 import { useTripText } from "~/features/trip/language";
 import type { TripSnapshot } from "~/features/trip/model";
 import { CurrencyDropdown } from "./CurrencyDropdown";
-import styles from "./ExpensesWorkspace.module.css";
-import { expenseFriendOptions, inputAmount, parsedAmount } from "./expense-helpers";
+import { expenseFriendOptions, inputAmount, parsedAmount } from "./helpers";
+import styles from "./Workspace.module.css";
 
 function paymentHistoryAction(
   tripId: string,
@@ -91,6 +92,7 @@ export function SettlementEditor({
   );
   const [id] = useState(() => settlement?.id ?? crypto.randomUUID());
   const [note, setNote] = useState(settlement?.note ?? "");
+  const modal = useRef<Dialog.Root.Actions>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [overpayPrompt, setOverpayPrompt] = useState(false);
@@ -131,6 +133,7 @@ export function SettlementEditor({
     if (stale || changed) return;
     const record = beginPayment(document);
     setBusy(true);
+    let saved = false;
     try {
       const result = await changePayment({
         data: {
@@ -169,11 +172,12 @@ export function SettlementEditor({
       if (JSON.stringify(result.receipt.after) !== JSON.stringify(settlement)) {
         record(paymentHistoryAction(snapshot.id, currency, result.receipt, text));
       }
-      onClose();
+      saved = true;
+      modal.current?.close();
     } catch {
       setError(text("expenseSaveFailed"));
     } finally {
-      setBusy(false);
+      if (!saved) setBusy(false);
     }
   };
   const remove = () => {
@@ -186,7 +190,8 @@ export function SettlementEditor({
         return;
       }
       removeSettlement(document, settlement.id);
-      onClose();
+      setBusy(true);
+      modal.current?.close();
     } catch {
       setError(text("expenseSaveFailed"));
     }
@@ -204,9 +209,7 @@ export function SettlementEditor({
           {text("expensePaymentChanged")}
         </p>
         <div className={modalStyles.actions}>
-          <button type="button" className="secondary-button" onClick={onClose}>
-            {text("expenseClose")}
-          </button>
+          <Dialog.Close className="secondary-button">{text("expenseClose")}</Dialog.Close>
         </div>
       </Modal>
     );
@@ -214,9 +217,9 @@ export function SettlementEditor({
   return (
     <Modal
       title={text(settlement ? "expenseEditSettlement" : "expenseRecordSettlement")}
-      onClose={() => {
-        if (!busy) onClose();
-      }}
+      actionsRef={modal}
+      canDismiss={() => !busy}
+      onClose={onClose}
     >
       <form
         className={modalStyles.form}
@@ -336,9 +339,9 @@ export function SettlementEditor({
             </button>
           ) : null}
           <span className={styles.actionSpacer} />
-          <button type="button" className="ghost-button" onClick={onClose} disabled={busy}>
+          <Dialog.Close className="ghost-button" disabled={busy}>
             {text("cancel")}
-          </button>
+          </Dialog.Close>
           <button type="submit" className="primary-button" disabled={busy || stale || !entered}>
             {text(busy ? "expenseSaving" : "expenseRecordPayment")}
           </button>

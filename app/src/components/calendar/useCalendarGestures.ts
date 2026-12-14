@@ -1,36 +1,21 @@
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import type { CalendarSegment, CalendarStay } from "~/features/trip/calendar-layout";
+import type { CalendarStartHour, Lodging, TripDay, TripItem } from "~/features/trip/model";
 import {
-  type CalendarSegment,
-  type CalendarStay,
-  calendarDayMinutes,
-  calendarLastSlot,
-  snapCalendarMinute,
-  timeForCalendarMinute,
-} from "~/features/trip/calendar-layout";
-import {
-  type CalendarStartHour,
-  type Lodging,
-  lodgingForDates,
-  type TripDay,
-  type TripItem,
-} from "~/features/trip/model";
-import {
-  clamp,
+  type CalendarSelectionBox,
   isCalendarDropPoint,
   itemVersion,
   lodgingRangeForPointer,
   type CalendarPreview as Preview,
   pointerDelta,
-  rectangleForPoints,
-  rectanglesIntersect,
-  type CalendarSelectionBox as SelectionBox,
 } from "./calendar-coordinates";
 import {
   type AdjustmentAction,
@@ -42,70 +27,31 @@ import {
   itemGestureMembers,
   previewsForItemGesture,
 } from "./calendar-item-gestures";
+import {
+  beginLodgingGesture,
+  initialLodgingPreview,
+  type LodgingGesture,
+  type LodgingPointer,
+  type LodgingPreview,
+  lodgingForDrop,
+  lodgingPointerForGesture,
+  lodgingWithLeaveTime,
+  type StayGesture,
+  type StayPreview,
+  stayPreviewForPointer,
+} from "./calendar-lodging-gestures";
+import { type SelectionGesture, useCalendarSelection } from "./useCalendarSelection";
+import { type TimeGuide, useCalendarViewport } from "./useCalendarViewport";
 
 type PointerPosition = Pick<PointerEvent, "pointerId" | "clientX" | "clientY">;
 
-type LodgingGesture = {
-  type: "lodging";
-  item: TripItem;
-  edge: "move" | "start" | "end";
-  active: boolean;
-  pointer: LodgingPointer;
-  pointerId: number;
-  startX: number;
-  startY: number;
-  version: string;
-  startScrollLeft: number;
-};
-
-type StayGesture = {
-  type: "stay";
-  item: TripItem;
-  dayId: string;
-  pointerId: number;
-  startY: number;
-  startMinute: number;
-  version: string;
-};
-
-type SelectionGesture = {
-  type: "selection";
-  pointerId: number;
-  startX: number;
-  startY: number;
-  baseIds: readonly string[];
-};
 type Gesture = ItemGesture | LodgingGesture | StayGesture | SelectionGesture;
-
-type LodgingPreview = {
-  item: TripItem;
-  startDate: string;
-  endDate: string;
-};
-type StayPreview = { key: string; endMinute: number };
-type LodgingPointer = {
-  x: number;
-  y: number;
-  offsetX: number;
-  offsetY: number;
-  width: number;
-  height: number;
-  anchorX: number;
-  guideY: number;
-  clipLeft: number;
-  clipRight: number;
-};
 
 type LongPress = {
   pointerId: number;
   startX: number;
   startY: number;
   timer: number;
-};
-
-type TimeGuide = {
-  dayId: string;
-  minute: number;
 };
 
 type GestureMessage =
@@ -129,6 +75,38 @@ type CalendarGesturesInput = {
   onLongPressItem: (segment: CalendarSegment, x: number, y: number) => void;
 };
 
+export type CalendarGestures = {
+  scroller: RefObject<HTMLDivElement | null>;
+  gesture: Gesture | null;
+  preview: Preview | null;
+  groupPreviews: readonly Preview[];
+  selectedIds: ReadonlySet<string>;
+  selectionBox: CalendarSelectionBox | null;
+  limitMessage: GestureMessage | null;
+  dragPointer: DragPointer | null;
+  lodgingPreview: LodgingPreview | null;
+  lodgingPointer: LodgingPointer | null;
+  stayPreview: StayPreview | null;
+  timeGuide: TimeGuide | null;
+  beginItemGesture: (
+    event: ReactPointerEvent,
+    segment: CalendarSegment,
+    edge: ItemGesture["edge"],
+  ) => void;
+  beginItemInteraction: (event: ReactPointerEvent, segment: CalendarSegment) => void;
+  beginSelection: (event: ReactPointerEvent<HTMLFieldSetElement>) => void;
+  startLodging: (event: ReactPointerEvent, item: TripItem, edge: LodgingGesture["edge"]) => void;
+  startStay: (event: ReactPointerEvent, stay: CalendarStay) => void;
+  adjustItem: (segment: CalendarSegment, action: AdjustmentAction) => void;
+  handleItemKey: (event: ReactKeyboardEvent<HTMLElement>, segment: CalendarSegment) => void;
+  updateTimeGuide: (event: ReactPointerEvent<HTMLElement>, dayId: string) => void;
+  clearTimeGuide: (dayId: string) => void;
+  dismissForMenu: () => void;
+  consumeSuppressedClick: () => boolean;
+  selectItem: (itemId: string) => void;
+  toggleItem: (itemId: string) => void;
+};
+
 export function useCalendarGestures({
   days,
   focusRequest,
@@ -142,15 +120,10 @@ export function useCalendarGestures({
   onChangeLodging,
   onCloseMenu,
   onLongPressItem,
-}: CalendarGesturesInput) {
-  const scroller = useRef<HTMLDivElement>(null);
+}: CalendarGesturesInput): CalendarGestures {
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [groupPreviews, setGroupPreviews] = useState<readonly Preview[]>([]);
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
-    () => new Set(selectedId ? [selectedId] : []),
-  );
-  const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null);
   const [limitMessage, setLimitMessage] = useState<GestureMessage | null>(null);
   const [dragPointer, setDragPointer] = useState<DragPointer | null>(null);
   const longPress = useRef<LongPress | null>(null);
@@ -159,7 +132,6 @@ export function useCalendarGestures({
   const [lodgingPreview, setLodgingPreview] = useState<LodgingPreview | null>(null);
   const [lodgingPointer, setLodgingPointer] = useState<LodgingPointer | null>(null);
   const [stayPreview, setStayPreview] = useState<StayPreview | null>(null);
-  const [timeGuide, setTimeGuide] = useState<TimeGuide | null>(null);
   const dayIndex = useMemo(() => new Map(days.map((day, index) => [day.id, index])), [days]);
   const itemVersions = useMemo(
     () => new Map(orderedItems.map((item) => [item.id, itemVersion(item)])),
@@ -185,27 +157,28 @@ export function useCalendarGestures({
     };
   }, [itemDragging]);
 
-  useEffect(() => {
-    setSelectedIds(selectedId ? new Set([selectedId]) : new Set());
-  }, [selectedId]);
-
-  useEffect(() => {
-    if (!focusRequest) return;
-    const frame = window.requestAnimationFrame(() => {
-      const container = scroller.current;
-      const header = Array.from(
-        container?.querySelectorAll<HTMLElement>("[data-calendar-day-header]") ?? [],
-      ).find((element) => element.dataset.calendarDayHeader === focusRequest.dayId);
-      if (!container || !header) return;
-      const left = clamp(
-        header.offsetLeft - (container.clientWidth - header.offsetWidth) / 2,
-        0,
-        container.scrollWidth - container.clientWidth,
-      );
-      container.scrollTo({ left, behavior: "smooth" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [focusRequest]);
+  const {
+    selectedIds,
+    selectionBox,
+    beginSelection,
+    updateSelection,
+    finishSelection,
+    selectItem,
+    toggleItem,
+  } = useCalendarSelection({
+    selectedId,
+    onClearSelection,
+    onBegin: () => {
+      onCloseMenu();
+      setPreview(null);
+      setGroupPreviews([]);
+    },
+    setGesture,
+  });
+  const { scroller, timeGuide, updateTimeGuide, clearTimeGuide } = useCalendarViewport(
+    focusRequest,
+    gesture !== null,
+  );
 
   useEffect(() => {
     if (!gesture || gesture.type === "selection") return;
@@ -228,23 +201,7 @@ export function useCalendarGestures({
     const update = (event: PointerPosition) => {
       if (!gesture || event.pointerId !== gesture.pointerId) return;
       if (gesture.type === "selection") {
-        const box = rectangleForPoints(
-          gesture.startX,
-          gesture.startY,
-          event.clientX,
-          event.clientY,
-        );
-        setSelectionBox(box);
-        const selected = new Set(gesture.baseIds);
-        for (const element of scroller.current?.querySelectorAll<HTMLElement>(
-          "[data-calendar-item-id]",
-        ) ?? []) {
-          if (rectanglesIntersect(box, element.getBoundingClientRect())) {
-            const id = element.dataset.calendarItemId;
-            if (id) selected.add(id);
-          }
-        }
-        setSelectedIds(selected);
+        updateSelection(gesture, event, scroller.current);
         return;
       }
       const pending = longPress.current;
@@ -256,50 +213,24 @@ export function useCalendarGestures({
         longPress.current = null;
       }
       if (gesture.type === "stay") {
-        const track = scroller.current?.querySelector<HTMLElement>("[data-calendar-track]");
-        if (!track) return;
-        const pixelsPerHour = track.getBoundingClientRect().height / (calendarDayMinutes / 60);
-        const minuteDelta = ((event.clientY - gesture.startY) / pixelsPerHour) * 60;
-        setStayPreview({
-          key: `${gesture.item.id}:${gesture.dayId}`,
-          endMinute: clamp(
-            snapCalendarMinute(gesture.startMinute + minuteDelta),
-            0,
-            Math.max(gesture.startMinute, calendarLastSlot),
-          ),
-        });
+        const next = stayPreviewForPointer(gesture, event, scroller.current);
+        if (next) setStayPreview(next);
         return;
       }
+      const moved = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > 4;
+      if (gesture.edge === "move" && !gesture.active && !moved) return;
       if (gesture.type === "lodging") {
-        const moved =
-          Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > 4;
-        if (gesture.edge === "move" && !gesture.active && !moved) return;
         if (gesture.edge === "move" && !gesture.active) {
           suppressItemClick.current = true;
           setGesture({ ...gesture, active: true });
-          setLodgingPreview({
-            item: gesture.item,
-            startDate: gesture.item.lodging?.startDate ?? "",
-            endDate: gesture.item.lodging?.endDate ?? "",
-          });
+          setLodgingPreview(initialLodgingPreview(gesture));
         }
         const range = lodgingRangeForPointer(gesture, event.clientX, scroller.current, days);
         if (range) setLodgingPreview({ item: gesture.item, ...range });
-        setLodgingPointer({
-          ...gesture.pointer,
-          x:
-            gesture.edge === "move"
-              ? event.clientX
-              : clamp(event.clientX, gesture.pointer.clipLeft, gesture.pointer.clipRight),
-          y: gesture.edge === "move" ? event.clientY : gesture.pointer.y,
-        });
+        setLodgingPointer(lodgingPointerForGesture(gesture, event));
         return;
       }
-      const moved =
-        gesture.type === "item" &&
-        Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > 4;
-      if (gesture.type === "item" && gesture.edge === "move" && !gesture.active && !moved) return;
-      if (gesture.type === "item" && gesture.edge === "move" && !gesture.active) {
+      if (gesture.edge === "move" && !gesture.active) {
         setGesture({ ...gesture, active: true });
       }
       if (moved) suppressItemClick.current = true;
@@ -330,7 +261,7 @@ export function useCalendarGestures({
       lastPointer.current = null;
       if (gesture.type === "selection") {
         setGesture(null);
-        setSelectionBox(null);
+        finishSelection();
         return;
       }
       const pending = longPress.current;
@@ -385,35 +316,18 @@ export function useCalendarGestures({
         setStayPreview(null);
         const lodging = gesture.item.lodging;
         if (!lodging || nextMinute === gesture.startMinute) return;
-        onChangeLodging(gesture.item, {
-          ...lodging,
-          leaveTimes: {
-            ...lodging.leaveTimes,
-            [gesture.dayId]: timeForCalendarMinute(nextMinute, calendarStartHour),
-          },
-        });
+        onChangeLodging(
+          gesture.item,
+          lodgingWithLeaveTime(lodging, gesture.dayId, nextMinute, calendarStartHour),
+        );
         return;
       }
-      const validDrop =
-        gesture.edge !== "move" || isCalendarDropPoint(scroller.current, event, true);
-      const next = validDrop
-        ? lodgingRangeForPointer(gesture, event.clientX, scroller.current, days)
-        : null;
+      const next = lodgingForDrop(gesture, event, scroller.current, days);
       setGesture(null);
       setLodgingPreview(null);
       setLodgingPointer(null);
       if (!next) return;
-      const sourceLodging = gesture.item.lodging;
-      if (
-        sourceLodging &&
-        next.startDate === sourceLodging.startDate &&
-        next.endDate === sourceLodging.endDate
-      )
-        return;
-      const result = onChangeLodging(
-        gesture.item,
-        lodgingForDates(next.startDate, next.endDate, sourceLodging?.leaveTimes),
-      );
+      const result = onChangeLodging(gesture.item, next);
       if (result.clamped) {
         setLimitMessage("calendarStayLimit");
       }
@@ -436,14 +350,17 @@ export function useCalendarGestures({
     calendarStartHour,
     dayIndex,
     days,
+    finishSelection,
     gesture,
-    layout,
     groupPreviews,
+    layout,
     onChangeItem,
     onChangeItems,
     onChangeLodging,
     preview,
+    scroller,
     stayPreview,
+    updateSelection,
   ]);
 
   const beginItemGesture = (
@@ -469,7 +386,7 @@ export function useCalendarGestures({
     const primary = members.find((member) => member.item.id === segment.item.id);
     if (!primary) return;
     if (edge === "move" && !selectedIds.has(segment.item.id) && !event.ctrlKey && !event.metaKey) {
-      setSelectedIds(new Set([segment.item.id]));
+      selectItem(segment.item.id);
     }
     setLimitMessage(null);
     onCloseMenu();
@@ -525,78 +442,16 @@ export function useCalendarGestures({
     beginItemGesture(event, segment, "move");
   };
 
-  const beginSelection = (event: ReactPointerEvent<HTMLFieldSetElement>) => {
-    if (event.button !== 0 || event.target !== event.currentTarget) return;
-    event.preventDefault();
-    const baseIds = event.ctrlKey || event.metaKey ? [...selectedIds] : [];
-    if (baseIds.length === 0) {
-      setSelectedIds(new Set());
-      onClearSelection();
-    }
-    onCloseMenu();
-    setPreview(null);
-    setGroupPreviews([]);
-    setSelectionBox({ left: event.clientX, top: event.clientY, width: 0, height: 0 });
-    setGesture({
-      type: "selection",
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      baseIds,
-    });
-  };
-
   const startLodging = (event: ReactPointerEvent, item: TripItem, edge: LodgingGesture["edge"]) => {
     if (edge === "move") suppressItemClick.current = false;
-    if (event.button !== 0 || !item.lodging) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const block = event.currentTarget
-      .closest<HTMLElement>("[data-calendar-lodging-id]")
-      ?.getBoundingClientRect();
-    if (!block) return;
-    const root = event.currentTarget.closest<HTMLElement>("[data-trip-calendar]");
-    const calendarBounds = root?.getBoundingClientRect();
-    const segments = Array.from(
-      root?.querySelectorAll<HTMLElement>("[data-calendar-lodging-id]") ?? [],
-    ).filter((segment) => segment.dataset.calendarLodgingId === item.id);
-    onCloseMenu();
-    const anchorX =
-      edge === "start"
-        ? Math.max(...segments.map((segment) => segment.getBoundingClientRect().right))
-        : Math.min(...segments.map((segment) => segment.getBoundingClientRect().left));
+    const next = beginLodgingGesture(event, item, edge, scroller.current, onCloseMenu);
+    if (!next) return;
     setLimitMessage(null);
     setPreview(null);
     setDragPointer(null);
-    const pointer = {
-      x: event.clientX,
-      y: event.clientY,
-      offsetX: event.clientX - block.left,
-      offsetY: event.clientY - block.top,
-      width: block.width,
-      height: block.height,
-      anchorX,
-      guideY: block.bottom,
-      clipLeft: calendarBounds?.left ?? 0,
-      clipRight: calendarBounds?.right ?? window.innerWidth,
-    };
-    const active = edge !== "move";
-    setLodgingPreview(
-      active ? { item, startDate: item.lodging.startDate, endDate: item.lodging.endDate } : null,
-    );
-    setLodgingPointer(active ? pointer : null);
-    setGesture({
-      type: "lodging",
-      item,
-      edge,
-      startScrollLeft: scroller.current?.scrollLeft ?? 0,
-      pointerId: event.pointerId,
-      active,
-      pointer,
-      startX: event.clientX,
-      startY: event.clientY,
-      version: itemVersion(item),
-    });
+    setLodgingPreview(next.active ? initialLodgingPreview(next) : null);
+    setLodgingPointer(next.active ? next.pointer : null);
+    setGesture(next);
   };
 
   const startStay = (event: ReactPointerEvent, stay: CalendarStay) => {
@@ -605,7 +460,7 @@ export function useCalendarGestures({
     event.stopPropagation();
     onCloseMenu();
     setLimitMessage(null);
-    setSelectedIds(new Set([stay.item.id]));
+    selectItem(stay.item.id);
     setStayPreview({ key: stay.key, endMinute: stay.endMinute });
     setGesture({
       type: "stay",
@@ -646,25 +501,6 @@ export function useCalendarGestures({
     adjustItem(segment, action);
   };
 
-  const updateTimeGuide = (event: ReactPointerEvent<HTMLElement>, dayId: string) => {
-    if (event.pointerType === "touch" || gesture) {
-      setTimeGuide(null);
-      return;
-    }
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const minute = clamp(
-      Math.round(((event.clientY - bounds.top) / bounds.height) * calendarDayMinutes),
-      0,
-      calendarDayMinutes - 1,
-    );
-    setTimeGuide((current) =>
-      current?.dayId === dayId && current.minute === minute ? current : { dayId, minute },
-    );
-  };
-  const clearTimeGuide = (dayId: string) => {
-    setTimeGuide((current) => (current?.dayId === dayId ? null : current));
-  };
-
   const dismissForMenu = () => {
     if (longPress.current) {
       window.clearTimeout(longPress.current.timer);
@@ -678,16 +514,6 @@ export function useCalendarGestures({
     if (!suppressItemClick.current) return false;
     suppressItemClick.current = false;
     return true;
-  };
-  const selectItem = (itemId: string) => setSelectedIds(new Set([itemId]));
-  const toggleItem = (itemId: string) => {
-    setSelectedIds((current) => {
-      const next = new Set(current);
-      if (next.has(itemId)) next.delete(itemId);
-      else next.add(itemId);
-      return next;
-    });
-    if (selectedId === itemId) onClearSelection();
   };
 
   return {
