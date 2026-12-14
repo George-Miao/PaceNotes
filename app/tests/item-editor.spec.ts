@@ -1,0 +1,456 @@
+import { expect } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import * as Y from "yjs";
+import { db } from "../src/db/client";
+import { documents, trips } from "../src/db/schema";
+import { readTripDocument } from "../src/features/collaboration/document";
+import { itemForCreate, lodgingForDates } from "../src/features/trip/model";
+import { test } from "./support/fixtures";
+import { addDayItem, clickPlannerAction, joinTripAs } from "./support/planner";
+import { createEmptyTrip } from "./support/trips";
+
+test("a new close place changes its outgoing lodging route to walking", async ({ page }) => {
+  const lodging = itemForCreate("lodging", "2027-04-10", {
+    id: "nearby-lodging",
+    title: "Nearby lodging",
+    place: { placeId: "museum-anchor" },
+    lodging: {
+      startDate: "2027-04-10",
+      endDate: "2027-04-11",
+      confirmation: "",
+      leaveTimes: { "2027-04-11": "08:00" },
+    },
+  });
+  const id = await createEmptyTrip([lodging], "2027-04-11");
+  const lodgingTravelMode = async () => {
+    const [stored] = await db.select().from(documents).where(eq(documents.name, id));
+    if (!stored) return null;
+    const saved = new Y.Doc();
+    Y.applyUpdate(saved, stored.data);
+    const travelMode = readTripDocument(saved).items[lodging.id]?.travelMode ?? null;
+    saved.destroy();
+    return travelMode;
+  };
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Walking route regression");
+    await page.getByRole("button", { name: "Map location: Museum", exact: true }).click();
+    const details = page.getByRole("dialog", { name: "Place details", exact: true });
+    await details.getByRole("button", { name: "Add to trip" }).click();
+
+    await expect.poll(lodgingTravelMode).toBe("WALKING");
+    await expect(
+      page
+        .locator('[data-day-id="2027-04-10"]')
+        .getByRole("combobox", { name: "Travel mode: Walk" }),
+    ).toBeVisible();
+  } finally {
+    if (!page.isClosed()) await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("lodging entries use a select cursor rather than a drag cursor", async ({ page }) => {
+  const lodging = itemForCreate("lodging", "2027-04-10", {
+    id: "cursor-lodging",
+    title: "Lodging",
+    place: { placeId: "museum-anchor" },
+    lodging: {
+      startDate: "2027-04-10",
+      endDate: "2027-04-11",
+      confirmation: "",
+      leaveTimes: { "2027-04-11": "09:00" },
+    },
+  });
+  const id = await createEmptyTrip([lodging], "2027-04-11");
+  try {
+    await page.goto(`/trips/${id}`);
+    const tripmate = page.getByRole("dialog", { name: "Who are you on this trip?" });
+    await tripmate.getByRole("textbox", { name: "New tripmate" }).fill("Cursor editor");
+    await tripmate.getByRole("button", { name: "Create tripmate" }).click();
+    await expect(tripmate).toHaveCount(0);
+    for (const day of ["2027-04-10", "2027-04-11"]) {
+      await expect(
+        page.locator(`[data-day-id="${day}"] .lodging-boundary .entry-select`),
+      ).toHaveCSS("cursor", "pointer");
+    }
+  } finally {
+    if (!page.isClosed()) await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("selected places and item edits save automatically", async ({ page }) => {
+  const id = await createEmptyTrip();
+  try {
+    await page.goto(`/trips/${id}`);
+    const tripmate = page.getByRole("dialog", { name: "Who are you on this trip?" });
+    await tripmate.getByRole("textbox", { name: "New tripmate" }).fill("Place editor");
+    await tripmate.getByRole("button", { name: "Create tripmate" }).click();
+    await expect(tripmate).toHaveCount(0);
+    await addDayItem(page, "place");
+    await page.locator("gmp-place-autocomplete").evaluate((element) => {
+      element.dispatchEvent(
+        Object.assign(new Event("gmp-select"), {
+          placePrediction: {
+            toPlace: () => ({
+              id: "selected-place",
+              location: { lat: () => 35.6762, lng: () => 139.6503 },
+              fetchFields: async () => {},
+            }),
+          },
+        }),
+      );
+    });
+    await expect(page.locator(".itinerary-entry")).toHaveCount(1);
+    const row = page.locator(".itinerary-entry");
+    await expect(row).toHaveCount(1);
+    await expect(row.locator(".entry-select")).toHaveText("Test destination");
+    const entrySelect = row.locator(".entry-select");
+    await entrySelect.focus();
+    await entrySelect.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(entrySelect).toBeFocused();
+    expect(
+      await row.evaluate((entry) => {
+        const title = entry.querySelector(".entry-select");
+        if (!(title instanceof HTMLElement)) throw new Error("The entry title is missing");
+        return {
+          entryOutline: getComputedStyle(entry).outlineStyle,
+          titleOutline: getComputedStyle(title).outlineStyle,
+        };
+      }),
+    ).toEqual({
+      entryOutline: "solid",
+      titleOutline: "none",
+    });
+    await expect(page.locator(".place-search")).toHaveCount(0);
+    await expect(page.locator(".item-editor")).toHaveCount(0);
+    await expect(row.getByRole("button", { name: /Edit .* label/ })).toHaveCount(0);
+    await row.click({ position: { x: 8, y: 8 } });
+    const editor = page.locator(".item-editor");
+    await expect(editor).toBeVisible();
+    await expect(editor.getByRole("img", { name: "Markdown supported" })).toBeVisible();
+    await expect(editor.getByRole("img", { name: "Markdown supported" })).toHaveText("");
+    await expect(editor.getByText("Place", { exact: true })).toHaveCount(0);
+    const changePlace = editor.getByRole("button", { name: "Change Place", exact: true });
+    const editTitle = editor.getByRole("button", { name: "Edit Test destination label" });
+    await expect(changePlace).toBeVisible();
+    const editBox = await editTitle.boundingBox();
+    const changeBox = await changePlace.boundingBox();
+    expect(editBox && changeBox && editBox.x < changeBox.x).toBe(true);
+    expect(editBox?.width).toBeLessThanOrEqual(24);
+    expect(editBox?.height).toBeLessThanOrEqual(24);
+    expect((changeBox?.x ?? 0) - ((editBox?.x ?? 0) + (editBox?.width ?? 0))).toBeGreaterThan(16);
+    expect(
+      await row.evaluate(
+        (entry) =>
+          entry.nextElementSibling?.classList.contains("item-editor") &&
+          getComputedStyle(entry.nextElementSibling).position !== "sticky",
+      ),
+    ).toBe(true);
+    await changePlace.click();
+    const editPlaceSearch = editor.locator("gmp-place-autocomplete");
+    await expect(editPlaceSearch).toBeVisible();
+    const placeFieldGeometry = await editor.evaluate((element) => {
+      const picker = element.querySelector("gmp-place-autocomplete");
+      const panel = picker?.closest(".place-picker")?.parentElement;
+      const close = element.querySelector<HTMLButtonElement>('[aria-label="Close editor"]');
+      if (!picker || !panel || !close) throw new Error("Missing editor place field");
+      return {
+        panelPosition: getComputedStyle(panel).position,
+        pickerRight: picker.getBoundingClientRect().right,
+        editorRight: element.getBoundingClientRect().right,
+        closeBottom: close.getBoundingClientRect().bottom,
+        pickerTop: picker.getBoundingClientRect().top,
+      };
+    });
+    expect(placeFieldGeometry.panelPosition).not.toBe("absolute");
+    expect(placeFieldGeometry.pickerRight).toBeLessThanOrEqual(placeFieldGeometry.editorRight + 1);
+    expect(placeFieldGeometry.closeBottom).toBeLessThanOrEqual(placeFieldGeometry.pickerTop);
+    await changePlace.click();
+    const details = page.getByRole("dialog", { name: "Place details", exact: true });
+    await expect(details).toBeVisible();
+    await expect(editor.locator("gmp-place-details")).toHaveCount(0);
+    await expect(editor.getByRole("heading", { name: "Test destination" })).toBeVisible();
+    await editor.getByRole("button", { name: "Edit Test destination label" }).click();
+    const label = editor.getByRole("textbox", { name: "Itinerary label" });
+    await expect(label).toHaveValue("Test destination");
+    const editingTitleBox = await label.boundingBox();
+    const editingPlaceBox = await changePlace.boundingBox();
+    expect(
+      Math.abs(
+        (editingTitleBox?.y ?? 0) +
+          (editingTitleBox?.height ?? 0) / 2 -
+          ((editingPlaceBox?.y ?? 0) + (editingPlaceBox?.height ?? 0) / 2),
+      ),
+    ).toBeLessThan(2);
+    await label.press("Enter");
+    await editor.getByRole("button", { name: "Edit Test destination label" }).click();
+    const longTitle = "W".repeat(300);
+    await label.fill(longTitle);
+    await label.press("Enter");
+    expect(
+      await editor.evaluate(
+        (element) =>
+          element.scrollWidth <= element.clientWidth + 1 &&
+          element.getBoundingClientRect().right <=
+            (element.parentElement?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY) + 1,
+      ),
+    ).toBe(true);
+    await editor.getByRole("button", { name: `Edit ${longTitle} label` }).click();
+    await label.fill("Meeting point");
+    await label.press("Enter");
+    await expect(row.locator(".entry-select")).toHaveText("Meeting point");
+
+    await editor.locator("textarea").fill("Bring tickets");
+    await expect(editor).toBeVisible();
+    await editor.getByRole("button", { name: "Close editor" }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(row).toContainText("Bring tickets");
+    await expect(details).toHaveCount(0);
+    await page.locator(".date-tabs [data-day-tab]").nth(1).click();
+    await expect(page.locator(".item-editor")).toHaveCount(0);
+    await page.locator(".date-tabs [data-day-tab]").nth(0).click();
+    await expect(page.locator(".item-editor")).toHaveCount(0);
+    await expect(row.getByRole("button", { name: /^Reorder / })).toHaveCount(0);
+    const detailsPosition = await row
+      .getByText("Bring tickets", { exact: true })
+      .evaluate((element) => {
+        const card = element.closest(".itinerary-entry");
+        if (!card) throw new Error("The item details have no entry");
+        const bounds = element.getBoundingClientRect();
+        const entry = card.getBoundingClientRect();
+        return {
+          x: bounds.x - entry.x + bounds.width / 2,
+          y: bounds.y - entry.y + bounds.height / 2,
+        };
+      });
+    await row.click({ position: detailsPosition });
+    await expect(page.locator(".item-editor")).toBeVisible();
+    await page.waitForTimeout(550);
+    await editor.getByRole("button", { name: "Edit Meeting point label" }).click();
+    await label.fill("Updated by autosave");
+    await label.press("Escape");
+    await expect(row.locator(".entry-select")).toHaveText("Updated by autosave");
+    await page.waitForTimeout(550);
+    await clickPlannerAction(page, "Undo");
+    await expect(row.locator(".entry-select")).toHaveText("Meeting point");
+    await editor.getByRole("button", { name: "Edit Meeting point label" }).click();
+    await label.fill("");
+    await label.press("Enter");
+    await expect(row.locator(".entry-select")).toHaveText("Test destination");
+    await expect
+      .poll(async () => {
+        const [stored] = await db.select().from(documents).where(eq(documents.name, id));
+        if (!stored) return null;
+        const saved = new Y.Doc();
+        Y.applyUpdate(saved, stored.data);
+        const item = Object.values(readTripDocument(saved).items).find(
+          (item) => item.place?.placeId === "selected-place",
+        );
+        saved.destroy();
+        return item;
+      })
+      .toMatchObject({
+        title: "",
+        details: "Bring tickets",
+        place: { placeId: "selected-place" },
+      });
+    await page.reload();
+    await expect(row.locator(".entry-select")).toHaveText("Test destination");
+    await addDayItem(page, "note");
+    await page.getByRole("button", { name: "Move Test destination down", exact: true }).click();
+    await expect(row.nth(1).locator(".entry-select")).toHaveText("Test destination");
+    await expect(page.locator(".item-editor")).toHaveCount(0);
+    await row.nth(1).hover();
+    await page.getByRole("button", { name: "Move Test destination up", exact: true }).click();
+    await expect(row.nth(0).locator(".entry-select")).toHaveText("Test destination");
+    await expect(page.locator(".item-editor")).toHaveCount(0);
+    await row.nth(1).click({ position: { x: 8, y: 8 } });
+    await expect(editor.getByRole("heading", { name: "New note" })).toBeVisible();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Delete New note", exact: true }).click();
+    await expect(row).toHaveCount(1);
+    await expect(row.nth(0).locator(".entry-select")).toHaveText("Test destination");
+    await expect(page.locator(".item-editor")).toHaveCount(0);
+    await row.nth(0).click({ position: { x: 8, y: 8 } });
+    await page.reload();
+    await page
+      .getByRole("group", { name: "Planner view" })
+      .getByRole("button", { name: "Map", exact: true })
+      .click();
+    const scheduledPlace = row.nth(0);
+    await scheduledPlace.click({ position: { x: 8, y: 8 } });
+    await expect(editor.getByRole("heading", { name: "Test destination" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Map", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Map location: Cafe", exact: true }).click();
+    await expect(page.locator(".item-editor")).toHaveCount(0);
+    await expect(details).toBeVisible();
+    await expect(details.getByRole("heading", { name: "Corner Cafe" })).toBeVisible();
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("deleting a day cancels its pending place addition", async ({ page }) => {
+  const dayId = "2027-04-10";
+  const id = await createEmptyTrip([
+    itemForCreate("place", dayId, {
+      title: "Existing place",
+      place: { placeId: "museum" },
+    }),
+  ]);
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Day editor");
+    const firstDay = page.locator(".day-section").first();
+    await expect(firstDay.locator(".entry-select")).toHaveText("Existing place");
+    await addDayItem(page, "place");
+    await page.locator("gmp-place-autocomplete").evaluate((element) => {
+      element.dispatchEvent(
+        Object.assign(new Event("gmp-select"), {
+          placePrediction: {
+            toPlace: () => ({
+              id: "late-place",
+              location: { lat: () => 35.6762, lng: () => 139.6503 },
+              fetchFields: async () => {
+                const { promise, resolve } = Promise.withResolvers<void>();
+                setTimeout(resolve, 500);
+                await promise;
+              },
+            }),
+          },
+        }),
+      );
+    });
+    page.once("dialog", (dialog) => dialog.accept());
+    await firstDay.getByRole("button", { name: /^Delete day / }).click();
+    await expect(page.locator(".day-section")).toHaveCount(2);
+    await expect(page.locator(".place-search")).toHaveCount(0);
+    await page.waitForTimeout(1_000);
+    const [stored] = await db.select().from(documents).where(eq(documents.name, id));
+    if (!stored) throw new Error("Missing test document");
+    const saved = new Y.Doc();
+    Y.applyUpdate(saved, stored.data);
+    const candidate = Object.values(readTripDocument(saved).items).find(
+      (item) => item.place?.placeId === "late-place",
+    );
+    saved.destroy();
+    expect(candidate).toBeUndefined();
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("schedule warnings stay on one line", async ({ page }) => {
+  const dayId = "2027-04-10";
+  const id = await createEmptyTrip([
+    itemForCreate("place", dayId, {
+      title: "First stop",
+      place: { placeId: "warning-first" },
+      startTime: "09:00",
+      durationMinutes: 60,
+    }),
+    itemForCreate("place", dayId, {
+      title: "Second stop",
+      place: { placeId: "warning-second" },
+      startTime: "09:30",
+      durationMinutes: 60,
+    }),
+  ]);
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Warning editor");
+
+    const warning = page.locator(".schedule-warning");
+    await expect(warning).toHaveText(
+      "Overlaps First stop. Travel from First stop cannot finish before this start time.",
+    );
+    await expect(warning).toHaveCSS("white-space", "nowrap");
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("auto placement includes the day's lodging destination", async ({ page }) => {
+  const dayId = "2027-04-10";
+  const id = await createEmptyTrip([
+    itemForCreate("place", dayId, {
+      id: "portland",
+      title: "Portland",
+      place: { placeId: "placement-portland" },
+      startTime: "13:00",
+      durationMinutes: 60,
+    }),
+    itemForCreate("lodging", dayId, {
+      id: "ellsworth",
+      title: "Ellsworth",
+      place: { placeId: "placement-ellsworth" },
+      lodging: lodgingForDates(dayId, "2027-04-11"),
+      durationMinutes: 0,
+    }),
+  ]);
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Placement editor");
+    await addDayItem(page, "place");
+    await page.locator("gmp-place-autocomplete").evaluate((element) => {
+      element.dispatchEvent(
+        Object.assign(new Event("gmp-select"), {
+          placePrediction: {
+            toPlace: () => ({
+              id: "placement-camden",
+              location: { lat: () => 3, lng: () => 0 },
+              fetchFields: async () => {},
+            }),
+          },
+        }),
+      );
+    });
+
+    await expect(page.locator(".day-section").first().locator(".entry-select")).toHaveText([
+      "Portland",
+      "Test destination",
+      "Ellsworth",
+    ]);
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("item editors expand inline after their entries", async ({ page }) => {
+  const id = await createEmptyTrip();
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Inline editor");
+    await addDayItem(page, "note");
+    await addDayItem(page, "note");
+    const entries = page.locator(".day-section").first().locator(".itinerary-entry");
+    await expect(entries).toHaveCount(2);
+    const entryGap = () =>
+      entries.evaluateAll(([first, second]) => {
+        if (!first || !second) throw new Error("Missing itinerary entries");
+        return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
+      });
+    const gapBefore = await entryGap();
+    await entries.nth(0).click({ position: { x: 8, y: 8 } });
+    const editor = page.locator(".item-editor");
+    await expect(editor).toBeVisible();
+    expect(
+      await entries
+        .nth(0)
+        .evaluate((entry) => entry.nextElementSibling?.classList.contains("item-editor")),
+    ).toBe(true);
+    const editorHeight = await editor.evaluate((element) => element.getBoundingClientRect().height);
+    await expect.poll(entryGap).toBeGreaterThan(gapBefore + editorHeight - 2);
+    await editor.getByRole("button", { name: "Close editor" }).click();
+    await expect.poll(entryGap).toBeCloseTo(gapBefore, 0);
+  } finally {
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
