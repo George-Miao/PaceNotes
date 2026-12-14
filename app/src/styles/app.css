@@ -1713,6 +1713,13 @@
   .map-marker-stack-pin > span {
     transform: rotate(45deg);
   }
+  .map-number-marker.is-hovered,
+  .map-marker-stack-pin.is-hovered {
+    scale: 1.35;
+  }
+  .map-marker-stack-pin.is-hovered {
+    z-index: 6;
+  }
   .map-marker-stack-more {
     position: absolute;
     top: -0.5rem;

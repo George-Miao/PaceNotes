@@ -857,6 +857,11 @@ button.blockSelect {
   pointer-events: none;
 }
 
+.shared .block,
+.shared .stayArea {
+  pointer-events: auto;
+}
+
 .shared .block {
   display: block;
 }

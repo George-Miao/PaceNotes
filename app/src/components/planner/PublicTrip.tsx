@@ -12,6 +12,7 @@ import {
   selectorsForDay,
   useAlternatives,
 } from "~/components/alternatives/useAlternatives";
+import { mapEntry } from "~/components/places/map-hover";
 import { Brand } from "~/components/ui/Brand";
 import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
 import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
@@ -204,7 +205,7 @@ function Itinerary({
       .map((place) => place && places.get(place.placeId)?.displayName)
       .filter(Boolean);
     return (
-      <li key={key}>
+      <li key={key} {...mapEntry(item)}>
         {selectors}
         {time ? <time>{time} </time> : null}
         {primaryPlace ? (
@@ -266,7 +267,7 @@ function Itinerary({
   }
 
   return (
-    <div className={styles.split}>
+    <div className={styles.split} data-map-scope>
       <section className={styles.itinerary} aria-label={text("itinerary")}>
         <h1>{title}</h1>
         <div className={styles.summary}>

@@ -12,6 +12,7 @@ import receiptIcon from "@iconify-icons/lucide/receipt";
 import walletIcon from "@iconify-icons/lucide/wallet";
 import { useEffect, useMemo, useState } from "react";
 import type * as Y from "yjs";
+import { mapEntry } from "~/components/places/map-hover";
 import { FriendName } from "~/components/tripmates/FriendName";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
 import { Modal } from "~/components/ui/Modal";
@@ -419,7 +420,11 @@ export function ExpensesWorkspace({
                 ...participantIds.filter((id) => id !== expense.payerId),
               ];
               return (
-                <li key={expense.id} className={styles.expenseEntry}>
+                <li
+                  key={expense.id}
+                  className={styles.expenseEntry}
+                  {...mapEntry(expense.itemId ? snapshot.items[expense.itemId] : undefined)}
+                >
                   <button
                     type="button"
                     className={styles.expenseOpen}

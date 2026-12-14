@@ -1,6 +1,7 @@
 import { Icon } from "@iconify/react";
 import bedDoubleIcon from "@iconify-icons/lucide/bed-double";
 import { type ComponentProps, Fragment, type ReactNode, useMemo } from "react";
+import { mapEntry } from "~/components/places/map-hover";
 import { iconForItem, iconForTravelMode } from "~/components/planner/item-icon";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
@@ -159,6 +160,7 @@ export function CalendarTrack<T extends ItineraryItem>({
           <Fragment key={stay.key}>
             <div
               className={`${styles.stayArea}${stay.conflict ? ` ${styles.stayConflict}` : ""}`}
+              {...mapEntry(stay.item)}
               data-calendar-stay-id={stay.item.id}
               data-calendar-stay-date={stay.dayId}
               data-calendar-stay-conflict={stay.conflict ? "true" : undefined}
@@ -264,6 +266,7 @@ export function CalendarTrack<T extends ItineraryItem>({
         return (
           <article
             className={`${styles.block}${segment.provisional ? ` ${styles.provisional}` : ""}${controls?.selected ? ` ${styles.selected}` : ""}${controls?.dragging ? ` ${styles.dragOrigin}` : ""}`}
+            {...mapEntry(segment.item)}
             data-calendar-item-id={segment.item.id}
             data-compact={minutes < 30 ? "inline" : minutes < 45 ? "stacked" : undefined}
             data-option={option}

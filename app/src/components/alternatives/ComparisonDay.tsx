@@ -6,6 +6,7 @@ import warningIcon from "@iconify-icons/lucide/triangle-alert";
 import { type CSSProperties, useState } from "react";
 import { CalendarTimeGutter, CalendarTrack } from "~/components/calendar/CalendarTrack";
 import { formatDay } from "~/components/calendar/calendar-coordinates";
+import { mapEntry } from "~/components/places/map-hover";
 import { DayLabel } from "~/components/planner/DayLabel";
 import { iconForItem } from "~/components/planner/item-icon";
 import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
@@ -237,7 +238,7 @@ function DayColumn({
 function CalendarDetail({ item }: { item: ItineraryItem }) {
   const text = useTripText();
   return (
-    <div className={styles.calendarDetail}>
+    <div className={styles.calendarDetail} {...mapEntry(item)}>
       <div className={styles.entryHeading}>
         <Icon icon={iconForItem(item)} aria-hidden="true" />
         <span className="sr-only">{text(item.type)}</span>

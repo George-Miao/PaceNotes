@@ -1466,6 +1466,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
       <TripLanguageProvider language={tripLanguage}>
         <main
           ref={plannerRef}
+          data-map-scope
           className="planner"
           inert={paused}
           style={{ "--sheet-height": `${sheetHeight}dvh` } as React.CSSProperties}

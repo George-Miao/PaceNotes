@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { mapEntry } from "~/components/places/map-hover";
 import { DayLabel } from "~/components/planner/DayLabel";
 import { iconForItem } from "~/components/planner/item-icon";
 import type { GooglePlaceView } from "~/features/google/google";
@@ -645,6 +646,7 @@ export function Calendar({
             return (
               <div
                 className={`${styles.lodging}${starts ? ` ${styles.checkIn}` : ""}${ends ? ` ${styles.checkOut}` : ""}${resizing ? ` ${styles.lodgingResizing}` : ""}${gesture?.type === "lodging" && gesture.active && gesture.edge === "move" && gesture.item.id === bar.item.id ? ` ${styles.lodgingOrigin}` : ""}`}
+                {...mapEntry(bar.item)}
                 data-calendar-lodging-id={bar.item.id}
                 data-calendar-lodging-preview={resizing ? "true" : undefined}
                 data-calendar-lodging-lane={bar.lane}
@@ -808,6 +810,7 @@ export function Calendar({
                       <button
                         type="button"
                         key={item.id}
+                        {...mapEntry(item)}
                         onClick={() => {
                           selectItem(item.id);
                           onSelect(item, column.day.id);

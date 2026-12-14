@@ -52,7 +52,11 @@ export default function AlternativeComparison(props: Props) {
     >
       <Dialog.Portal className={modal.portal}>
         <Dialog.Backdrop forceRender className={modal.backdrop} />
-        <Dialog.Popup aria-modal="true" className={`${modal.modal} ${styles.dialog}`}>
+        <Dialog.Popup
+          data-map-scope
+          aria-modal="true"
+          className={`${modal.modal} ${styles.dialog}`}
+        >
           <header className={modal.header}>
             <div>
               <Dialog.Title>{text("alternativeCompare")}</Dialog.Title>

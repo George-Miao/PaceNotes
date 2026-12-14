@@ -1,6 +1,7 @@
 import { Icon } from "@iconify/react";
 import stickyNoteIcon from "@iconify-icons/lucide/sticky-note";
 import type { DragEvent } from "react";
+import { mapEntry } from "~/components/places/map-hover";
 import type { TripItem } from "~/features/trip/model";
 import styles from "./Calendar.module.css";
 
@@ -24,6 +25,7 @@ export function NoteStack({
             type="button"
             draggable
             key={note.id}
+            {...mapEntry(note)}
             aria-label={note.title}
             data-option={optionNames.get(note.id)}
             aria-describedby={tooltipId}

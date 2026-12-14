@@ -13,6 +13,7 @@ import {
   Suspense,
   useRef,
 } from "react";
+import { mapEntry } from "~/components/places/map-hover";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
 import { googleMapsRouteUrl } from "~/features/google/route-export";
@@ -312,6 +313,7 @@ export function ItineraryList({
                         ) : null}
                         <article
                           ref={drag.innerRef}
+                          {...mapEntry(item)}
                           {...drag.draggableProps}
                           {...(!boundary ? drag.dragHandleProps : {})}
                           style={{
