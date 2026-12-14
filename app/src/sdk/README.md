@@ -81,12 +81,12 @@ Source-only TypeScript client for PaceNotes JSON-RPC v1. Import `createPaceNotes
 
 ### Authentication modes and headers
 
-| Server mode | `credential` option | `tripId` option | `Authorization` header | `X-PaceNotes-Trip-Id` | Fetch request options |
-| --- | --- | --- | --- | --- | --- |
-| Sign-in enabled | Raw token or `() => string \| Promise<string>` | Provided | `Bearer <token>` | `<tripId>` | `redirect: "error"`, `credentials: "omit"`, `referrerPolicy: "no-referrer"` |
-| Sign-in enabled | Raw token or `() => string \| Promise<string>` | Omitted (bootstrap) | `Bearer <token>` | Omitted | `redirect: "error"`, `credentials: "omit"`, `referrerPolicy: "no-referrer"` |
-| Sign-in disabled | Omitted | Provided | `Bearer <tripId>` | Omitted | `redirect: "error"` |
-| Sign-in disabled | Omitted | Omitted (bootstrap) | Omitted | Omitted | `redirect: "error"` |
+| Server mode      | `credential` option                            | `tripId` option     | `Authorization` header | `X-PaceNotes-Trip-Id` | Fetch request options                                                       |
+| ---------------- | ---------------------------------------------- | ------------------- | ---------------------- | --------------------- | --------------------------------------------------------------------------- |
+| Sign-in enabled  | Raw token or `() => string \| Promise<string>` | Provided            | `Bearer <token>`       | `<tripId>`            | `redirect: "error"`, `credentials: "omit"`, `referrerPolicy: "no-referrer"` |
+| Sign-in enabled  | Raw token or `() => string \| Promise<string>` | Omitted (bootstrap) | `Bearer <token>`       | Omitted               | `redirect: "error"`, `credentials: "omit"`, `referrerPolicy: "no-referrer"` |
+| Sign-in disabled | Omitted                                        | Provided            | `Bearer <tripId>`      | Omitted               | `redirect: "error"`                                                         |
+| Sign-in disabled | Omitted                                        | Omitted (bootstrap) | Omitted                | Omitted               | `redirect: "error"`                                                         |
 
 - **Token callback lifecycle:** The SDK calls the `credential` function before each HTTP request and each WebSocket handshake. This includes each new connection. A WebSocket snapshot uses the credential from that handshake. If the function fails, the SDK stops the operation. It does not use the trip link instead.
 

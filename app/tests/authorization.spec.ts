@@ -87,7 +87,7 @@ test("credentials protect external reads, expire on revocation, and never replac
     );
     await createKeys.getByRole("button", { name: "Create an API key", exact: true }).click();
     expect((await posted).resourceType()).toBe("fetch");
-    const key = (await createKeys.locator("#issued-key").innerText()).trim();
+    const key = (await createKeys.locator("#issued-key").textContent())?.trim();
     if (!key) throw new Error("Account page did not show the new key");
     const keyEntry = existingKeys.getByText(form.name, { exact: true });
     await expect(keyEntry).toHaveCount(1);

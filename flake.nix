@@ -58,7 +58,7 @@
               inherit (finalAttrs) pname version src;
               inherit pnpm;
               fetcherVersion = 4;
-              hash = "sha256-/aHEvzHJfodvKBEZyE9ZftVU/VZyDCmVCQeWXQAxlKs=";
+              hash = "sha256-GLOQwrPNiGUjTLI1//JGlCp9bxOBm27H7mJf1oboVug=";
             };
             preBuild = ''
               # pnpmConfigHook skips scripts and can omit root binary links.
