@@ -3,6 +3,18 @@
     overflow-wrap: anywhere;
   }
 
+  :global([role="dialog"]):has(.choiceList) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .choiceList {
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin: calc(-1 * var(--space-1));
+    padding: var(--space-1);
+  }
+
   .manager,
   .section,
   .stack,
@@ -33,6 +45,7 @@
     font-size: 0.75rem;
   }
 
+  .addChoice,
   .manager button:not([aria-haspopup="listbox"]) {
     justify-self: start;
     min-width: 0;

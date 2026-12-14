@@ -49,6 +49,7 @@ test("alternatives keep schedule edits local to the option and preserve another 
     await add.getByLabel("Option note").fill("Sleep in");
     await add.getByRole("button", { name: "Add option" }).click();
     await expect(firstDay.getByRole("button", { name: "Departure: Late" })).toBeVisible();
+    await expect(firstDay.locator(".itinerary-entry")).not.toContainText("Late");
     await firstDay.getByRole("button", { name: "Station visit", exact: true }).click();
     const editor = page.locator(".item-editor");
     await expect(editor).toContainText("Details are shared across options.");
@@ -73,6 +74,7 @@ test("alternatives keep schedule edits local to the option and preserve another 
     await second.getByRole("button", { name: "Calendar", exact: true }).click();
     const calendar = second.getByRole("region", { name: "Trip calendar" });
     await expect(calendar.locator('[data-calendar-item-id="stop"]')).toContainText("09:30");
+    await expect(calendar.locator('[data-calendar-item-id="stop"]')).not.toContainText("Late");
     await expect(calendar.getByRole("button", { name: "Selected for trip" })).toBeDisabled();
     await calendar.getByRole("button", { name: "Departure: Late" }).click();
     await second.getByRole("menuitem", { name: "Early", exact: true }).click();
@@ -163,6 +165,42 @@ test("alternative expenses keep one date and a link even when the item is hidden
     await expect(page.locator(".item-editor")).toContainText("Train pass");
     await page.getByRole("button", { name: "Expenses", exact: true }).click();
     await expect(row.locator("time")).toHaveAttribute("datetime", end);
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("a long alternatives list keeps the title and actions in view", async ({ page }) => {
+  const day = "2027-04-10";
+  const choices = Array.from(
+    { length: 8 },
+    (_, index): AlternativeChange => ({
+      kind: "create",
+      id: `choice-${index}`,
+      name: `Stop ${index + 1}`,
+      dayId: day,
+      optionId: `option-${index}`,
+      optionName: "Visit",
+      itemIds: [],
+    }),
+  );
+  const id = await createEmptyTrip([], day, null, day, choices);
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Visitor");
+    await clickPlannerAction(page, "Alternatives");
+    const dialog = page.getByRole("dialog", { name: "Alternatives" });
+    const last = dialog.getByRole("button", { name: "Compare routes" }).last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    await expect(dialog.getByRole("heading", { name: "Stop 1" })).not.toBeInViewport();
+    await expect(dialog.getByRole("heading", { name: "Alternatives" })).toBeInViewport();
+    await expect(dialog.getByRole("button", { name: "Close dialog" })).toBeInViewport();
+    const add = dialog.getByRole("button", { name: "Add alternative" });
+    await expect(add).toBeInViewport({ ratio: 1 });
+    await add.click();
+    await expect(page.getByRole("dialog", { name: "Add alternative" })).toBeVisible();
   } finally {
     await page.goto("/");
     await db.delete(trips).where(eq(trips.id, id));
