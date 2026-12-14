@@ -1,5 +1,4 @@
 import { Icon } from "@iconify/react";
-import bedDoubleIcon from "@iconify-icons/lucide/bed-double";
 import plusIcon from "@iconify-icons/lucide/plus";
 import triangleAlertIcon from "@iconify-icons/lucide/triangle-alert";
 import {
@@ -14,7 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { DayLabel } from "~/components/planner/DayLabel";
-import { iconForItem, iconForTravelMode } from "~/components/planner/item-icon";
+import { iconForItem } from "~/components/planner/item-icon";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
 import type { RouteLeg } from "~/features/routing/route-legs";
@@ -22,21 +21,16 @@ import {
   buildCalendarLayout,
   buildCalendarLodgingLayout,
   type CalendarSegment,
+  type CalendarStay,
   calendarDayMinutes,
   calendarLastSlot,
-  calendarMinimumMinutes,
   calendarMinuteForTime,
   calendarSnapMinutes,
   rollingTimeForCalendarMinute,
   snapCalendarMinute,
   timeForCalendarMinute,
 } from "~/features/trip/calendar-layout";
-import {
-  createTripText,
-  formatTravelDuration,
-  travelModeLabel,
-  useTripText,
-} from "~/features/trip/language";
+import { createTripText, formatTravelDuration, useTripText } from "~/features/trip/language";
 import type {
   CalendarStartHour,
   Lodging,
@@ -53,6 +47,7 @@ import {
   type CalendarMenuPosition as MenuPosition,
 } from "./CalendarMenus";
 import { dropNote, NoteStack } from "./CalendarNotes";
+import { CalendarTimeGutter, CalendarTrack } from "./CalendarTrack";
 import {
   clamp,
   clippedLodgingGuide,
@@ -181,6 +176,8 @@ function deviceAlignedMinutePosition(
 export function Calendar({
   days,
   orderedItems,
+  optionNames,
+  daySelectors,
   legsByDay,
   places,
   language,
@@ -204,6 +201,8 @@ export function Calendar({
 }: {
   days: readonly TripDay[];
   orderedItems: readonly TripItem[];
+  optionNames: ReadonlyMap<string, string>;
+  daySelectors: ReadonlyMap<string, ReactNode>;
   legsByDay: ReadonlyMap<string, readonly RouteLeg[]>;
   places: ReadonlyMap<string, GooglePlaceView>;
   language: TripLanguage;
@@ -250,13 +249,6 @@ export function Calendar({
   const dayLabels = useMemo(
     () => days.map((day) => formatDay(day.date, language)),
     [days, language],
-  );
-  const hourLabels = useMemo(
-    () =>
-      Array.from({ length: 25 }, (_, index) =>
-        rollingTimeForCalendarMinute(index * 60, calendarStartHour),
-      ),
-    [calendarStartHour],
   );
   const layout = useMemo(
     () => buildCalendarLayout(days, orderedItems, legsByDay, calendarStartHour),
@@ -310,9 +302,12 @@ export function Calendar({
     () => new Map(activePreviews.map((candidate) => [candidate.itemId, candidate])),
     [activePreviews],
   );
-  const resizeDuration =
+  const resize =
     gesture?.type === "item" && gesture.edge !== "move" && preview
-      ? formatTravelDuration(preview.durationMinutes, language)
+      ? {
+          itemId: preview.itemId,
+          duration: formatTravelDuration(preview.durationMinutes, language),
+        }
       : null;
   const effectiveItems = useMemo(
     () =>
@@ -369,12 +364,83 @@ export function Calendar({
     setCreationPosition(null);
     setCalendarMenu({ type: "item", segment, position: menuPosition(x, y), focusFirst });
   };
-  const itemMenuHandlers = (segment: CalendarSegment) => {
+  const itemControls = (
+    segment: CalendarSegment,
+    title: string,
+    content: ReactNode,
+    notes: readonly TripItem[] | undefined,
+  ) => {
     const open = (event: MenuInvocationEvent) => {
       const point = menuInvocation(event);
       if (point) openItemActions(segment, point.x, point.y, point.focusFirst);
     };
-    return { onContextMenu: open, onKeyDown: open };
+    const selected = selectedIds.has(segment.item.id);
+    return {
+      selected,
+      dragging:
+        gesture?.type === "item" &&
+        gesture.active &&
+        gesture.members.some((member) => member.item.id === segment.item.id),
+      handlers: {
+        onContextMenu: open,
+        onKeyDown: open,
+        onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+          const control = event.target instanceof Element ? event.target.closest("button") : null;
+          const primary = event.currentTarget.querySelector(`.${styles.blockSelect}`);
+          if (control && control !== primary) return;
+          beginItemInteraction(event, segment);
+        },
+      },
+      children: (
+        <>
+          {!segment.continuesBefore ? (
+            <button
+              type="button"
+              className={styles.resizeStart}
+              aria-label={text("changeStart", { title })}
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                beginItemGesture(event, segment, "start");
+              }}
+            />
+          ) : null}
+          <button
+            type="button"
+            className={styles.blockSelect}
+            aria-pressed={selected}
+            aria-label={title}
+            onClick={(event) => {
+              if (consumeSuppressedClick()) return;
+              if (calendarMenu?.type === "item" && calendarMenu.segment.item.id === segment.item.id)
+                return;
+              if (event.ctrlKey || event.metaKey) {
+                toggleItem(segment.item.id);
+                return;
+              }
+              selectItem(segment.item.id);
+              onSelect(segment.item, segment.dayId);
+            }}
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => dropNote(event, segment.dayId, segment.item.id, onMoveNote)}
+            onKeyDown={(event) => handleItemKey(event, segment)}
+          >
+            {content}
+          </button>
+          {!segment.continuesAfter ? (
+            <button
+              type="button"
+              className={styles.resizeEnd}
+              aria-label={text("changeEnd", { title })}
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                beginItemGesture(event, segment, "end");
+              }}
+            />
+          ) : null}
+          {notes ? <NoteStack notes={notes} onSelect={onSelect} optionNames={optionNames} /> : null}
+        </>
+      ),
+    };
   };
   const lodgingMenuHandlers = (item: TripItem) => {
     const open = (event: MenuInvocationEvent) => {
@@ -390,6 +456,54 @@ export function Calendar({
       });
     };
     return { onContextMenu: open, onKeyDown: open };
+  };
+  const renderStay = (stay: CalendarStay, leaveLabel: string, content: ReactNode) => {
+    const menuHandlers = lodgingMenuHandlers(stay.item);
+    return (
+      <>
+        <button
+          type="button"
+          className={styles.staySelect}
+          {...menuHandlers}
+          onClick={() => {
+            selectItem(stay.item.id);
+            onSelect(stay.item, stay.dayId);
+          }}
+        >
+          {content}
+        </button>
+        <button
+          type="button"
+          className={styles.stayHandle}
+          aria-label={leaveLabel}
+          onContextMenu={menuHandlers.onContextMenu}
+          onPointerDown={(event) => startStay(event, stay)}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
+              menuHandlers.onKeyDown(event);
+              return;
+            }
+            event.preventDefault();
+            const lodging = stay.item.lodging;
+            if (!lodging) return;
+            const delta = event.key === "ArrowUp" ? -calendarSnapMinutes : calendarSnapMinutes;
+            const nextMinute = clamp(
+              stay.endMinute + delta,
+              0,
+              Math.max(stay.endMinute, calendarLastSlot),
+            );
+            if (nextMinute === stay.endMinute) return;
+            onChangeLodging(stay.item, {
+              ...lodging,
+              leaveTimes: {
+                ...lodging.leaveTimes,
+                [stay.dayId]: timeForCalendarMinute(nextMinute, calendarStartHour),
+              },
+            });
+          }}
+        />
+      </>
+    );
   };
   const openAddActions = (
     type: "all-day" | "empty",
@@ -457,7 +571,7 @@ export function Calendar({
     <section className={styles.root} data-trip-calendar aria-label={text("tripCalendar")}>
       <div className={styles.scroller} ref={scroller}>
         <div
-          className={styles.calendar}
+          className={`${styles.calendar}${daySelectors.size ? ` ${styles.hasChoices}` : ""}`}
           style={
             {
               "--calendar-day-count": days.length,
@@ -493,7 +607,10 @@ export function Calendar({
                       </small>
                     ) : null}
                   </span>
-                  <NoteStack notes={leading} onSelect={onSelect} />
+                  <NoteStack notes={leading} onSelect={onSelect} optionNames={optionNames} />
+                  {daySelectors.has(day.id) ? (
+                    <div className={styles.choices}>{daySelectors.get(day.id)}</div>
+                  ) : null}
                 </header>
               </Fragment>
             );
@@ -564,7 +681,10 @@ export function Calendar({
                   }}
                 >
                   <Icon icon={iconForItem(bar.item)} />
-                  <span className={styles.lodgingTitle}>{itemTitle(bar.item, places)}</span>
+                  <span className={styles.lodgingTitle}>
+                    {itemTitle(bar.item, places)}
+                    {optionNames.has(bar.item.id) ? ` · ${optionNames.get(bar.item.id)}` : null}
+                  </span>
                   {resizing ? (
                     <small className={styles.lodgingDuration}>
                       {dayCount} {text(dayCount === 1 ? "day" : "days")}
@@ -611,26 +731,10 @@ export function Calendar({
             </div>
           ) : null}
           <div className={styles.endAllDay} aria-hidden="true" />
-          <div className={styles.timeGutter} data-calendar-time-gutter aria-hidden="true">
-            {hourLabels.map((label, index) => (
-              <time
-                className={styles.hourLabel}
-                key={label}
-                style={{ top: `calc(${index} / 24 * 100%)` }}
-              >
-                {label}
-              </time>
-            ))}
-            {timeGuide && !gesture ? (
-              <time
-                className={styles.hoverTime}
-                data-calendar-hover-time
-                style={{ top: minutePercent(timeGuide.minute) }}
-              >
-                {rollingTimeForCalendarMinute(timeGuide.minute, calendarStartHour)}
-              </time>
-            ) : null}
-          </div>
+          <CalendarTimeGutter
+            calendarStartHour={calendarStartHour}
+            hoverMinute={gesture ? undefined : timeGuide?.minute}
+          />
           <CalendarHourLines onGeometryChange={updateTrackGeometry} />
           {timeGuide && !gesture ? (
             <div className={styles.timeGuideLayer}>
@@ -643,295 +747,80 @@ export function Calendar({
             </div>
           ) : null}
           {layout.map((column, dayIndex) => (
-            <fieldset
-              className={styles.dayTrack}
-              data-calendar-day={column.day.id}
-              data-calendar-track={column.day.id}
+            <CalendarTrack
               key={`track:${column.day.id}`}
-              aria-label={dayLabels[dayIndex]}
-              style={{ gridColumn: dayIndex + 2, gridRow: 3 }}
-              onPointerDown={beginSelection}
-              onPointerMove={(event) => updateTimeGuide(event, column.day.id)}
-              onPointerLeave={() => clearTimeGuide(column.day.id)}
-              onContextMenu={(event) => {
-                const item =
-                  event.target instanceof Element
-                    ? event.target.closest<HTMLElement>("[data-calendar-item-id]")
-                    : null;
-                if (item) return;
-                event.preventDefault();
-                const bounds = event.currentTarget.getBoundingClientRect();
-                const minute = clamp(
-                  snapCalendarMinute(
-                    ((event.clientY - bounds.top) / bounds.height) * calendarDayMinutes,
-                  ),
-                  0,
-                  calendarLastSlot,
-                );
-                openAddActions("empty", column.day.id, minute, {
-                  x: event.clientX,
-                  y: event.clientY,
-                  focusFirst: event.button !== 2,
-                });
-              }}
-            >
-              <AddTrigger
-                allDay={false}
-                date={dayLabels[dayIndex] ?? column.day.date}
-                calendarStartHour={calendarStartHour}
-                expanded={calendarMenu?.type === "empty" && calendarMenu.dayId === column.day.id}
-                onOpen={(minute, point) => openAddActions("empty", column.day.id, minute, point)}
-              />
-              {column.stays.map((stay) => {
-                const endMinute =
-                  stayPreview?.key === stay.key ? stayPreview.endMinute : stay.endMinute;
-                const endPosition = deviceAlignedMinutePosition(endMinute, trackGeometry);
-                const title = itemTitle(stay.item, places);
-                const menuHandlers = lodgingMenuHandlers(stay.item);
-                return (
-                  <Fragment key={stay.key}>
-                    <div
-                      className={`${styles.stayArea}${stay.conflict ? ` ${styles.stayConflict}` : ""}`}
-                      data-calendar-stay-id={stay.item.id}
-                      data-calendar-stay-date={stay.dayId}
-                      data-calendar-stay-conflict={stay.conflict ? "true" : undefined}
-                      data-leave-time={timeForCalendarMinute(endMinute, calendarStartHour)}
-                      style={{ height: endPosition }}
-                    >
+              column={column}
+              calendarStartHour={calendarStartHour}
+              places={places}
+              language={language}
+              optionNames={optionNames}
+              editing={{
+                fieldset: {
+                  "aria-label": dayLabels[dayIndex],
+                  style: { gridColumn: dayIndex + 2, gridRow: 3 },
+                  onPointerDown: beginSelection,
+                  onPointerMove: (event) => updateTimeGuide(event, column.day.id),
+                  onPointerLeave: () => clearTimeGuide(column.day.id),
+                  onContextMenu: (event) => {
+                    if (
+                      event.target instanceof Element &&
+                      event.target.closest("[data-calendar-item-id]")
+                    )
+                      return;
+                    event.preventDefault();
+                    const bounds = event.currentTarget.getBoundingClientRect();
+                    const minute = clamp(
+                      snapCalendarMinute(
+                        ((event.clientY - bounds.top) / bounds.height) * calendarDayMinutes,
+                      ),
+                      0,
+                      calendarLastSlot,
+                    );
+                    openAddActions("empty", column.day.id, minute, {
+                      x: event.clientX,
+                      y: event.clientY,
+                      focusFirst: event.button !== 2,
+                    });
+                  },
+                },
+                addTrigger: (
+                  <AddTrigger
+                    allDay={false}
+                    date={dayLabels[dayIndex] ?? column.day.date}
+                    calendarStartHour={calendarStartHour}
+                    expanded={
+                      calendarMenu?.type === "empty" && calendarMenu.dayId === column.day.id
+                    }
+                    onOpen={(minute, point) =>
+                      openAddActions("empty", column.day.id, minute, point)
+                    }
+                  />
+                ),
+                stayPreview,
+                stayPosition: (minute) => deviceAlignedMinutePosition(minute, trackGeometry),
+                renderStay,
+                previews: previewSegmentsByDay.get(column.day.id),
+                resize,
+                itemControls,
+                overflow: column.overflow.length ? (
+                  <div className={styles.overflow}>
+                    {column.overflow.map((item) => (
                       <button
                         type="button"
-                        className={styles.staySelect}
-                        {...menuHandlers}
+                        key={item.id}
                         onClick={() => {
-                          selectItem(stay.item.id);
-                          onSelect(stay.item, stay.dayId);
+                          selectItem(item.id);
+                          onSelect(item, column.day.id);
                         }}
                       >
-                        <Icon icon={bedDoubleIcon} aria-hidden="true" />
-                        <span className={styles.stayCopy}>
-                          <span>{text("stayAt", { title })}</span>
-                        </span>
+                        {itemTitle(item, places)}
+                        {optionNames.has(item.id) ? ` · ${optionNames.get(item.id)}` : null}
                       </button>
-                      <button
-                        type="button"
-                        className={styles.stayHandle}
-                        aria-label={`${text("leaveAt")} ${rollingTimeForCalendarMinute(endMinute, calendarStartHour)}`}
-                        onContextMenu={menuHandlers.onContextMenu}
-                        onPointerDown={(event) => startStay(event, stay)}
-                        onKeyDown={(event) => {
-                          const delta =
-                            event.key === "ArrowUp" ? -calendarSnapMinutes : calendarSnapMinutes;
-                          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
-                            menuHandlers.onKeyDown(event);
-                            return;
-                          }
-                          event.preventDefault();
-                          const lodging = stay.item.lodging;
-                          if (!lodging) return;
-                          const nextMinute = clamp(
-                            stay.endMinute + delta,
-                            0,
-                            Math.max(stay.endMinute, calendarLastSlot),
-                          );
-                          if (nextMinute === stay.endMinute) return;
-                          onChangeLodging(stay.item, {
-                            ...lodging,
-                            leaveTimes: {
-                              ...lodging.leaveTimes,
-                              [stay.dayId]: timeForCalendarMinute(nextMinute, calendarStartHour),
-                            },
-                          });
-                        }}
-                      />
-                    </div>
-                    <small
-                      className={`${styles.stayLeaveTime}${stay.conflict ? ` ${styles.stayLeaveConflict}` : ""}`}
-                      data-calendar-stay-leave-id={stay.item.id}
-                      data-calendar-stay-leave-date={stay.dayId}
-                      aria-hidden="true"
-                      style={{ top: endPosition }}
-                    >
-                      {text("leaveAt")} {rollingTimeForCalendarMinute(endMinute, calendarStartHour)}
-                    </small>
-                  </Fragment>
-                );
-              })}
-              {(previewSegmentsByDay.get(column.day.id) ?? []).map((segment) => (
-                <div
-                  className={styles.dropPreview}
-                  data-calendar-drop-preview
-                  key={`preview:${segment.key}`}
-                  style={{
-                    top: minutePercent(segment.startMinute),
-                    height: minutePercent(
-                      Math.max(calendarMinimumMinutes, segment.endMinute - segment.startMinute),
-                    ),
-                    left: `calc(${(segment.lane / segment.laneCount) * 100}% + 0.25em)`,
-                    width: `calc(${100 / segment.laneCount}% - 0.5em)`,
-                  }}
-                >
-                  <strong className={styles.blockTitle}>
-                    <Icon icon={iconForItem(segment.item)} />
-                    <span>{itemTitle(segment.item, places)}</span>
-                  </strong>
-                  <time>
-                    {rollingTimeForCalendarMinute(segment.startMinute, calendarStartHour)} -{" "}
-                    {rollingTimeForCalendarMinute(segment.endMinute, calendarStartHour)}
-                    {resizeDuration && segment.item.id === preview?.itemId
-                      ? ` (${resizeDuration})`
-                      : null}
-                  </time>
-                </div>
-              ))}
-              {column.routeGaps.map((gap) => {
-                const duration = formatTravelDuration(gap.totalDurationMinutes, language);
-                const label = gap.conflict ? `${duration} - ${text("conflict")}` : duration;
-                return (
-                  <div
-                    data-calendar-route-leg
-                    data-travel-mode={gap.mode}
-                    role="img"
-                    aria-label={`${travelModeLabel(language, gap.mode)} - ${label}`}
-                    className={`${styles.routeGap}${gap.conflict ? ` ${styles.routeConflict}` : ""}`}
-                    key={gap.key}
-                    style={{
-                      top: minutePercent(gap.startMinute),
-                      height: minutePercent(Math.max(calendarMinimumMinutes, gap.durationMinutes)),
-                      left: `calc(${(gap.lane / gap.laneCount) * 100}% + 0.6em)`,
-                      width: `calc(${100 / gap.laneCount}% - 1.2em)`,
-                    }}
-                  >
-                    <i aria-hidden="true" />
-                    <span className={styles.routeInfo} data-calendar-route-info aria-hidden="true">
-                      <Icon
-                        className={styles.routeIcon}
-                        data-calendar-route-icon
-                        icon={iconForTravelMode(gap.mode)}
-                        aria-hidden="true"
-                      />
-                      <span className={styles.routeMode} data-calendar-route-mode>
-                        {travelModeLabel(language, gap.mode)}
-                      </span>
-                      <span className={styles.routeDuration} data-calendar-route-duration>
-                        {label}
-                      </span>
-                    </span>
+                    ))}
                   </div>
-                );
-              })}
-              {column.segments.map((segment) => {
-                const notes =
-                  column.noteGroups.find((group) => group.anchorItemId === segment.item.id)
-                    ?.notes ?? [];
-                return (
-                  <article
-                    className={`${styles.block}${segment.provisional ? ` ${styles.provisional}` : ""}${selectedIds.has(segment.item.id) ? ` ${styles.selected}` : ""}${gesture?.type === "item" && gesture.active && gesture.members.some((member) => member.item.id === segment.item.id) ? ` ${styles.dragOrigin}` : ""}`}
-                    data-calendar-item-id={segment.item.id}
-                    data-calendar-selected={selectedIds.has(segment.item.id) ? "true" : "false"}
-                    key={segment.key}
-                    style={{
-                      top: minutePercent(segment.startMinute),
-                      height: minutePercent(
-                        Math.max(calendarMinimumMinutes, segment.endMinute - segment.startMinute),
-                      ),
-                      left: `calc(${(segment.lane / segment.laneCount) * 100}% + 0.25em)`,
-                      width: `calc(${100 / segment.laneCount}% - 0.5em)`,
-                    }}
-                    onPointerDown={(event) => {
-                      const control =
-                        event.target instanceof Element ? event.target.closest("button") : null;
-                      const primary = event.currentTarget.querySelector(`.${styles.blockSelect}`);
-                      if (control && control !== primary) return;
-                      beginItemInteraction(event, segment);
-                    }}
-                    {...itemMenuHandlers(segment)}
-                  >
-                    {!segment.continuesBefore ? (
-                      <button
-                        type="button"
-                        className={styles.resizeStart}
-                        aria-label={text("changeStart", {
-                          title: itemTitle(segment.item, places),
-                        })}
-                        onPointerDown={(event) => {
-                          event.stopPropagation();
-                          beginItemGesture(event, segment, "start");
-                        }}
-                      />
-                    ) : null}
-                    <button
-                      type="button"
-                      className={styles.blockSelect}
-                      aria-pressed={selectedIds.has(segment.item.id)}
-                      aria-label={itemTitle(segment.item, places)}
-                      onClick={(event) => {
-                        if (consumeSuppressedClick()) return;
-                        if (
-                          calendarMenu?.type === "item" &&
-                          calendarMenu.segment.item.id === segment.item.id
-                        )
-                          return;
-                        if (event.ctrlKey || event.metaKey) {
-                          toggleItem(segment.item.id);
-                          return;
-                        }
-                        selectItem(segment.item.id);
-                        onSelect(segment.item, segment.dayId);
-                      }}
-                      onDragOver={(event) => event.preventDefault()}
-                      onDrop={(event) =>
-                        dropNote(event, column.day.id, segment.item.id, onMoveNote)
-                      }
-                      onKeyDown={(event) => handleItemKey(event, segment)}
-                    >
-                      <strong className={styles.blockTitle}>
-                        <Icon icon={iconForItem(segment.item)} />
-                        <span>
-                          {segment.continuesBefore
-                            ? text("continued")
-                            : itemTitle(segment.item, places)}
-                        </span>
-                      </strong>
-                      <time>
-                        {segment.provisional ? `${text("flexible")} · ` : ""}
-                        {rollingTimeForCalendarMinute(segment.startMinute, calendarStartHour)} -{" "}
-                        {rollingTimeForCalendarMinute(segment.endMinute, calendarStartHour)}
-                      </time>
-                    </button>
-                    {!segment.continuesAfter ? (
-                      <button
-                        type="button"
-                        className={styles.resizeEnd}
-                        aria-label={text("changeEnd", {
-                          title: itemTitle(segment.item, places),
-                        })}
-                        onPointerDown={(event) => {
-                          event.stopPropagation();
-                          beginItemGesture(event, segment, "end");
-                        }}
-                      />
-                    ) : null}
-                    <NoteStack notes={notes} onSelect={onSelect} />
-                  </article>
-                );
-              })}
-              {column.overflow.length ? (
-                <div className={styles.overflow}>
-                  {column.overflow.map((item) => (
-                    <button
-                      type="button"
-                      key={item.id}
-                      onClick={() => {
-                        selectItem(item.id);
-                        onSelect(item, column.day.id);
-                      }}
-                    >
-                      {itemTitle(item, places)}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </fieldset>
+                ) : null,
+              }}
+            />
           ))}
           <div className={styles.endTrack} aria-hidden="true" />
         </div>
@@ -1023,9 +912,18 @@ export function Calendar({
           close: closeCalendarMenu,
         }}
       />
-      {creationPanel && creationPosition
+      {creationPanel
         ? createPortal(
-            <div className={styles.creationPopover} style={creationPosition}>
+            <div
+              className={styles.creationPopover}
+              style={
+                creationPosition ??
+                creationPopoverPosition({
+                  left: window.innerWidth / 2 - 192,
+                  top: window.innerHeight / 3,
+                })
+              }
+            >
               {creationPanel}
             </div>,
             document.body,

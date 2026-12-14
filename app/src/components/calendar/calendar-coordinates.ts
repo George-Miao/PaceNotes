@@ -178,8 +178,8 @@ export function itemVersion(item: TripItem): string {
   return `${item.dayId}:${item.startTime}:${item.durationMinutes}:${item.lodging?.startDate}:${item.lodging?.endDate}:${JSON.stringify(item.lodging?.leaveTimes)}`;
 }
 
-export function minutePercent(minutes: number): string {
-  return `calc(${minutes} / ${calendarDayMinutes} * 100%)`;
+export function minutePercent(minutes: number, duration = calendarDayMinutes): string {
+  return `calc(${minutes} / ${duration} * 100%)`;
 }
 
 export function formatDay(date: string, language: TripLanguage): string {

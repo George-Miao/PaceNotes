@@ -2,7 +2,7 @@ import { Icon } from "@iconify/react";
 import calendarCheckIcon from "@iconify-icons/lucide/calendar-check-2";
 import pencilIcon from "@iconify-icons/lucide/pencil";
 import xIcon from "@iconify-icons/lucide/x";
-import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ExpenseCostControl } from "~/components/expenses/ExpenseCostControl";
 import { Dropdown } from "~/components/ui/Dropdown";
 import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
@@ -50,6 +50,7 @@ export function ItemEditor({
   defaultTitle,
   places,
   costControl,
+  scope,
   onSave,
   onClose,
   onActivate,
@@ -61,6 +62,7 @@ export function ItemEditor({
   lodgingDate: string | null;
   defaultTitle: string;
   costControl: ComponentProps<typeof ExpenseCostControl>;
+  scope: ReactNode;
   places: ReadonlyMap<string, GooglePlaceView>;
   onSave: (patch: Partial<TripItem>) => void;
   onClose: () => void;
@@ -343,6 +345,7 @@ export function ItemEditor({
           </div>
         </div>
       </div>
+      {scope}
       <ExpenseCostControl {...costControl} />
       <div className="editor-grid">
         {(draft.type === "place" || draft.type === "reservation" || draft.type === "lodging") &&

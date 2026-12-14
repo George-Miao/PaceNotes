@@ -18,6 +18,36 @@ type NavigationOptions = {
   cancelCreation: () => void;
 };
 
+function scrollToInbox(panel: HTMLDivElement | null, inbox: HTMLElement | null) {
+  if (!panel || !inbox) return;
+  const top = Math.max(
+    0,
+    panel.scrollTop +
+      inbox.getBoundingClientRect().top -
+      panel.getBoundingClientRect().top -
+      panel.clientTop -
+      8,
+  );
+  panel.scrollTo({ top, behavior: "instant" });
+}
+
+function dayScrollTop(panel: HTMLDivElement | null, id: string) {
+  const section = window.document.getElementById(`day-${id}`);
+  if (!panel || !section || !panel.contains(section)) return null;
+  const margin = Number.parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+  return Math.max(
+    0,
+    Math.min(
+      panel.scrollHeight - panel.clientHeight,
+      panel.scrollTop +
+        section.getBoundingClientRect().top -
+        panel.getBoundingClientRect().top -
+        panel.clientTop -
+        margin,
+    ),
+  );
+}
+
 export function usePlannerNavigation({
   snapshot,
   view,
@@ -116,6 +146,20 @@ export function usePlannerNavigation({
         observer.observe(section);
         measure.observe(section);
       }
+      // A link from expenses can request a day or the inbox before the lazy list mounts.
+      if (pendingInboxJump.current) {
+        scrollToInbox(root, inboxRef.current);
+      } else if (pendingJump.current) {
+        const id = pendingJump.current;
+        pendingJump.current = null;
+        const top = dayScrollTop(root, id);
+        if (top !== null) {
+          root.scrollTo({ top, behavior: "instant" });
+          mapDestinationDay.current = id;
+          setActiveDay(id);
+        }
+        setNavigationDay(null);
+      }
       return () => {
         itineraryRef.current = null;
         observer.disconnect();
@@ -150,13 +194,9 @@ export function usePlannerNavigation({
     if (view === "map" || (content === "expenses" && plannerContent !== "expenses"))
       setView("split");
     setPlannerContent(content);
-    if (plannerContent === "expenses" && content === "itinerary" && selectedDay) {
+    if (plannerContent !== "itinerary" && content === "itinerary" && selectedDay) {
       pendingJump.current = selectedDay;
       setNavigationDay(selectedDay);
-      jumpAnimation.current = window.requestAnimationFrame(() => {
-        jumpAnimation.current = null;
-        finishDayJump(selectedDay);
-      });
     }
   };
 
@@ -208,29 +248,12 @@ export function usePlannerNavigation({
       setActiveDay(visible);
     }
   };
-  const dayScrollTop = (id: string) => {
-    const panel = itineraryRef.current;
-    const section = window.document.getElementById(`day-${id}`);
-    if (!panel || !section || !panel.contains(section)) return null;
-    const margin = Number.parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
-    return Math.max(
-      0,
-      Math.min(
-        panel.scrollHeight - panel.clientHeight,
-        panel.scrollTop +
-          section.getBoundingClientRect().top -
-          panel.getBoundingClientRect().top -
-          panel.clientTop -
-          margin,
-      ),
-    );
-  };
   const finishDayJump = (id: string) => {
     if (pendingJump.current !== id) return;
     clearJumpAnimation();
     clearJumpTimeout();
-    const top = dayScrollTop(id);
     const panel = itineraryRef.current;
+    const top = dayScrollTop(panel, id);
     if (!panel || top === null) {
       pendingJump.current = null;
       setNavigationDay((current) => (current === id ? null : current));
@@ -282,14 +305,18 @@ export function usePlannerNavigation({
       return;
     }
     if (view === "map") setView("split");
-    startTransition(() => setNavigationDay(id));
     clearJumpAnimation();
     clearJumpTimeout();
     pendingJump.current = id;
+    if (plannerContent !== "itinerary") {
+      setNavigationDay(id);
+      return;
+    }
+    startTransition(() => setNavigationDay(id));
     const startAnimation = (startedAt: number) => {
       if (pendingJump.current !== id) return;
-      const top = dayScrollTop(id);
       const panel = itineraryRef.current;
+      const top = dayScrollTop(panel, id);
       if (!panel || top === null) {
         jumpAnimation.current = null;
         pendingJump.current = null;
@@ -336,22 +363,8 @@ export function usePlannerNavigation({
     setInboxActive(true);
     mapDestinationDay.current = null;
     if (view === "map") setView("split");
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        const panel = itineraryRef.current;
-        const inbox = inboxRef.current;
-        if (!panel || !inbox) return;
-        const top = Math.max(
-          0,
-          panel.scrollTop +
-            inbox.getBoundingClientRect().top -
-            panel.getBoundingClientRect().top -
-            panel.clientTop -
-            8,
-        );
-        panel.scrollTo({ top, behavior: "instant" });
-      });
-    });
+    if (plannerContent === "itinerary")
+      window.requestAnimationFrame(() => scrollToInbox(itineraryRef.current, inboxRef.current));
   };
 
   return {

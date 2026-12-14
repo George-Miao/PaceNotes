@@ -1,12 +1,18 @@
 import { useMemo, useRef } from "react";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
-import { type MapStop, type MapTransport, useRouteLegs } from "~/features/routing/route-legs";
+import {
+  type MapStop,
+  type MapTransport,
+  type RouteLegPlan,
+  useRouteLegs,
+} from "~/features/routing/route-legs";
 import { dayColor } from "~/features/trip/day-colors";
 import type { DayPlan } from "~/features/trip/day-plan";
 import { createTripText } from "~/features/trip/language";
 import {
   type ItineraryItem,
+  LocalTimeError,
   lodgingLeaveTime,
   resolveLocalTime,
   type TripDay,
@@ -52,74 +58,86 @@ export function usePlannerRoutes(
     [markerItems, placeViews, snapshot.days, tripLanguage],
   );
   const stops = useStableArray(nextStops, sameMapStop);
-  const routeData = useMemo(() => {
-    const exportStops = new Map<string, MapStop[]>();
-    const predecessorDayIds = new Set<string>();
-    const plans = dayPlans.map((plan, dayIndex) => {
-      const ownedEntries = [
-        ...plan.start.map((item) => ({ item, key: `${item.id}:start` })),
-        ...plan.items.map((item) => ({ item, key: item.id })),
-        ...plan.end.map((item) => ({ item, key: `${item.id}:end` })),
-      ];
-      const ownedStops = buildRouteStops(
-        ownedEntries,
-        placeViews,
-        snapshot.days,
-        plan.day.id,
-        tripLanguage,
-        snapshot.timeZone,
-      );
-      exportStops.set(plan.day.id, ownedStops);
-      const previous = dayPlans[dayIndex - 1];
-      let predecessor: { item: ItineraryItem; key: string } | null = null;
-      if (previous && plan.start.length === 0 && previous.end.length === 0) {
-        const entries = previous.items.map((item) => ({ item, key: item.id }));
-        for (let index = entries.length - 1; index >= 0; index -= 1) {
-          const entry = entries[index];
-          if (!entry) continue;
-          if (entry.item.type === "transport") break;
-          if (entry.item.place) {
-            predecessor = entry;
-            break;
-          }
-        }
-      }
-      if (ownedStops.length === 0) predecessor = null;
-      if (predecessor) predecessorDayIds.add(plan.day.id);
-      return {
-        id: plan.day.id,
-        stops: predecessor
-          ? buildRouteStops(
-              [predecessor, ...ownedEntries],
-              placeViews,
-              snapshot.days,
-              plan.day.id,
-              tripLanguage,
-              snapshot.timeZone,
-            )
-          : ownedStops,
-      };
-    });
-    return { plans, exportStops, predecessorDayIds };
-  }, [dayPlans, placeViews, snapshot.days, snapshot.timeZone, tripLanguage]);
-  const routeLegs = useRouteLegs(routeData.plans, tripLanguage, allowMotis);
-  const nextTransports = useMemo<MapTransport[]>(() => {
-    const items = orderedItems.filter((item) => item.type === "transport");
-    return items.map((item) => ({
+  const routeData = useMemo(
+    () => buildRoutePlans(dayPlans, placeViews, snapshot.days, snapshot.timeZone, tripLanguage),
+    [dayPlans, placeViews, snapshot.days, snapshot.timeZone, tripLanguage],
+  );
+  const routeLegs = useRouteLegs(routeData.plans, tripLanguage, allowMotis, placeViews);
+  const nextTransports = useMemo(
+    () => buildMapTransports(orderedItems, placeViews, snapshot.days),
+    [orderedItems, placeViews, snapshot.days],
+  );
+  const transports = useStableArray(nextTransports, sameMapTransport);
+  return { stops, routeData, routeLegs, transports };
+}
+
+export function routePredecessor(
+  previous: DayPlan | undefined,
+  current: DayPlan,
+): ItineraryItem | undefined {
+  if (!previous || current.start.length || previous.end.length) return;
+  if (!current.items.length && !current.end.length) return;
+  for (let index = previous.items.length - 1; index >= 0; index--) {
+    const item = previous.items[index];
+    if (!item || item.type === "transport") return;
+    if (item.place) return item;
+  }
+}
+
+export function buildRoutePlans(
+  dayPlans: DayPlan[],
+  places: ReadonlyMap<string, GooglePlaceView>,
+  days: TripDay[],
+  timeZone: string,
+  language: TripLanguage,
+  includedDays?: ReadonlySet<string>,
+  departures = new Map<string, string | null>(),
+) {
+  const plans: RouteLegPlan[] = [];
+  const exportStops = new Map<string, MapStop[]>();
+  const predecessorDayIds = new Set<string>();
+  const missing = new Set<string>();
+  const context = { departures, missing, dates: new Map(days.map((day) => [day.id, day.date])) };
+  for (const [dayIndex, plan] of dayPlans.entries()) {
+    const id = plan.day.id;
+    if (includedDays && !includedDays.has(id)) continue;
+    const entries = [
+      ...plan.start.map((item) => ({ item, key: `${item.id}:start` })),
+      ...plan.items.map((item) => ({ item, key: item.id })),
+      ...plan.end.map((item) => ({ item, key: `${item.id}:end` })),
+    ];
+    // An overnight connection belongs to the receiving day, but not its Google export.
+    const predecessor = routePredecessor(dayPlans[dayIndex - 1], plan);
+    if (predecessor) entries.unshift({ item: predecessor, key: predecessor.id });
+    const stops = buildRouteStops(entries, places, days, id, language, timeZone, context);
+    const borrowed = predecessor && stops[0]?.id === predecessor.id;
+    const owned = borrowed ? stops.slice(1) : stops;
+    if (borrowed && owned.length) predecessorDayIds.add(id);
+    exportStops.set(id, owned);
+    plans.push({ id, stops: owned.length ? stops : owned });
+  }
+  return { plans, exportStops, predecessorDayIds, missing };
+}
+
+export function buildMapTransports(
+  items: ItineraryItem[],
+  places: ReadonlyMap<string, GooglePlaceView>,
+  days: TripDay[],
+): MapTransport[] {
+  return items
+    .filter((item) => item.type === "transport")
+    .map((item) => ({
       id: item.id,
       label: item.title,
       color: dayColor(
         Math.max(
           0,
-          snapshot.days.findIndex((day) => day.id === item.dayId),
+          days.findIndex((day) => day.id === item.dayId),
         ),
       ).background,
-      from: item.transport?.from ? (placeViews.get(item.transport.from.placeId) ?? null) : null,
-      to: item.transport?.to ? (placeViews.get(item.transport.to.placeId) ?? null) : null,
+      from: item.transport?.from ? (places.get(item.transport.from.placeId) ?? null) : null,
+      to: item.transport?.to ? (places.get(item.transport.to.placeId) ?? null) : null,
     }));
-  }, [orderedItems, placeViews, snapshot.days]);
-  const transports = useStableArray(nextTransports, sameMapTransport);
-  return { stops, routeData, routeLegs, transports };
 }
 
 function useStableArray<T>(next: T[], equal: (left: T, right: T) => boolean): T[] {
@@ -233,7 +251,13 @@ export function buildRouteStops(
   routeDayId: string,
   language: TripLanguage,
   timeZone: string,
+  context?: {
+    dates: ReadonlyMap<string, string>;
+    departures: Map<string, string | null>;
+    missing: Set<string>;
+  },
 ): MapStop[] {
+  if (!entries.length) return [];
   const palette = dayColor(
     Math.max(
       0,
@@ -241,94 +265,83 @@ export function buildRouteStops(
     ),
   );
   const text = createTripText(language);
-  const dateByDayId = new Map(days.map((day) => [day.id, day.date]));
-  const routeDate = dateByDayId.get(routeDayId);
+  const dates = context?.dates ?? new Map(days.map((day) => [day.id, day.date]));
+  const routeDate = dates.get(routeDayId);
   const departureTime = (item: ItineraryItem, key: string) => {
     const startTime =
       item.type === "lodging" && item.lodging && key.endsWith(":start")
-        ? lodgingLeaveTime(item.lodging, routeDayId)
+        ? lodgingLeaveTime(item.lodging, routeDate ?? routeDayId)
         : item.startTime;
     if (!startTime) return null;
-    const date =
-      item.type === "lodging"
-        ? routeDate
-        : ((item.dayId ? dateByDayId.get(item.dayId) : undefined) ?? routeDate);
+    const date = item.type === "lodging" ? routeDate : (dates.get(item.dayId ?? "") ?? routeDate);
     if (!date) return null;
+    const choice = item.timeChoice ?? "reject";
+    const cacheKey = `${date}:${startTime}:${choice}`;
+    const cached = context?.departures.get(cacheKey);
+    if (cached !== undefined) return cached;
+    let instant: string | null;
     try {
-      return resolveLocalTime(date, startTime, timeZone);
-    } catch {
-      return null;
+      instant = resolveLocalTime(date, startTime, timeZone, choice);
+    } catch (error) {
+      if (!(error instanceof LocalTimeError)) throw error;
+      instant = null;
     }
+    context?.departures.set(cacheKey, instant);
+    return instant;
   };
-  let stopIndex = 0;
-  let breakBeforeNext = false;
-  return entries.flatMap(({ item, key }) => {
-    const itemDepartureTime = departureTime(item, key);
-    const schedule = itemDepartureTime ? { departureTime: itemDepartureTime } : {};
-    if (item.type === "transport") {
-      const from = item.transport?.from ? places.get(item.transport.from.placeId) : undefined;
-      const to = item.transport?.to ? places.get(item.transport.to.placeId) : undefined;
-      const endpoints: MapStop[] = [];
-      if (from) {
-        stopIndex += 1;
-        endpoints.push({
-          id: key,
-          placeId: from.placeId,
-          label: from.displayName || item.title || text("transportOrigin"),
-          index: stopIndex,
-          latitude: from.latitude,
-          longitude: from.longitude,
-          countryCode: from.countryCode,
-          color: palette.background,
-          textColor: palette.text,
-          travelMode: item.travelMode,
-          breakBefore: breakBeforeNext,
-          ...schedule,
-        });
-      }
-      if (to) {
-        stopIndex += 1;
-        endpoints.push({
-          id: `${key}:to`,
-          placeId: to.placeId,
-          label: to.displayName || item.title || text("transportDestination"),
-          index: stopIndex,
-          latitude: to.latitude,
-          longitude: to.longitude,
-          countryCode: to.countryCode,
-          color: palette.background,
-          textColor: palette.text,
-          travelMode: item.travelMode,
-          breakBefore: true,
-          ...schedule,
-        });
-      }
-      breakBeforeNext = !to;
-      return endpoints;
+
+  const stops: MapStop[] = [];
+  let previousPlace: string | undefined;
+  let breakBefore = false;
+  function append(
+    item: ItineraryItem,
+    key: string,
+    placeId: string,
+    endpoint?: "transportOrigin" | "transportDestination",
+  ) {
+    const place = places.get(placeId);
+    if (previousPlace && previousPlace !== placeId && (breakBefore || !place)) {
+      context?.missing.add(routeDayId);
     }
-    if (!item.place) return [];
-    const place = places.get(item.place.placeId);
-    if (!place) return [];
-    stopIndex += 1;
-    const breakBefore = breakBeforeNext;
-    breakBeforeNext = false;
-    return [
-      {
-        id: key,
-        breakBefore,
-        placeId: item.place.placeId,
-        label: itemTitle(item, places),
-        index: stopIndex,
-        latitude: place.latitude,
-        longitude: place.longitude,
-        countryCode: place.countryCode,
-        color: palette.background,
-        textColor: palette.text,
-        travelMode: item.travelMode,
-        ...schedule,
-      },
-    ];
-  });
+    previousPlace = placeId;
+    // Never turn A -> unresolved B -> C into a fabricated A -> C leg.
+    if (!place) {
+      breakBefore = true;
+      return;
+    }
+    const instant = departureTime(item, key);
+    const label = endpoint
+      ? place.displayName || item.title || text(endpoint)
+      : itemTitle(item, places);
+    stops.push({
+      id: key,
+      placeId,
+      label,
+      index: stops.length + 1,
+      latitude: place.latitude,
+      longitude: place.longitude,
+      countryCode: place.countryCode,
+      color: palette.background,
+      textColor: palette.text,
+      travelMode: item.travelMode,
+      breakBefore,
+      ...(instant ? { departureTime: instant } : {}),
+    });
+    breakBefore = false;
+  }
+
+  for (const { item, key } of entries) {
+    if (item.type === "transport") {
+      if (item.transport?.from) append(item, key, item.transport.from.placeId, "transportOrigin");
+      previousPlace = undefined;
+      breakBefore = true;
+      if (item.transport?.to)
+        append(item, `${key}:to`, item.transport.to.placeId, "transportDestination");
+    } else if (item.place) {
+      append(item, key, item.place.placeId);
+    }
+  }
+  return stops;
 }
 
 export function placeReferences(item: ItineraryItem): string[] {

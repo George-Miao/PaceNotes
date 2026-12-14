@@ -1,0 +1,184 @@
+@layer modules {
+  :global([role="dialog"]):has(.manager) h2 {
+    overflow-wrap: anywhere;
+  }
+
+  .manager,
+  .section,
+  .stack,
+  .fields,
+  .picker {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .manager {
+    gap: var(--space-4);
+    overflow-wrap: anywhere;
+  }
+
+  .manager p,
+  .manager h3 {
+    margin: 0;
+  }
+
+  .manager h3 {
+    font-size: 0.9375rem;
+  }
+
+  .manager small,
+  .picker legend {
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+
+  .manager button:not([aria-haspopup="listbox"]) {
+    justify-self: start;
+    min-width: 0;
+    max-width: 100%;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .manager svg {
+    flex: none;
+  }
+
+  .section,
+  .picker {
+    gap: var(--space-2);
+  }
+
+  .section {
+    margin-block: var(--space-1);
+  }
+
+  .stack {
+    gap: var(--space-1);
+  }
+
+  .fields {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: var(--space-3);
+  }
+
+  .tools,
+  .badge,
+  .add,
+  .item,
+  .entry,
+  .check,
+  .empty {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+  }
+
+  .tools,
+  .badge,
+  .add {
+    flex-wrap: wrap;
+  }
+
+  .tools,
+  .badge {
+    gap: var(--space-1);
+  }
+
+  .badge {
+    color: var(--accent-ink);
+    font-size: 0.75rem;
+    font-weight: 680;
+  }
+
+  .add {
+    align-items: end;
+  }
+
+  .add > div {
+    width: min(100%, 11rem);
+  }
+
+  .add > button {
+    min-height: 2.25rem;
+  }
+
+  .items {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .item {
+    justify-content: space-between;
+    font-size: 0.8125rem;
+  }
+
+  .item .tools {
+    flex: none;
+  }
+
+  .entry {
+    min-width: 0;
+  }
+
+  .entry svg {
+    color: var(--muted);
+  }
+
+  .entry time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .entry small {
+    flex-shrink: 0;
+    max-width: 36%;
+  }
+
+  .picker {
+    max-height: min(40dvh, 22rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-1);
+    font-size: 0.8125rem;
+  }
+
+  .picker legend {
+    font-weight: 680;
+  }
+
+  .check {
+    min-height: 2rem;
+    padding: var(--space-1);
+    border-radius: var(--radius-s);
+    cursor: pointer;
+  }
+
+  .check:hover {
+    background: var(--muted-surface);
+  }
+
+  .check:has(:checked) {
+    background: var(--accent-soft);
+  }
+
+  .check input {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    accent-color: var(--accent-fill);
+  }
+
+  .empty {
+    flex-direction: column;
+    justify-content: center;
+    padding-block: var(--space-4);
+    color: var(--muted);
+    text-align: center;
+  }
+}

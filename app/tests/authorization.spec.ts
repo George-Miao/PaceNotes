@@ -188,6 +188,7 @@ test("credentials protect external reads, expire on revocation, and never replac
     ).json();
     expect(read.result.snapshot.id).toBe(trip);
     // The first sync can deliver the dates before the signed-in planner mounts.
+    const lastStopId = randomUUID();
     for (const day of ["01", "03", "05", "07", "14"]) {
       const created = await (
         await rpc(
@@ -196,7 +197,7 @@ test("credentials protect external reads, expire on revocation, and never replac
           {
             idempotencyKey: randomUUID(),
             item: {
-              id: randomUUID(),
+              id: day === "14" ? lastStopId : randomUUID(),
               type: "note",
               title: `Itinerary day ${day}`,
               dayId: `2027-05-${day}`,
@@ -294,6 +295,42 @@ test("credentials protect external reads, expire on revocation, and never replac
     ]);
     await expect(page.getByRole("heading", { name: "Recent trips" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Create trip" })).toHaveCount(0);
+
+    const readOptions = async () =>
+      (await (await rpc(key, "trip.read", { select: { kind: "alternatives" } }, trip)).json())
+        .result;
+    let options = await readOptions();
+    for (const change of [
+      {
+        kind: "create",
+        id: "final-day",
+        name: "Final day",
+        dayId: "2027-05-14",
+        optionId: "tour",
+        optionName: "Tour",
+        itemIds: [lastStopId],
+      },
+      {
+        kind: "addOption",
+        choiceId: "final-day",
+        optionId: "late",
+        name: "Later tour",
+        copyFromId: "tour",
+      },
+      {
+        kind: "addOption",
+        choiceId: "final-day",
+        optionId: "rest",
+        name: "Rest",
+        note: "Meet back at the hotel.",
+      },
+    ]) {
+      const updated = await (
+        await rpc(key, "alternatives.update", { expected: options.version, change }, trip)
+      ).json();
+      expect(updated.error).toBeUndefined();
+      options = updated.result;
+    }
     await page.goto(
       `${origin}/auth/login?returnTo=${encodeURIComponent(new URL(tripUrl).pathname)}`,
     );
@@ -305,7 +342,18 @@ test("credentials protect external reads, expire on revocation, and never replac
     await openSettings.click();
     await expect(visible).toBeEnabled();
     await expect(visible).not.toBeChecked();
-    await expect(visible).toHaveAccessibleDescription("");
+    await expect(visible).toHaveAccessibleDescription(
+      "Anyone with the link can view all options and their notes.",
+    );
+    const end = settings.getByLabel("End", { exact: true });
+    await end.fill("2027-05-13");
+    const impact = settings.getByRole("status").filter({ hasText: "Affected options" });
+    // Both options lose their placement, but they share a single inbox item.
+    await expect(impact).toContainText("Days removed: 1. Items moving to Places to visit: 1.");
+    await expect(impact).toContainText("Final day: Tour");
+    await expect(impact).toContainText("Final day: Later tour");
+    await end.fill("2027-05-14");
+    await expect(impact).toHaveCount(0);
     await visible.check();
     let discardPrompt = "";
     page.once("dialog", (dialog) => {
@@ -339,12 +387,55 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
       expect((await visitor.content()).includes("Private member record")).toBe(false);
       expect((await http.get("/mcp")).status()).toBe(401);
+
+      const lastStop = visitor.getByText("Itinerary day 14", { exact: true });
+      await expect(lastStop).toBeVisible();
+      await visitor.getByRole("button", { name: "Final day: Tour", exact: true }).click();
+      await visitor.getByRole("menuitem", { name: "Rest", exact: true }).click();
+      await expect(visitor.getByText("Meet back at the hotel.")).toBeVisible();
+      await expect(lastStop).toHaveCount(0);
+      const rest = visitor.getByRole("button", { name: "Final day: Rest", exact: true });
+      await expect(rest).toBeVisible();
+      await expect(visitor.getByRole("button", { name: "Select for trip" })).toHaveCount(0);
+      await visitor.getByRole("button", { name: "Alternatives", exact: true }).click();
+      const list = visitor.getByRole("dialog", { name: "Alternatives" });
+      await expect(list).toBeVisible();
+      await expect(list.getByRole("button", { name: "Add alternative" })).toHaveCount(0);
+      await list.getByRole("button", { name: "Compare routes" }).click();
+      const compare = visitor.getByRole("dialog", { name: "Compare routes" });
+      await expect(compare.getByText("Meet back at the hotel.")).toBeVisible();
+      await expect(compare.getByText("Itinerary day 14", { exact: true })).toHaveCount(2);
+      await expect(compare.getByRole("button", { name: "Select for trip" })).toHaveCount(0);
+      await expect(compare.getByRole("button", { name: "Show route 1 on the map" })).toBeDisabled();
+      // A tab switch revokes the displayed projection until the permission check succeeds.
+      await visitor.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(compare).toHaveCount(0);
+      await expect(rest).toBeVisible();
+      const shared = await readOptions();
+      expect(shared.choices[0].selectedId).toBe("tour");
+
+      const selection = await (
+        await rpc(
+          key,
+          "alternatives.update",
+          { expected: shared.version, change: { kind: "select", optionId: "late" } },
+          trip,
+        )
+      ).json();
+      expect(selection.error).toBeUndefined();
+      const follow = visitor.getByRole("button", { name: "Show route", exact: true });
+      await expect(follow).toBeVisible();
+      await expect(rest).toBeVisible();
+      await follow.click();
+      await expect(visitor.getByRole("button", { name: "Final day: Later tour" })).toBeVisible();
+      await expect(lastStop).toBeVisible();
       await openSettings.click();
       await expect(settings.getByLabel("Trip time zone")).toHaveValue("Europe/Paris");
       await expect(visible).toBeChecked();
       await visible.uncheck();
       await visitor.reload();
       await expect(itinerary.first()).toBeVisible();
+      await expect(lastStop).toBeVisible();
       await save.click();
       await expect(settings).toHaveCount(0);
       await expect(itinerary).toHaveCount(0, { timeout: 20_000 });

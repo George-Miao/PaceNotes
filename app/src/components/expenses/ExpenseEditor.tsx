@@ -18,6 +18,7 @@ import {
   splitRemainingShares,
 } from "~/features/expense/money";
 import type { GooglePlaceView } from "~/features/google/google";
+import { optionOwners } from "~/features/trip/alternatives";
 import { useTripText, useUiLanguage } from "~/features/trip/language";
 import type { TripSnapshot } from "~/features/trip/model";
 import { CurrencyAmountInput } from "./CurrencyAmountInput";
@@ -94,7 +95,9 @@ function initialExpenseDraft(
       : initialItemId
         ? (snapshot.items[initialItemId]?.dayId ?? null)
         : null,
-    followsItemDate: expense?.followsItemDate ?? Boolean(initialItemId),
+    followsItemDate:
+      expense?.followsItemDate ??
+      Boolean(initialItemId && !optionOwners(snapshot.choices ?? [], initialItemId).length),
   };
 }
 
@@ -529,7 +532,9 @@ export function ExpenseEditor({
                             item?.place ? places.get(item.place.placeId) : undefined,
                           )
                         : draft.category,
-                    followsItemDate: Boolean(itemId),
+                    followsItemDate: Boolean(
+                      itemId && !optionOwners(snapshot.choices ?? [], itemId).length,
+                    ),
                     date: itemId
                       ? (item?.dayId ?? null)
                       : draft.followsItemDate
@@ -539,7 +544,7 @@ export function ExpenseEditor({
                 }}
               />
             </div>
-            {draft.itemId ? (
+            {draft.itemId && !optionOwners(snapshot.choices ?? [], draft.itemId).length ? (
               <label className={`${styles.checkbox} ${styles.followDate}`}>
                 <input
                   type="checkbox"

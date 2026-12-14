@@ -9,6 +9,7 @@ import { convertExpense } from "~/features/expense/exchange.functions";
 import type { Expense } from "~/features/expense/model";
 import { currencyDigits, formatMoney, revalueAtRate, toMinor } from "~/features/expense/money";
 import type { GooglePlaceView } from "~/features/google/google";
+import { optionOwners } from "~/features/trip/alternatives";
 import { useTripText } from "~/features/trip/language";
 import type { TripSnapshot } from "~/features/trip/model";
 import { CurrencyAmountInput } from "./CurrencyAmountInput";
@@ -120,7 +121,7 @@ export function ExpenseCostControl({
             split: { kind: "payer" },
             itemId,
             date,
-            followsItemDate: true,
+            followsItemDate: !optionOwners(snapshot.choices ?? [], itemId).length,
             conversion,
           };
       upsertExpense(document, next, snapshot.currency);

@@ -986,9 +986,6 @@
     display: none;
   }
 
-  .calendar-mobile-itinerary {
-    display: none;
-  }
   .planner-body {
     position: relative;
     display: grid;

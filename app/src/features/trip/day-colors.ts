@@ -1,8 +1,14 @@
+const alternativeColors = new Map<string, string>();
 const dayColors = Array.from({ length: 30 }, (_, index) => {
   const hue = (201 + index * 137.508) % 360;
   const background = hslToHex(hue, 0.82, 0.48);
+  alternativeColors.set(background, hslToHex(hue, 0.35, 0.36));
   return { background, text: contrastText(background) };
 });
+
+export function alternativeDayColor(background: string): string {
+  return alternativeColors.get(background) ?? background;
+}
 
 export function dayColor(index: number): { background: string; text: string } {
   return dayColors[index % dayColors.length] ?? { background: "#007bb8", text: "#ffffff" };

@@ -7,6 +7,7 @@ import {
 import { createTripText } from "~/features/trip/language";
 import {
   type CalendarStartHour,
+  type ItineraryItem,
   resolveLocalTime,
   type TripItem,
   type TripLanguage,
@@ -15,7 +16,7 @@ import {
 type Interval = { start: number; end: number; title: string };
 
 export function buildScheduleWarnings(
-  items: TripItem[],
+  items: ItineraryItem[],
   legs: RouteLeg[],
   date: string,
   timeZone: string,
@@ -43,8 +44,9 @@ export function buildScheduleWarnings(
     }
     if (previous && previous.end > start)
       add(item.id, text("overlapsItem", { title: previous.title }));
-    previous = { start, end: start + item.durationMinutes, title: item.title };
-    intervals?.set(item.id, previous);
+    const interval = { start, end: start + item.durationMinutes, title: item.title };
+    if (!previous || interval.end >= previous.end) previous = interval;
+    intervals?.set(item.id, interval);
   }
   for (const leg of legs) {
     if (leg.durationMinutes === null) continue;

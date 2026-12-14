@@ -7,8 +7,10 @@ import styles from "./Calendar.module.css";
 export function NoteStack({
   notes,
   onSelect,
+  optionNames,
 }: {
   notes: readonly TripItem[];
+  optionNames: ReadonlyMap<string, string>;
   onSelect: (item: TripItem) => void;
 }) {
   if (notes.length === 0) return null;
@@ -23,6 +25,7 @@ export function NoteStack({
             draggable
             key={note.id}
             aria-label={note.title}
+            data-option={optionNames.get(note.id)}
             aria-describedby={tooltipId}
             onClick={(event) => {
               event.stopPropagation();
@@ -34,6 +37,7 @@ export function NoteStack({
           >
             <Icon icon={stickyNoteIcon} />
             <span className={styles.noteTooltip} id={tooltipId} role="tooltip">
+              {optionNames.has(note.id) ? `${optionNames.get(note.id)}: ` : null}
               {tooltip}
             </span>
           </button>

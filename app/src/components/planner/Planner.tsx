@@ -4,6 +4,7 @@ import calendarIcon from "@iconify-icons/lucide/calendar";
 import calendarDeleteIcon from "@iconify-icons/lucide/calendar-x-2";
 import coinsIcon from "@iconify-icons/lucide/coins";
 import eyeIcon from "@iconify-icons/lucide/eye";
+import branchIcon from "@iconify-icons/lucide/git-fork";
 import listIcon from "@iconify-icons/lucide/list";
 import mapIcon from "@iconify-icons/lucide/map";
 import mapPinIcon from "@iconify-icons/lucide/map-pin";
@@ -20,6 +21,18 @@ import userIcon from "@iconify-icons/lucide/user";
 import usersIcon from "@iconify-icons/lucide/users";
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type AlternativeActions,
+  type AlternativePanel,
+  ChoiceNotice,
+  ChoiceSelector,
+} from "~/components/alternatives/AlternativeControls";
+import scopeStyles from "~/components/alternatives/EntryScope.module.css";
+import {
+  noChoices,
+  selectorsForDay,
+  useAlternatives,
+} from "~/components/alternatives/useAlternatives";
 import { PlaceSearch } from "~/components/places/PlaceSearch";
 import { TripmateJoinDialog } from "~/components/tripmates/TripmateJoinDialog";
 import { Brand } from "~/components/ui/Brand";
@@ -30,6 +43,7 @@ import {
   addTripDay,
   addTripItem,
   addTripItemWithNextTravelMode,
+  applyAlternativeChange,
   applyCalendarItemChange,
   applyCalendarItemChanges,
   type CalendarItemChange,
@@ -39,6 +53,7 @@ import {
   readTripDocument,
   removeTripItem,
   scheduleTripItem,
+  selectTripRoute,
   setTripField,
   setTripOrder,
   setTripSettings,
@@ -60,6 +75,17 @@ import { buildDayRouteExport, type DayRouteExportReason } from "~/features/googl
 import { useGooglePlaceViews } from "~/features/google/use-place-views";
 import { useTripTitle } from "~/features/google/use-trip-title";
 import type { MapStop, RouteLeg } from "~/features/routing/route-legs";
+import {
+  activeChoices,
+  choiceDays,
+  itemsInOrder,
+  optionOwners,
+  placedItem,
+  projectTrip,
+  rangeImpact,
+  selectOption,
+  type TripChoice,
+} from "~/features/trip/alternatives";
 import { preferredUiLanguage, uiLanguageStorageKey } from "~/features/trip/browser-language";
 import { calendarOrder } from "~/features/trip/calendar-layout";
 import { buildDayPlans } from "~/features/trip/day-plan";
@@ -68,7 +94,7 @@ import {
   effectiveTripLanguage,
   itemForCreate,
   itemTimeIssue,
-  type LocalTimeError,
+  LocalTimeError,
   type Lodging,
   lodgingForDates,
   reorder,
@@ -86,7 +112,7 @@ import { deleteTrip } from "~/features/trip/trip.functions";
 import { DayAddControl, type DayAddItemType } from "./DayAddControl";
 import { DayLabel } from "./DayLabel";
 import { ItemEditorSkeleton } from "./ItemEditorSkeleton";
-import { ItineraryDragArea, type ItineraryDrop, ItineraryList } from "./ItineraryList";
+import type { ItineraryDrop } from "./ItineraryList";
 import { PanelResizer, useSheetResize, type ViewMode } from "./PanelResizer";
 import { PlannerHeaderActions } from "./PlannerHeaderActions";
 import { buildRouteStops, placeReferences, usePlannerRoutes } from "./planner-routes";
@@ -99,6 +125,15 @@ const noWarnings = new Map<string, string[]>();
 const emptyItems: TripItem[] = [];
 const emptyLegs: RouteLeg[] = [];
 const emptyStops: MapStop[] = [];
+const AlternativeManager = lazy(() => import("~/components/alternatives/AlternativeManager"));
+const AlternativeComparison = lazy(() => import("~/components/alternatives/AlternativeComparison"));
+// Calendar and expense links do not need the itinerary drag and drop runtime.
+const ItineraryDragArea = lazy(() =>
+  import("./ItineraryList").then(({ ItineraryDragArea }) => ({ default: ItineraryDragArea })),
+);
+const ItineraryList = lazy(() =>
+  import("./ItineraryList").then(({ ItineraryList }) => ({ default: ItineraryList })),
+);
 const Calendar = lazy(() =>
   import("~/components/calendar/Calendar").then(({ Calendar }) => ({ default: Calendar })),
 );
@@ -143,16 +178,41 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
   const navigate = useNavigate();
   const {
     document,
-    snapshot,
+    snapshot: canonicalSnapshot,
     syncState,
     hasSynced,
     collaborators,
     setPresenceIdentity,
-    undo,
-    redo,
+    undo: undoEdit,
+    redo: redoEdit,
     canUndo,
     canRedo,
   } = useTripDocument(tripId, signedIn);
+  const choices = canonicalSnapshot.choices ?? noChoices;
+  const {
+    displayed,
+    show,
+    selected: selectShared,
+    local,
+    changed,
+    showSelected,
+  } = useAlternatives(choices);
+  const [panel, setPanel] = useState<AlternativePanel | null>(null);
+  const [alternativeError, setAlternativeError] = useState<
+    "alternativeFailure" | "alternativeLimit" | "alternativeReservationTime" | null
+  >(null);
+  const { snapshot, owners } = useMemo(() => {
+    const owners = new Map<string, string>();
+    return { snapshot: projectTrip(canonicalSnapshot, displayed, owners), owners };
+  }, [canonicalSnapshot, displayed]);
+  const undo = useCallback(() => {
+    undoEdit();
+    local(readTripDocument(document).choices ?? noChoices);
+  }, [document, local, undoEdit]);
+  const redo = useCallback(() => {
+    redoEdit();
+    local(readTripDocument(document).choices ?? noChoices);
+  }, [document, local, redoEdit]);
   const [opened, setOpened] = useState(false);
   const paused = signedIn && !hasSynced;
   const pausedRef = useRef(paused);
@@ -179,6 +239,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
   const [creation, setCreation] = useState<{
     dayId: string;
     anchor: "day" | "top";
+    optionId?: string;
     type: "place" | "reservation" | "lodging";
     token: number;
     startTime: string;
@@ -399,13 +460,39 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     };
   }, [creation, cancelCreation, paused, timePrompt]);
 
-  const orderedItems = useMemo(
-    () =>
-      snapshot.order
-        .map((id) => snapshot.items[id])
-        .filter((item): item is TripItem => Boolean(item)),
-    [snapshot.items, snapshot.order],
+  const orderedItems = useMemo(() => itemsInOrder(snapshot), [snapshot]);
+  const allItems = useMemo(
+    () => (canonicalSnapshot === snapshot ? orderedItems : itemsInOrder(canonicalSnapshot)),
+    [canonicalSnapshot, snapshot, orderedItems],
   );
+  const ledger = useMemo(() => {
+    if (!choices.length) return snapshot;
+    const items = { ...canonicalSnapshot.items, ...snapshot.items };
+    for (const choice of choices)
+      for (const option of choice.options)
+        for (const p of option.placements) {
+          const item = items[p.itemId];
+          if (item && !item.dayId) items[p.itemId] = placedItem(item, p);
+        }
+    return { ...canonicalSnapshot, items };
+  }, [choices, canonicalSnapshot, snapshot]);
+  const options = useMemo(
+    () =>
+      new Map(
+        choices.flatMap((choice) => choice.options.map((option) => [option.id, option] as const)),
+      ),
+    [choices],
+  );
+  const optionNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const [id, optionId] of owners) {
+      const option = options.get(optionId);
+      if (option) names.set(id, option.name);
+    }
+    return names;
+  }, [owners, options]);
+  const selectedOwner = selectedId ? owners.get(selectedId) : undefined;
+  const selectedOption = selectedOwner ? options.get(selectedOwner) : undefined;
   const selected = selectedId ? (snapshot.items[selectedId] ?? null) : null;
   const editorLodgingDate =
     selected?.type === "lodging" && editorDay && editorBoundary
@@ -440,10 +527,10 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
   const placeIds = useMemo(
     () => [
       snapshot.destination.placeId,
-      ...orderedItems.flatMap(placeReferences),
+      ...allItems.flatMap(placeReferences),
       ...(selected ? placeReferences(selected) : []),
     ],
-    [orderedItems, selected, snapshot.destination.placeId],
+    [allItems, selected, snapshot.destination.placeId],
   );
   const { places: placeViews, error: placeViewError } = useGooglePlaceViews(placeIds, tripLanguage);
   useTripCurrency(document, snapshot, placeViews, paused);
@@ -524,11 +611,108 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     setMapPlaceId(placeId);
     if (placeId || snapshot.items[id]?.type === "transport") setView("split");
   };
+  const readDisplayed = () => projectTrip(readTripDocument(document), displayed);
+  const dismissItem = () => {
+    closeEditor();
+    cancelCreation();
+  };
+  const openAlternative = (next: AlternativePanel) => {
+    dismissItem();
+    setPanel(next);
+  };
+  const changeRoute: AlternativeActions["show"] = (next) => {
+    dismissItem();
+    show(next);
+  };
+  const changeAlternative: NonNullable<AlternativeActions["change"]> = (change) => {
+    if (pausedRef.current) return false;
+    try {
+      if (change.kind === "select") {
+        selectShared(selectTripRoute(document, change.optionIds));
+        return true;
+      }
+      applyAlternativeChange(document, change);
+      if (change.kind === "removeOption" || change.kind === "collapse")
+        local(readTripDocument(document).choices ?? noChoices);
+      return true;
+    } catch (error) {
+      if (error instanceof LocalTimeError && change.kind === "assign") {
+        setTimePrompt({
+          issue: error,
+          snapshot,
+          choose: (timeChoice) => changeAlternative({ ...change, timeChoice }),
+        });
+        return error.offsets ? undefined : false;
+      }
+      if (!(error instanceof RangeError)) throw error;
+      setAlternativeError(
+        change.kind === "assign" && change.newId && canonicalSnapshot.order.length >= 500
+          ? "alternativeLimit"
+          : "alternativeFailure",
+      );
+      return false;
+    }
+  };
+  const deleteEverywhere = (item: TripItem) => {
+    const names = choices.flatMap((choice) =>
+      choice.options
+        .filter((option) => option.placements.some((p) => p.itemId === item.id))
+        .map((option) => `${choice.name}: ${option.name}`),
+    );
+    if (
+      !confirm(
+        names.length
+          ? text("alternativeDeleteConfirm", { options: names.join(", ") })
+          : text("deleteItem", { title: itemTitle(item, placeViews) }),
+      )
+    )
+      return;
+    removeTripItem(document, item.id);
+    if (selectedId === item.id) closeEditor();
+  };
+  const removeItem = (item: TripItem) => {
+    const optionId = owners.get(item.id);
+    if (!optionId) return deleteEverywhere(item);
+    changeAlternative({ kind: "remove", optionId, itemId: item.id });
+    if (selectedId === item.id) closeEditor();
+  };
   const renderEditor = () =>
     selected ? (
       <Suspense fallback={<ItemEditorSkeleton item={selected} />}>
         <ItemEditor
-          key={`${selected.id}:${editorLodgingDate ?? ""}`}
+          key={`${selected.id}:${editorLodgingDate ?? ""}:${selectedOwner ?? ""}`}
+          scope={
+            choices.length ? (
+              <div className={scopeStyles.scope}>
+                <strong>
+                  {selectedOption
+                    ? text("alternativeSchedule", { option: selectedOption.name })
+                    : text("alternativeAll")}
+                </strong>
+                {selectedOwner ? (
+                  <>
+                    {optionOwners(choices, selected.id).length > 1 ? (
+                      <span>{text("alternativeShared")}</span>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => removeItem(selected)}
+                    >
+                      {text("alternativeRemove")}
+                    </button>
+                    <button
+                      type="button"
+                      className={`ghost-button ${scopeStyles.delete}`}
+                      onClick={() => deleteEverywhere(selected)}
+                    >
+                      {text("alternativeDelete")}
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            ) : null
+          }
           item={selected}
           days={snapshot.days}
           timeZone={snapshot.timeZone}
@@ -540,7 +724,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
           }
           costControl={{
             document,
-            snapshot,
+            snapshot: ledger,
             places: placeViews,
             itemId: selected.id,
             entryLabel: itemTitle(selected, placeViews),
@@ -548,9 +732,27 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
           }}
           onSave={(patch) => {
             if (pausedRef.current) return;
-            updateTripItem(document, selected.id, patch);
+            if (selectedOwner) {
+              const latest = readTripDocument(document);
+              if (
+                !optionOwners(latest.choices ?? noChoices, selected.id).some(
+                  (option) => option.id === selectedOwner,
+                )
+              )
+                return;
+            }
+            try {
+              updateTripItem(document, selected.id, patch, displayed);
+            } catch (error) {
+              if (!(error instanceof RangeError)) throw error;
+              setAlternativeError(
+                patch.type === "reservation" ? "alternativeReservationTime" : "alternativeFailure",
+              );
+              closeEditor();
+              return;
+            }
             if (Object.hasOwn(patch, "dayId")) {
-              const dayId = readTripDocument(document).items[selected.id]?.dayId ?? null;
+              const dayId = readDisplayed().items[selected.id]?.dayId ?? null;
               setEditorDay(dayId);
               if (dayId) setActiveDay(dayId);
             }
@@ -596,16 +798,16 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     const next = snapshot.order.map((id) => (visibleIds.has(id) ? (changed[cursor++] ?? id) : id));
     const moved = changedItems[destination];
     if (!moved?.startTime || !moved.dayId) {
-      setTripOrder(document, next);
+      setTripOrder(document, next, displayed);
       return;
     }
     const startTime = timeForPosition(changedItems, destination, snapshot.calendarStartHour);
     if (startTime === moved.startTime) {
-      setTripOrder(document, next);
+      setTripOrder(document, next, displayed);
       return;
     }
     schedule({ ...moved, startTime, timeChoice: null }, (resolved) => {
-      scheduleTripItem(document, moved.id, startTime, next, resolved.timeChoice);
+      scheduleTripItem(document, moved.id, startTime, next, resolved.timeChoice, displayed);
     });
   };
   const applyDayDrop = ({
@@ -630,6 +832,10 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     }
     const moved = sourceItems[sourceIndex];
     if (!moved || moved.id !== itemId) return;
+    if (!destination && owners.has(moved.id)) {
+      removeItem(moved);
+      return;
+    }
     if (moved.type === "reservation" && !destination) return;
     const withMoved = destinationItems.toSpliced(destinationIndex, 0, moved);
     const next = snapshot.order.filter((id) => id !== moved.id);
@@ -667,6 +873,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
         next,
         placedTravelMode,
         resolved.timeChoice,
+        displayed,
       );
     });
   };
@@ -677,7 +884,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     const prepareNext = (): { clamped: boolean } => {
       const change = changes[mutations.length];
       if (!change) {
-        const result = applyCalendarItemChanges(document, mutations, working.order);
+        const result = applyCalendarItemChanges(document, mutations, working.order, displayed);
         const first = changes[0];
         if (first) selectCalendarDay(first.dayId);
         return result;
@@ -705,18 +912,28 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
   };
   const changeCalendarItem = (change: CalendarChange) => changeCalendarItems([change]);
   const makeCalendarItemFlexible = (item: TripItem) => {
-    applyCalendarItemChange(document, {
-      id: item.id,
-      patch: { startTime: null, durationMinutes: 0, timeChoice: null },
-    });
+    applyCalendarItemChange(
+      document,
+      {
+        id: item.id,
+        patch: { startTime: null, durationMinutes: 0, timeChoice: null },
+      },
+      displayed,
+    );
   };
   const duplicateCalendarItem = (item: TripItem) => {
-    const latest = readTripDocument(document);
+    const latest = readDisplayed();
     const source = latest.items[item.id];
     if (!source) return;
     const sourceIndex = latest.order.indexOf(source.id);
     schedule({ ...source, id: crypto.randomUUID() }, (resolved) => {
-      addTripItem(document, resolved, sourceIndex < 0 ? undefined : sourceIndex + 1);
+      addTripItem(
+        document,
+        resolved,
+        sourceIndex < 0 ? undefined : sourceIndex + 1,
+        displayed,
+        owners.get(item.id),
+      );
     });
   };
   const moveCalendarNote = (noteId: string, dayId: string, afterItemId: string | null) => {
@@ -730,22 +947,30 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
         ? firstDayIndex
         : next.length;
     next.splice(insertion, 0, noteId);
-    applyCalendarItemChange(document, {
-      id: noteId,
-      patch: { dayId, startTime: null, durationMinutes: 0 },
-      order: next,
-    });
+    applyCalendarItemChange(
+      document,
+      {
+        id: noteId,
+        patch: { dayId, startTime: null, durationMinutes: 0 },
+        order: next,
+      },
+      displayed,
+    );
     selectCalendarDay(dayId);
   };
   const changeCalendarLodging = (item: TripItem, lodging: Lodging) => {
     const dayId = lodging.startDate;
     return (
       schedule({ ...item, dayId, lodging, startTime: null, timeChoice: null }, (resolved) => {
-        const result = applyCalendarItemChange(document, {
-          id: item.id,
-          patch: { dayId, startTime: null, lodging, timeChoice: resolved.timeChoice ?? null },
-          extendThrough: lodging.endDate,
-        });
+        const result = applyCalendarItemChange(
+          document,
+          {
+            id: item.id,
+            patch: { dayId, startTime: null, lodging, timeChoice: resolved.timeChoice ?? null },
+            extendThrough: lodging.endDate,
+          },
+          displayed,
+        );
         selectCalendarDay(dayId);
         return result;
       }) ?? { clamped: false }
@@ -774,6 +999,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     startTime = "",
     toggle = true,
     anchor: "day" | "top" = "day",
+    optionId?: string,
   ) => {
     closeEditor();
     setNavigationDay(null);
@@ -794,18 +1020,24 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
             token,
             anchor,
             startTime,
+            ...(optionId ? { optionId } : {}),
             checkInDate: dayId,
             checkOutDate: addDateDays(dayId, 1),
           },
     );
   };
-  const addTypedItem = (type: "note" | "transport", dayId: string, startTime = "") => {
+  const addTypedItem = (
+    type: "note" | "transport",
+    dayId: string,
+    startTime = "",
+    optionId?: string,
+  ) => {
     const item = itemForCreate(type, dayId, {
       travelMode: snapshot.defaultTravelMode,
       ...(startTime ? { startTime } : {}),
     });
     schedule(item, (resolved) => {
-      addTripItem(document, resolved);
+      addTripItem(document, resolved, undefined, displayed, optionId);
       closeEditor();
       setNavigationDay(null);
       setActiveDay(dayId);
@@ -836,6 +1068,40 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     }
     beginPlace(type, dayId, startTime ?? "", false);
   };
+  const actions: AlternativeActions = {
+    choices,
+    displayed,
+    show: changeRoute,
+    open: openAlternative,
+    change: changeAlternative,
+    add: (optionId, dayId, type) => {
+      setPanel(null);
+      if (type === "note" || type === "transport") addTypedItem(type, dayId, "", optionId);
+      else beginPlace(type, dayId, "", false, "day", optionId);
+    },
+  };
+  const renderSelectors = (group: TripChoice[] | undefined, dayId: string, compact = false) =>
+    group?.map((choice) => (
+      <ChoiceSelector
+        key={choice.id}
+        actions={actions}
+        choice={choice}
+        dayId={dayId}
+        compact={compact}
+      />
+    ));
+  const calendarSelectors = new Map<string, React.ReactNode>();
+  if (plannerContent === "calendar" && choices.length) {
+    const byDay = new Map<string, TripChoice[]>();
+    for (const choice of activeChoices(choices, displayed)) {
+      for (const day of choiceDays(choices, choice.id)) {
+        const group = byDay.get(day);
+        if (group) group.push(choice);
+        else byDay.set(day, [choice]);
+      }
+    }
+    for (const [day, group] of byDay) calendarSelectors.set(day, renderSelectors(group, day, true));
+  }
   const addPlace = async (place: GooglePlaceSelection) => {
     if (!creation) return;
     const target = creation;
@@ -868,9 +1134,9 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     });
     if (creationType !== "place") {
       schedule(item, (resolved) => {
-        addTripItem(document, resolved);
+        addTripItem(document, resolved, undefined, displayed, target.optionId);
         finishCreation();
-        if (resolved.lodging && readTripDocument(document).items[resolved.id]?.dayId === null) {
+        if (resolved.lodging && readDisplayed().items[resolved.id]?.dayId === null) {
           jumpToInbox();
         }
       });
@@ -908,8 +1174,12 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
       tripLanguage,
     );
     if (creationEpoch.current !== target.token) return;
-    const latestSnapshot = readTripDocument(document);
-    if (!latestSnapshot.days.some((day) => day.id === placementDay)) {
+    const latestSnapshot = readDisplayed();
+    if (
+      !latestSnapshot.days.some((day) => day.id === placementDay) ||
+      (target.optionId &&
+        !latestSnapshot.choices?.some((c) => c.options.some((o) => o.id === target.optionId)))
+    ) {
       finishCreation();
       return;
     }
@@ -979,7 +1249,18 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     const destinationIndex =
       beforeIndex >= 0 ? beforeIndex : lastDayIndex >= 0 ? lastDayIndex + 1 : latestOrder.length;
     schedule(placedItem, (resolved) => {
-      addTripItemWithNextTravelMode(document, resolved, nextTravelMode, destinationIndex);
+      const adjustedNext =
+        target.optionId && nextTravelMode && owners.get(nextTravelMode.id) !== target.optionId
+          ? null
+          : nextTravelMode;
+      addTripItemWithNextTravelMode(
+        document,
+        resolved,
+        adjustedNext,
+        destinationIndex,
+        displayed,
+        target.optionId,
+      );
       finishCreation();
     });
   };
@@ -990,7 +1271,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     } catch {
       // Adding the place still works when Google cannot resolve its coordinates.
     }
-    const latestSnapshot = readTripDocument(document);
+    const latestSnapshot = readDisplayed();
     const fallbackDay = latestSnapshot.days.some((day) => day.id === mapDestinationDay.current)
       ? mapDestinationDay.current
       : null;
@@ -1054,7 +1335,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
           )
         : latestSnapshot.defaultTravelMode,
     });
-    addTripItemWithNextTravelMode(document, item, nextTravelMode);
+    addTripItemWithNextTravelMode(document, item, nextTravelMode, undefined, displayed);
     if (destinationDay) jumpToDay(destinationDay);
     else jumpToInbox();
     setSelectedId(item.id);
@@ -1064,64 +1345,70 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     setView("split");
   };
   const removeMapPlaceFromDay = (itemId: string) => {
-    moveTripItem(document, itemId, null, null, snapshot.order);
+    const optionId = owners.get(itemId);
+    if (optionId) changeAlternative({ kind: "remove", itemId, optionId });
+    else
+      moveTripItem(document, itemId, null, null, snapshot.order, undefined, undefined, displayed);
     if (selectedId === itemId) closeEditor();
     else setMapPlaceId(null);
-  };
-  const removeItem = (item: TripItem) => {
-    if (!confirm(text("deleteItem", { title: itemTitle(item, placeViews) }))) return;
-    removeTripItem(document, item.id);
-    if (selectedId === item.id) closeEditor();
   };
   const renderCreationSearch = () => {
     if (!creation) return null;
     const target = creation;
+    const scope = target.optionId ? options.get(target.optionId) : null;
     return (
-      <PlaceSearch
-        title={
-          target.type === "place"
-            ? text("addPlace")
-            : target.type === "reservation"
-              ? text("addReservation")
-              : text("addLodging")
-        }
-        bias={placeViews.get(snapshot.destination.placeId)}
-        onAdd={addPlace}
-        {...(target.type === "reservation"
-          ? {
-              schedule: {
-                type: "reservation" as const,
-                date: target.dayId,
-                startTime: target.startTime,
-                onStartTimeChange: (startTime: string) =>
-                  setCreation((current) =>
-                    current?.token === target.token ? { ...current, startTime } : current,
-                  ),
-              },
-            }
-          : target.type === "lodging"
+      <>
+        {scope ? (
+          <strong className={scopeStyles.scope}>
+            {text("alternativeDayOnly", { option: scope.name })}
+          </strong>
+        ) : null}
+        <PlaceSearch
+          title={
+            target.type === "place"
+              ? text("addPlace")
+              : target.type === "reservation"
+                ? text("addReservation")
+                : text("addLodging")
+          }
+          bias={placeViews.get(snapshot.destination.placeId)}
+          onAdd={addPlace}
+          {...(target.type === "reservation"
             ? {
                 schedule: {
-                  type: "lodging" as const,
-                  checkInDate: target.checkInDate,
-                  checkOutDate: target.checkOutDate,
-                  onCheckInDateChange: (checkInDate: string) =>
-                    setCreation((current) => {
-                      if (current?.token !== target.token) return current;
-                      const checkOutDate =
-                        checkInDate && current.checkOutDate <= checkInDate
-                          ? addDateDays(checkInDate, 1)
-                          : current.checkOutDate;
-                      return { ...current, checkInDate, checkOutDate };
-                    }),
-                  onCheckOutDateChange: (checkOutDate: string) =>
+                  type: "reservation" as const,
+                  date: target.dayId,
+                  startTime: target.startTime,
+                  onStartTimeChange: (startTime: string) =>
                     setCreation((current) =>
-                      current?.token === target.token ? { ...current, checkOutDate } : current,
+                      current?.token === target.token ? { ...current, startTime } : current,
                     ),
                 },
               }
-            : {})}
-      />
+            : target.type === "lodging"
+              ? {
+                  schedule: {
+                    type: "lodging" as const,
+                    checkInDate: target.checkInDate,
+                    checkOutDate: target.checkOutDate,
+                    onCheckInDateChange: (checkInDate: string) =>
+                      setCreation((current) => {
+                        if (current?.token !== target.token) return current;
+                        const checkOutDate =
+                          checkInDate && current.checkOutDate <= checkInDate
+                            ? addDateDays(checkInDate, 1)
+                            : current.checkOutDate;
+                        return { ...current, checkInDate, checkOutDate };
+                      }),
+                    onCheckOutDateChange: (checkOutDate: string) =>
+                      setCreation((current) =>
+                        current?.token === target.token ? { ...current, checkOutDate } : current,
+                      ),
+                  },
+                }
+              : {})}
+        />
+      </>
     );
   };
   const share = async () => {
@@ -1138,14 +1425,24 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     await copyOrShare(title);
   };
   const removeDay = (dayId: string, count: number) => {
-    const dayIndex = snapshot.days.findIndex((day) => day.id === dayId);
+    const first = dayId === snapshot.startDate;
+    if (!first && dayId !== snapshot.endDate) return;
+    const neighbor = first ? snapshot.days[1] : snapshot.days.at(-2);
+    if (!neighbor) return;
+    const impact = rangeImpact(
+      canonicalSnapshot,
+      first ? neighbor.id : snapshot.startDate,
+      first ? snapshot.endDate : neighbor.id,
+    );
+    const message = text("deleteDayConfirm", { count: choices.length ? impact.inboxCount : count });
     if (
-      snapshot.days.length <= 1 ||
-      dayIndex < 0 ||
-      (dayIndex !== 0 && dayIndex !== snapshot.days.length - 1)
+      !confirm(
+        impact.options.length
+          ? `${message}\n${text("alternativeDayImpact", { options: impact.options.join(", ") })}`
+          : message,
+      )
     )
       return;
-    if (!confirm(text("deleteDayConfirm", { count }))) return;
     resetDayJump();
     cancelCreation();
     setAddMenuDay(null);
@@ -1309,6 +1606,11 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                     onClick: redo,
                   },
                   {
+                    label: text("alternatives"),
+                    icon: branchIcon,
+                    onClick: () => openAlternative({ kind: "list" }),
+                  },
+                  {
                     label: text("tripmates"),
                     icon: usersIcon,
                     disabled: !hasSynced || !identityLoaded || needsIdentity,
@@ -1338,6 +1640,14 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
           </header>
 
           <div className="planner-tabs">
+            {changed && choices.length ? (
+              <ChoiceNotice
+                show={() => {
+                  dismissItem();
+                  showSelected();
+                }}
+              />
+            ) : null}
             <nav className="date-tabs" aria-label={text("tripDates")}>
               {snapshot.days.map((day) => (
                 <button
@@ -1399,388 +1709,412 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
               >
                 <span />
               </button>
-              <div
-                ref={itineraryRef}
-                className="planner-scroll"
-                onScroll={trackVisibleDay}
-                onPointerDownCapture={(event) => {
-                  if (event.target === event.currentTarget) cancelDayJump();
-                }}
+              <Suspense
+                fallback={
+                  <div className="planner-loading">
+                    <span className="spinner" />
+                  </div>
+                }
               >
-                {plannerContent === "expenses" ? (
-                  <Suspense
-                    fallback={
-                      <div className="planner-loading">
-                        <span className="spinner" />
-                      </div>
-                    }
-                  >
-                    <ExpensesWorkspace
-                      document={document}
-                      snapshot={snapshot}
-                      places={placeViews}
-                      selectedFriendId={selectedFriendId}
-                      onOpenItem={(id) => {
-                        changePlannerContent("itinerary");
-                        const dayId = snapshot.items[id]?.dayId;
-                        if (dayId) jumpToDay(dayId, true);
-                        else jumpToInbox();
-                        selectItem(id, dayId ?? undefined);
-                      }}
-                      focusExpenseId={focusedExpenseId}
-                      onFocusExpense={setFocusedExpenseId}
-                    />
-                  </Suspense>
-                ) : null}
-                {plannerContent !== "expenses" ? (
-                  <>
-                    {plannerContent === "calendar" ? (
-                      <Suspense fallback={<span className="spinner" />}>
-                        <Calendar
-                          days={snapshot.days}
-                          orderedItems={orderedItems}
-                          legsByDay={routeLegs}
-                          places={placeViews}
-                          language={uiLanguage}
-                          calendarStartHour={snapshot.calendarStartHour}
-                          editor={renderEditor()}
-                          creationPanel={
-                            plannerContent === "calendar" && creation?.anchor === "day"
-                              ? renderCreationSearch()
-                              : null
-                          }
-                          focusRequest={calendarFocusRequest}
-                          selectedId={selectedId}
-                          onSelect={(item, dayId) =>
-                            selectItem(
-                              item.id,
-                              dayId ?? item.dayId ?? undefined,
-                              item.type === "lodging" && dayId ? "start" : null,
-                            )
-                          }
-                          onClearSelection={closeEditor}
-                          onChangeItems={changeCalendarItems}
-                          onChangeItem={changeCalendarItem}
-                          onMoveNote={moveCalendarNote}
-                          canReorderItem={canMoveCalendarItem}
-                          onReorderItem={moveCalendarItem}
-                          onDuplicateItem={duplicateCalendarItem}
-                          onMakeFlexible={makeCalendarItemFlexible}
-                          onDeleteItem={removeItem}
-                          onAddItem={addCalendarItem}
-                          onChangeLodging={changeCalendarLodging}
-                        />
-                      </Suspense>
-                    ) : null}
-                    <div
-                      className={plannerContent === "calendar" ? "calendar-mobile-itinerary" : ""}
+                <div
+                  ref={itineraryRef}
+                  className="planner-scroll"
+                  onScroll={trackVisibleDay}
+                  onPointerDownCapture={(event) => {
+                    if (event.target === event.currentTarget) cancelDayJump();
+                  }}
+                >
+                  {plannerContent === "expenses" ? (
+                    <Suspense
+                      fallback={
+                        <div className="planner-loading">
+                          <span className="spinner" />
+                        </div>
+                      }
                     >
-                      <ItineraryDragArea
-                        onDrop={applyDayDrop}
-                        onDragStateChange={setItineraryDragging}
-                      >
-                        <div className="planner-days">
-                          {dayPlans.map((plan, dayIndex) => {
-                            const dateLabel = longDate(plan.day.date, uiLanguage);
-                            const editing =
-                              selected && selected.dayId !== null && editorDay === plan.day.id;
-                            const rendered =
-                              itineraryDragging ||
-                              visibleDays.has(plan.day.id) ||
-                              plan.day.id === currentDay ||
-                              Boolean(editing);
-                            const count = plan.items.length + plan.start.length + plan.end.length;
-                            const itemCount =
-                              plan.items.length +
-                              new Set([...plan.start, ...plan.end].map((item) => item.id)).size;
-                            const dayOrder = rendered
-                              ? [
-                                  ...plan.start.map((item) => `${item.id}:start`),
-                                  ...plan.items.map((item) => item.id),
-                                  ...plan.end.map((item) => `${item.id}:end`),
-                                ]
-                              : [];
-                            const layout = `${count}:${editing ? selected.id : ""}:${
-                              creation?.dayId === plan.day.id ? creation.type : ""
-                            }`;
-                            const measured = dayHeights.current.get(plan.day.id);
-                            const height =
-                              measured?.layout === layout
-                                ? `${measured.height}px`
-                                : `${4.5 + 4 * count + (count ? 0 : 2)}rem`;
-                            const dayLegs = routeLegs.get(plan.day.id) ?? emptyLegs;
-                            const ownedRouteIds = new Set([
-                              ...plan.start.map((item) => `${item.id}:start`),
-                              ...plan.items.map((item) => item.id),
-                              ...plan.end.map((item) => `${item.id}:end`),
-                            ]);
-                            const firstItem = plan.items[0];
-                            const firstEnd = plan.end[0];
-                            const firstVisibleRouteId =
-                              firstItem?.id ?? (firstEnd ? `${firstEnd.id}:end` : null);
-                            const hasLeadingTransportLeg =
-                              firstVisibleRouteId !== null &&
-                              dayLegs.some(
-                                (leg) =>
-                                  leg.toId === firstVisibleRouteId &&
-                                  !ownedRouteIds.has(leg.fromId),
-                              );
-                            const dayRoute = buildDayRouteExport(
-                              routeData.exportStops.get(plan.day.id) ?? emptyStops,
-                              dayLegs,
+                      <ExpensesWorkspace
+                        document={document}
+                        snapshot={ledger}
+                        places={placeViews}
+                        selectedFriendId={selectedFriendId}
+                        onOpenItem={(id) => {
+                          changePlannerContent("itinerary");
+                          const hidden = !snapshot.items[id] && optionOwners(choices, id)[0];
+                          if (hidden) changeRoute(selectOption(choices, displayed, hidden.id));
+                          const dayId = ledger.items[id]?.dayId;
+                          if (dayId) jumpToDay(dayId, true);
+                          else jumpToInbox();
+                          selectItem(id, dayId ?? undefined);
+                        }}
+                        focusExpenseId={focusedExpenseId}
+                        onFocusExpense={setFocusedExpenseId}
+                      />
+                    </Suspense>
+                  ) : null}
+                  {plannerContent === "calendar" ? (
+                    <Suspense fallback={<span className="spinner" />}>
+                      <Calendar
+                        days={snapshot.days}
+                        optionNames={optionNames}
+                        daySelectors={calendarSelectors}
+                        orderedItems={orderedItems}
+                        legsByDay={routeLegs}
+                        places={placeViews}
+                        language={uiLanguage}
+                        calendarStartHour={snapshot.calendarStartHour}
+                        editor={renderEditor()}
+                        creationPanel={creation?.anchor === "day" ? renderCreationSearch() : null}
+                        focusRequest={calendarFocusRequest}
+                        selectedId={selectedId}
+                        onSelect={(item, dayId) =>
+                          selectItem(
+                            item.id,
+                            dayId ?? item.dayId ?? undefined,
+                            item.type === "lodging" && dayId ? "start" : null,
+                          )
+                        }
+                        onClearSelection={closeEditor}
+                        onChangeItems={changeCalendarItems}
+                        onChangeItem={changeCalendarItem}
+                        onMoveNote={moveCalendarNote}
+                        canReorderItem={canMoveCalendarItem}
+                        onReorderItem={moveCalendarItem}
+                        onDuplicateItem={duplicateCalendarItem}
+                        onMakeFlexible={makeCalendarItemFlexible}
+                        onDeleteItem={removeItem}
+                        onAddItem={addCalendarItem}
+                        onChangeLodging={changeCalendarLodging}
+                      />
+                    </Suspense>
+                  ) : null}
+                  {plannerContent === "itinerary" ? (
+                    <ItineraryDragArea
+                      onDrop={applyDayDrop}
+                      onDragStateChange={setItineraryDragging}
+                    >
+                      <div className="planner-days">
+                        {dayPlans.map((plan, dayIndex) => {
+                          const dateLabel = longDate(plan.day.date, uiLanguage);
+                          const editing =
+                            selected && selected.dayId !== null && editorDay === plan.day.id;
+                          const rendered =
+                            itineraryDragging ||
+                            visibleDays.has(plan.day.id) ||
+                            plan.day.id === currentDay ||
+                            Boolean(editing);
+                          const count = plan.items.length + plan.start.length + plan.end.length;
+                          const selectors =
+                            rendered && choices.length
+                              ? selectorsForDay(
+                                  [...plan.start, ...plan.items, ...plan.end],
+                                  plan.day.id,
+                                  choices,
+                                  displayed,
+                                  allItems,
+                                )
+                              : undefined;
+                          const before = (item: TripItem) =>
+                            renderSelectors(selectors?.get(item.id), plan.day.id);
+                          const itemCount =
+                            plan.items.length +
+                            new Set([...plan.start, ...plan.end].map((item) => item.id)).size;
+                          const dayOrder = rendered
+                            ? [
+                                ...plan.start.map((item) => `${item.id}:start`),
+                                ...plan.items.map((item) => item.id),
+                                ...plan.end.map((item) => `${item.id}:end`),
+                              ]
+                            : [];
+                          const layout = `${count}:${editing ? selected.id : ""}:${
+                            creation?.dayId === plan.day.id ? creation.type : ""
+                          }`;
+                          const measured = dayHeights.current.get(plan.day.id);
+                          const height =
+                            measured?.layout === layout
+                              ? `${measured.height}px`
+                              : `${4.5 + 4 * count + (count ? 0 : 2)}rem`;
+                          const dayLegs = routeLegs.get(plan.day.id) ?? emptyLegs;
+                          const ownedRouteIds = new Set([
+                            ...plan.start.map((item) => `${item.id}:start`),
+                            ...plan.items.map((item) => item.id),
+                            ...plan.end.map((item) => `${item.id}:end`),
+                          ]);
+                          const firstItem = plan.items[0];
+                          const firstEnd = plan.end[0];
+                          const firstVisibleRouteId =
+                            firstItem?.id ?? (firstEnd ? `${firstEnd.id}:end` : null);
+                          const hasLeadingTransportLeg =
+                            firstVisibleRouteId !== null &&
+                            dayLegs.some(
+                              (leg) =>
+                                leg.toId === firstVisibleRouteId && !ownedRouteIds.has(leg.fromId),
                             );
-                            const warnings =
-                              plan.day.id === activeRouteDay
-                                ? itemWarnings
-                                : rendered
-                                  ? buildScheduleWarnings(
-                                      plan.items,
-                                      dayLegs,
-                                      plan.day.date,
-                                      snapshot.timeZone,
-                                      uiLanguage,
-                                      snapshot.calendarStartHour,
-                                    )
-                                  : noWarnings;
-                            return (
-                              <section
-                                key={plan.day.id}
-                                id={`day-${plan.day.id}`}
-                                data-day-id={plan.day.id}
-                                data-rendered={rendered}
-                                data-layout={layout}
-                                className="day-section"
-                                style={{
-                                  minHeight: rendered ? undefined : height,
-                                }}
-                                aria-label={dateLabel}
-                              >
-                                <header className="day-heading">
-                                  <h2>
-                                    <DayLabel date={plan.day.date} index={dayIndex}>
-                                      {dateLabel}
-                                    </DayLabel>
-                                    {dayIndex < dayPlans.length - 1 && plan.end.length === 0 ? (
-                                      <small className="missing-lodging">
-                                        <Icon
-                                          className="missing-lodging-icon"
-                                          icon={triangleAlertIcon}
-                                          aria-hidden="true"
-                                        />
-                                        {text("noLodging")}
-                                      </small>
-                                    ) : null}
-                                  </h2>
-                                  <div className="day-actions">
-                                    <b>{itemCount}</b>
+                          const dayRoute = buildDayRouteExport(
+                            routeData.exportStops.get(plan.day.id) ?? emptyStops,
+                            dayLegs,
+                          );
+                          const warnings =
+                            plan.day.id === activeRouteDay
+                              ? itemWarnings
+                              : rendered
+                                ? buildScheduleWarnings(
+                                    plan.items,
+                                    dayLegs,
+                                    plan.day.date,
+                                    snapshot.timeZone,
+                                    uiLanguage,
+                                    snapshot.calendarStartHour,
+                                  )
+                                : noWarnings;
+                          return (
+                            <section
+                              key={plan.day.id}
+                              id={`day-${plan.day.id}`}
+                              data-day-id={plan.day.id}
+                              data-rendered={rendered}
+                              data-layout={layout}
+                              className="day-section"
+                              style={{
+                                minHeight: rendered ? undefined : height,
+                              }}
+                              aria-label={dateLabel}
+                            >
+                              <header className="day-heading">
+                                <h2>
+                                  <DayLabel date={plan.day.date} index={dayIndex}>
+                                    {dateLabel}
+                                  </DayLabel>
+                                  {dayIndex < dayPlans.length - 1 && plan.end.length === 0 ? (
+                                    <small className="missing-lodging">
+                                      <Icon
+                                        className="missing-lodging-icon"
+                                        icon={triangleAlertIcon}
+                                        aria-hidden="true"
+                                      />
+                                      {text("noLodging")}
+                                    </small>
+                                  ) : null}
+                                </h2>
+                                <div className="day-actions">
+                                  <b>{itemCount}</b>
+                                  <button
+                                    type="button"
+                                    className="icon-button day-map-focus"
+                                    aria-label={text("showDayRouteOnMap", { date: dateLabel })}
+                                    title={text("showDayRouteOnMap", { date: dateLabel })}
+                                    disabled={
+                                      (routeData.exportStops.get(plan.day.id)?.length ?? 0) === 0
+                                    }
+                                    onClick={() => focusDayRoute(plan.day.id)}
+                                  >
+                                    <Icon icon={eyeIcon} />
+                                  </button>
+                                  {dayRoute.url ? (
+                                    <a
+                                      className="icon-button day-route-export"
+                                      href={dayRoute.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      aria-label={text("openDayGoogleMaps")}
+                                    >
+                                      <Icon icon={routeIcon} />
+                                    </a>
+                                  ) : (
                                     <button
                                       type="button"
-                                      className="icon-button day-map-focus"
-                                      aria-label={text("showDayRouteOnMap", { date: dateLabel })}
-                                      title={text("showDayRouteOnMap", { date: dateLabel })}
-                                      disabled={
-                                        (routeData.exportStops.get(plan.day.id)?.length ?? 0) === 0
-                                      }
-                                      onClick={() => focusDayRoute(plan.day.id)}
+                                      className="icon-button day-route-export"
+                                      aria-disabled="true"
+                                      aria-label={dayRouteDisabledText(
+                                        uiLanguage,
+                                        dayRoute.reason ?? "routes-unavailable",
+                                      )}
                                     >
-                                      <Icon icon={eyeIcon} />
+                                      <Icon icon={routeIcon} />
                                     </button>
-                                    {dayRoute.url ? (
-                                      <a
-                                        className="icon-button day-route-export"
-                                        href={dayRoute.url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        aria-label={text("openDayGoogleMaps")}
-                                      >
-                                        <Icon icon={routeIcon} />
-                                      </a>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        className="icon-button day-route-export"
-                                        aria-disabled="true"
-                                        aria-label={dayRouteDisabledText(
-                                          uiLanguage,
-                                          dayRoute.reason ?? "routes-unavailable",
-                                        )}
-                                      >
-                                        <Icon icon={routeIcon} />
-                                      </button>
-                                    )}
-                                    {dayIndex === 0 ? (
-                                      <button
-                                        type="button"
-                                        className="icon-button"
-                                        aria-label={text("addDayBefore", { date: dateLabel })}
-                                        disabled={snapshot.days.length >= 30}
-                                        onClick={() => addDayAtEdge("before")}
-                                      >
-                                        <Icon icon={plusIcon} />
-                                      </button>
-                                    ) : null}
-                                    {dayIndex === snapshot.days.length - 1 ? (
-                                      <button
-                                        type="button"
-                                        className="icon-button"
-                                        aria-label={text("addDayAfter", { date: dateLabel })}
-                                        disabled={snapshot.days.length >= 30}
-                                        onClick={() => addDayAtEdge("after")}
-                                      >
-                                        <Icon icon={plusIcon} />
-                                      </button>
-                                    ) : null}
-                                    {dayIndex === 0 || dayIndex === snapshot.days.length - 1 ? (
-                                      <button
-                                        type="button"
-                                        className="icon-button danger-icon"
-                                        aria-label={text("deleteDay", { date: dateLabel })}
-                                        disabled={snapshot.days.length <= 1}
-                                        onClick={() => removeDay(plan.day.id, itemCount)}
-                                      >
-                                        <Icon icon={calendarDeleteIcon} />
-                                      </button>
-                                    ) : null}
-                                    <DayAddControl
-                                      dayLabel={dateLabel}
-                                      menuOpen={addMenuDay === plan.day.id}
-                                      onMenuOpenChange={(open) => {
-                                        setAddMenuDay(open ? plan.day.id : null);
-                                        if (open) cancelCreation();
-                                      }}
-                                      onPlace={() => beginPlace("place", plan.day.id)}
-                                      onAdd={(type) => addDayItem(type, plan.day.id)}
-                                    />
-                                  </div>
-                                </header>
-                                {plannerContent !== "calendar" &&
-                                creation?.anchor === "day" &&
-                                creation.dayId === plan.day.id
-                                  ? renderCreationSearch()
-                                  : null}
-                                {rendered ? (
-                                  <>
-                                    <ItineraryList
-                                      droppableId={`day:${plan.day.id}:start`}
-                                      boundary="start"
-                                      endpointMode={
-                                        routeData.predecessorDayIds.has(plan.day.id)
-                                          ? hasLeadingTransportLeg
-                                            ? "transport"
-                                            : "loose"
-                                          : null
-                                      }
-                                      boundaryDate={plan.day.date}
-                                      items={plan.start}
-                                      order={dayOrder}
-                                      places={placeViews}
-                                      legs={dayLegs}
-                                      distanceUnit={snapshot.distanceUnit}
-                                      warnings={noWarnings}
-                                      selectedId={selectedId}
-                                      onSelect={(id) => selectItem(id, plan.day.id, "start")}
-                                      renderAfter={(item) =>
-                                        renderEditorAfter(item, plan.day.id, "start")
-                                      }
-                                      onDelete={removeItem}
-                                      onTravelMode={(id, travelMode) =>
-                                        updateTripItem(document, id, { travelMode })
-                                      }
-                                    />
-                                    <ItineraryList
-                                      droppableId={`day:${plan.day.id}`}
-                                      items={plan.items}
-                                      order={dayOrder}
-                                      places={placeViews}
-                                      legs={dayLegs}
-                                      warnings={warnings}
-                                      distanceUnit={snapshot.distanceUnit}
-                                      selectedId={selectedId}
-                                      onSelect={(id) => selectItem(id, plan.day.id)}
-                                      renderAfter={(item) => renderEditorAfter(item, plan.day.id)}
-                                      onDelete={removeItem}
-                                      onMove={(id, delta) => moveVisible(id, delta, plan.items)}
-                                      empty={
-                                        count === 0 ? (
-                                          <div
-                                            className="day-empty"
-                                            role="img"
-                                            aria-label={text("noItems")}
-                                            title={text("noItems")}
-                                          >
-                                            <Icon icon={calendarIcon} aria-hidden="true" />
-                                          </div>
-                                        ) : (
-                                          <div
-                                            className={`day-drop-target${plan.end.length > 0 ? " day-drop-target-compact" : ""}`}
-                                          />
-                                        )
-                                      }
-                                      onTravelMode={(id, travelMode) =>
-                                        updateTripItem(document, id, { travelMode })
-                                      }
-                                    />
-                                    <ItineraryList
-                                      droppableId={`day:${plan.day.id}:end`}
-                                      boundary="end"
-                                      items={plan.end}
-                                      boundaryDate={plan.day.date}
-                                      places={placeViews}
-                                      order={dayOrder}
-                                      legs={dayLegs}
-                                      distanceUnit={snapshot.distanceUnit}
-                                      warnings={noWarnings}
-                                      selectedId={selectedId}
-                                      onSelect={(id) => selectItem(id, plan.day.id, "end")}
-                                      renderAfter={(item) =>
-                                        renderEditorAfter(item, plan.day.id, "end")
-                                      }
-                                      onDelete={removeItem}
-                                      onTravelMode={(id, travelMode) =>
-                                        updateTripItem(document, id, { travelMode })
-                                      }
-                                    />
-                                  </>
-                                ) : null}
-                              </section>
-                            );
-                          })}
-                        </div>
-                        <section id="places-to-visit" ref={inboxRef} className="inbox-section">
-                          <button
-                            type="button"
-                            className="inbox-heading"
-                            onClick={() => setInboxOpen((value) => !value)}
-                            aria-expanded={inboxOpen}
-                          >
-                            <span>{text("placesToVisit")}</span>
-                            <b>{inboxItems.length}</b>
-                          </button>
-                          {inboxOpen ? (
-                            <ItineraryList
-                              droppableId="inbox"
-                              items={inboxItems}
-                              places={placeViews}
-                              legs={[]}
-                              distanceUnit={snapshot.distanceUnit}
-                              warnings={noWarnings}
-                              selectedId={selectedId}
-                              onSelect={(id) => selectItem(id, null)}
-                              renderAfter={(item) => renderEditorAfter(item, null)}
-                              onDelete={removeItem}
-                              empty={<div className="day-drop-target" />}
-                              onMove={(id, delta) => moveVisible(id, delta, inboxItems)}
-                              onTravelMode={(id, travelMode) =>
-                                updateTripItem(document, id, { travelMode })
-                              }
-                            />
-                          ) : null}
-                        </section>
-                      </ItineraryDragArea>
-                    </div>
-                  </>
-                ) : null}
-              </div>
+                                  )}
+                                  {dayIndex === 0 ? (
+                                    <button
+                                      type="button"
+                                      className="icon-button"
+                                      aria-label={text("addDayBefore", { date: dateLabel })}
+                                      disabled={snapshot.days.length >= 30}
+                                      onClick={() => addDayAtEdge("before")}
+                                    >
+                                      <Icon icon={plusIcon} />
+                                    </button>
+                                  ) : null}
+                                  {dayIndex === snapshot.days.length - 1 ? (
+                                    <button
+                                      type="button"
+                                      className="icon-button"
+                                      aria-label={text("addDayAfter", { date: dateLabel })}
+                                      disabled={snapshot.days.length >= 30}
+                                      onClick={() => addDayAtEdge("after")}
+                                    >
+                                      <Icon icon={plusIcon} />
+                                    </button>
+                                  ) : null}
+                                  {dayIndex === 0 || dayIndex === snapshot.days.length - 1 ? (
+                                    <button
+                                      type="button"
+                                      className="icon-button danger-icon"
+                                      aria-label={text("deleteDay", { date: dateLabel })}
+                                      disabled={snapshot.days.length <= 1}
+                                      onClick={() => removeDay(plan.day.id, itemCount)}
+                                    >
+                                      <Icon icon={calendarDeleteIcon} />
+                                    </button>
+                                  ) : null}
+                                  <DayAddControl
+                                    dayLabel={dateLabel}
+                                    menuOpen={addMenuDay === plan.day.id}
+                                    onMenuOpenChange={(open) => {
+                                      setAddMenuDay(open ? plan.day.id : null);
+                                      if (open) cancelCreation();
+                                    }}
+                                    onPlace={() => beginPlace("place", plan.day.id)}
+                                    onAdd={(type) => addDayItem(type, plan.day.id)}
+                                    onAlternative={() =>
+                                      openAlternative({ kind: "new", dayId: plan.day.id })
+                                    }
+                                  />
+                                </div>
+                              </header>
+                              {creation?.anchor === "day" && creation.dayId === plan.day.id
+                                ? renderCreationSearch()
+                                : null}
+                              {rendered ? (
+                                <>
+                                  {!count && renderSelectors(selectors?.get(""), plan.day.id)}
+                                  <ItineraryList
+                                    droppableId={`day:${plan.day.id}:start`}
+                                    optionNames={optionNames}
+                                    renderBefore={before}
+                                    boundary="start"
+                                    endpointMode={
+                                      routeData.predecessorDayIds.has(plan.day.id)
+                                        ? hasLeadingTransportLeg
+                                          ? "transport"
+                                          : "loose"
+                                        : null
+                                    }
+                                    boundaryDate={plan.day.date}
+                                    items={plan.start}
+                                    order={dayOrder}
+                                    places={placeViews}
+                                    legs={dayLegs}
+                                    distanceUnit={snapshot.distanceUnit}
+                                    warnings={noWarnings}
+                                    selectedId={selectedId}
+                                    onSelect={(id) => selectItem(id, plan.day.id, "start")}
+                                    renderAfter={(item) =>
+                                      renderEditorAfter(item, plan.day.id, "start")
+                                    }
+                                    onDelete={removeItem}
+                                    onTravelMode={(id, travelMode) =>
+                                      updateTripItem(document, id, { travelMode }, displayed)
+                                    }
+                                  />
+                                  <ItineraryList
+                                    droppableId={`day:${plan.day.id}`}
+                                    optionNames={optionNames}
+                                    renderBefore={before}
+                                    items={plan.items}
+                                    order={dayOrder}
+                                    places={placeViews}
+                                    legs={dayLegs}
+                                    warnings={warnings}
+                                    distanceUnit={snapshot.distanceUnit}
+                                    selectedId={selectedId}
+                                    onSelect={(id) => selectItem(id, plan.day.id)}
+                                    renderAfter={(item) => renderEditorAfter(item, plan.day.id)}
+                                    onDelete={removeItem}
+                                    onMove={(id, delta) => moveVisible(id, delta, plan.items)}
+                                    empty={
+                                      count === 0 ? (
+                                        <div
+                                          className="day-empty"
+                                          role="img"
+                                          aria-label={text("noItems")}
+                                          title={text("noItems")}
+                                        >
+                                          <Icon icon={calendarIcon} aria-hidden="true" />
+                                        </div>
+                                      ) : (
+                                        <div
+                                          className={`day-drop-target${plan.end.length > 0 ? " day-drop-target-compact" : ""}`}
+                                        />
+                                      )
+                                    }
+                                    onTravelMode={(id, travelMode) =>
+                                      updateTripItem(document, id, { travelMode }, displayed)
+                                    }
+                                  />
+                                  <ItineraryList
+                                    droppableId={`day:${plan.day.id}:end`}
+                                    optionNames={optionNames}
+                                    renderBefore={(item) =>
+                                      plan.start.includes(item) ? null : before(item)
+                                    }
+                                    boundary="end"
+                                    items={plan.end}
+                                    boundaryDate={plan.day.date}
+                                    places={placeViews}
+                                    order={dayOrder}
+                                    legs={dayLegs}
+                                    distanceUnit={snapshot.distanceUnit}
+                                    warnings={noWarnings}
+                                    selectedId={selectedId}
+                                    onSelect={(id) => selectItem(id, plan.day.id, "end")}
+                                    renderAfter={(item) =>
+                                      renderEditorAfter(item, plan.day.id, "end")
+                                    }
+                                    onDelete={removeItem}
+                                    onTravelMode={(id, travelMode) =>
+                                      updateTripItem(document, id, { travelMode }, displayed)
+                                    }
+                                  />
+                                  {count > 0 && renderSelectors(selectors?.get(""), plan.day.id)}
+                                </>
+                              ) : null}
+                            </section>
+                          );
+                        })}
+                      </div>
+                      <section id="places-to-visit" ref={inboxRef} className="inbox-section">
+                        <button
+                          type="button"
+                          className="inbox-heading"
+                          onClick={() => setInboxOpen((value) => !value)}
+                          aria-expanded={inboxOpen}
+                        >
+                          <span>{text("placesToVisit")}</span>
+                          <b>{inboxItems.length}</b>
+                        </button>
+                        {inboxOpen ? (
+                          <ItineraryList
+                            droppableId="inbox"
+                            items={inboxItems}
+                            places={placeViews}
+                            legs={[]}
+                            distanceUnit={snapshot.distanceUnit}
+                            warnings={noWarnings}
+                            selectedId={selectedId}
+                            onSelect={(id) => selectItem(id, null)}
+                            renderAfter={(item) => renderEditorAfter(item, null)}
+                            onDelete={removeItem}
+                            empty={<div className="day-drop-target" />}
+                            onMove={(id, delta) => moveVisible(id, delta, inboxItems)}
+                            onTravelMode={(id, travelMode) =>
+                              updateTripItem(document, id, { travelMode }, displayed)
+                            }
+                          />
+                        ) : null}
+                      </section>
+                    </ItineraryDragArea>
+                  ) : null}
+                </div>
+              </Suspense>
             </section>
             <PanelResizer
               plannerRef={plannerRef}
@@ -1814,6 +2148,15 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
               >
                 <TripMap
                   tripId={tripId}
+                  alternatives={{
+                    items: allItems,
+                    choices,
+                    displayed,
+                    days: snapshot.days,
+                    calendarStartHour: snapshot.calendarStartHour,
+                    timeZone: snapshot.timeZone,
+                    places: placeViews,
+                  }}
                   destination={placeViews.get(snapshot.destination.placeId)}
                   transports={transports}
                   stops={stops}
@@ -1860,9 +2203,40 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
             </section>
           </div>
 
+          {panel ? (
+            <Suspense fallback={null}>
+              {panel.kind === "compare" ? (
+                <AlternativeComparison
+                  actions={actions}
+                  choiceId={panel.choiceId}
+                  items={allItems}
+                  days={snapshot.days}
+                  timeZone={snapshot.timeZone}
+                  calendarStartHour={snapshot.calendarStartHour}
+                  places={placeViews}
+                  close={() => setPanel(null)}
+                />
+              ) : (
+                <AlternativeManager
+                  actions={actions}
+                  panel={panel}
+                  items={allItems}
+                  days={snapshot.days}
+                  places={placeViews}
+                  close={() => setPanel(null)}
+                />
+              )}
+            </Suspense>
+          ) : null}
+          {alternativeError ? (
+            <Modal stacked title={text("alternatives")} onClose={() => setAlternativeError(null)}>
+              <p role="alert">{text(alternativeError)}</p>
+            </Modal>
+          ) : null}
           {settingsOpen ? (
             <Suspense fallback={null}>
               <TripSettingsDialog
+                snapshot={canonicalSnapshot}
                 publicViewTripId={signedIn ? tripId : null}
                 paused={paused}
                 settings={{
@@ -1882,7 +2256,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
                     data: {
                       tripId,
                       currency,
-                      expected: financialFingerprint(snapshot),
+                      expected: financialFingerprint(canonicalSnapshot),
                       settings,
                     },
                   });
@@ -1940,7 +2314,11 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
             />
           ) : null}
           {timePrompt ? (
-            <Modal title={text("timeChoice")} onClose={() => setTimePrompt(null)}>
+            <Modal
+              stacked={panel !== null}
+              title={text("timeChoice")}
+              onClose={() => setTimePrompt(null)}
+            >
               <p role="alert">
                 {timePrompt.snapshot !== snapshot
                   ? text("tripChanged")

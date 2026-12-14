@@ -1,6 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { Icon } from "@iconify/react";
 import ellipsisIcon from "@iconify-icons/lucide/ellipsis";
+import branchIcon from "@iconify-icons/lucide/git-fork";
 import hotelIcon from "@iconify-icons/lucide/hotel";
 import mapPinPlusIcon from "@iconify-icons/lucide/map-pin-plus";
 import noteIcon from "@iconify-icons/lucide/notebook-pen";
@@ -24,12 +25,14 @@ export function DayAddControl({
   onMenuOpenChange,
   onPlace,
   onAdd,
+  onAlternative,
 }: {
   dayLabel: string;
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
   onPlace: () => void;
   onAdd: (type: DayAddItemType) => void;
+  onAlternative: () => void;
 }) {
   const text = useTripText();
 
@@ -72,6 +75,10 @@ export function DayAddControl({
                   </Menu.Item>
                 );
               })}
+              <Menu.Item nativeButton render={<button type="button" />} onClick={onAlternative}>
+                <Icon icon={branchIcon} />
+                {text("alternative")}
+              </Menu.Item>
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>

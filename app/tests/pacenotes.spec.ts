@@ -6,9 +6,11 @@ import { db, sql } from "../src/db/client";
 import { documents, trips } from "../src/db/schema";
 import {
   addTripItem,
+  applyAlternativeChange,
   initializeTripDocument,
   readTripDocument,
 } from "../src/features/collaboration/document";
+import type { AlternativeChange } from "../src/features/trip/alternatives";
 import {
   createInitialSnapshot,
   itemForCreate,
@@ -27,6 +29,7 @@ async function createEmptyTrip(
   endDate = "2027-04-12",
   currency: string | null = null,
   startDate = "2027-04-10",
+  alternatives: AlternativeChange[] = [],
 ): Promise<string> {
   const id = crypto.randomUUID().replaceAll("-", "");
   const snapshot = createInitialSnapshot(id, {
@@ -39,6 +42,7 @@ async function createEmptyTrip(
   const document = new Y.Doc();
   initializeTripDocument(document, snapshot);
   for (const item of items) addTripItem(document, item);
+  for (const change of alternatives) applyAlternativeChange(document, change);
   await db.insert(trips).values({
     id,
     title: snapshot.title,
@@ -148,6 +152,9 @@ async function mockGoogle(page: Page) {
     type MockMapEvent = { placeId: string; stop: () => void };
     type MockCenter = { lat: number; lng: number };
     class MockMap {
+      readonly canvas = Object.assign(document.createElement("div"), {
+        lines: new Set<MockPolyline>(),
+      });
       listeners = new Map<string, Set<(event?: MockMapEvent) => void>>();
       center: MockCenter;
       zoom: number;
@@ -160,7 +167,7 @@ async function mockGoogle(page: Page) {
         this.zoom = options.zoom ?? 12;
         scope.__pacenotesMap = this;
         scope.__pacenotesMapConstructions = (scope.__pacenotesMapConstructions ?? 0) + 1;
-        const canvas = document.createElement("div");
+        const canvas = this.canvas;
         for (const name of ["Museum", "Cafe"]) {
           const button = document.createElement("button");
           button.textContent = `Map location: ${name}`;
@@ -222,11 +229,20 @@ async function mockGoogle(page: Page) {
         return null;
       }
     }
+    type MockLineOptions = {
+      strokeWeight?: number;
+      strokeOpacity?: number;
+      icons?: { icon?: { path?: unknown; strokeOpacity?: number; strokeWeight?: number } }[];
+      path?: { lat: number; lng: number }[];
+    };
     class MockPolyline {
       active = true;
       kind: "route" | "transport";
       dashed: boolean;
-      constructor(options: { strokeOpacity?: number; icons?: unknown[]; path?: unknown[] }) {
+      readonly options: MockLineOptions & { map: MockMap };
+      constructor(options: MockLineOptions & { map: MockMap }) {
+        this.options = options;
+        options.map.canvas.lines.add(this);
         this.kind = options.strokeOpacity === 0 ? "transport" : "route";
         this.dashed = (options.icons?.length ?? 0) > 0;
         const scope = globalThis as typeof globalThis & {
@@ -236,6 +252,7 @@ async function mockGoogle(page: Page) {
           __pacenotesDashedTransportPolylines?: number;
           __pacenotesPolylineOptions?: Array<{
             dashPath: unknown;
+            dashOpacity: number | undefined;
             path: unknown[];
             strokeOpacity: number | undefined;
           }>;
@@ -247,9 +264,10 @@ async function mockGoogle(page: Page) {
           scope.__pacenotesDashedTransportPolylines =
             (scope.__pacenotesDashedTransportPolylines ?? 0) + 1;
         }
-        const firstIcon = options.icons?.[0] as { icon?: { path?: unknown } } | undefined;
+        const dash = options.icons?.[0]?.icon;
         scope.__pacenotesPolylineOptions?.push({
-          dashPath: firstIcon?.icon?.path,
+          dashPath: dash?.path,
+          dashOpacity: dash?.strokeOpacity,
           path: options.path ?? [],
           strokeOpacity: options.strokeOpacity,
         });
@@ -258,8 +276,12 @@ async function mockGoogle(page: Page) {
             (scope.__pacenotesRoutePolylineConstructions ?? 0) + 1;
         }
       }
+      setOptions(options: MockLineOptions) {
+        Object.assign(this.options, options);
+      }
       setMap(map: unknown): void {
         if (map !== null || !this.active) return;
+        this.options.map.canvas.lines.delete(this);
         this.active = false;
         const scope = globalThis as typeof globalThis & {
           __pacenotesRoutePolylines?: number;
@@ -322,7 +344,7 @@ async function mockGoogle(page: Page) {
       }
       set map(value: unknown) {
         this.mapValue = value;
-        if (value) document.querySelector(".map-canvas > div")?.append(this.content);
+        if (value instanceof MockMap) value.canvas.append(this.content);
         else this.content.remove();
       }
       addListener() {
@@ -532,6 +554,7 @@ async function mockGoogle(page: Page) {
       __pacenotesDashedTransportPolylines?: number;
       __pacenotesPolylineOptions?: Array<{
         dashPath: unknown;
+        dashOpacity: number | undefined;
         path: unknown[];
         strokeOpacity: number | undefined;
       }>;
@@ -3610,7 +3633,7 @@ test("calendar view schedules items and shows the calendar on mobile", async ({
     await calendarButton.click();
     await expect(page).toHaveURL(/[?&]view=calendar/);
     await expect(calendar).toBeVisible();
-    await expect(page.locator(".calendar-mobile-itinerary")).toBeHidden();
+    await expect(page.locator(".day-section")).toHaveCount(0);
     expect(
       await calendar.evaluate(
         (element) => element.getBoundingClientRect().width <= window.innerWidth,
@@ -4915,6 +4938,437 @@ test("two open planners exchange a live item edit", async ({ browser }, testInfo
   ).toContainText("Bring the tickets");
   await first.close();
   await second.close();
+});
+
+test("alternatives keep schedule edits local to the option and preserve another editor's view", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Two live editors share the same trip");
+  const day = "2027-04-10";
+  const id = await createEmptyTrip(
+    [
+      itemForCreate("place", day, {
+        id: "stop",
+        title: "Station visit",
+        place: { placeId: "museum" },
+        startTime: "08:00",
+      }),
+    ],
+    "2027-04-11",
+    "JPY",
+  );
+  const second = await browser.newPage();
+  try {
+    await mockGoogle(second);
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Alice");
+    const firstDay = page.locator(".day-section").first();
+    await firstDay.getByRole("button", { name: /^More item types for / }).click();
+    await page.getByRole("menuitem", { name: "Alternative", exact: true }).click();
+    const create = page.getByRole("dialog", { name: "Add alternative" });
+    await create.getByLabel("Alternative name").fill("Departure");
+    await create.getByLabel("First option name").fill("Early");
+    await create.getByRole("checkbox", { name: /Station visit/ }).check();
+    await create.getByRole("button", { name: "Create alternative" }).click();
+    await page
+      .getByRole("dialog", { name: "Departure" })
+      .getByRole("button", { name: "Add option" })
+      .click();
+    const add = page.getByRole("dialog", { name: "Add option" });
+    await add.getByLabel("Option name").fill("Late");
+    await add.getByLabel("Option note").fill("Sleep in");
+    await add.getByRole("button", { name: "Add option" }).click();
+    await expect(firstDay.getByRole("button", { name: "Departure: Late" })).toBeVisible();
+    await firstDay.getByRole("button", { name: "Station visit", exact: true }).click();
+    const editor = page.locator(".item-editor");
+    await expect(editor).toContainText("Details are shared across options.");
+    await editor.getByLabel("Start time").fill("09:30");
+    await editor.locator("textarea").fill("Meet at the gate");
+    await expect(firstDay.locator(".itinerary-entry time")).toHaveText("09:30");
+    await editor.getByRole("button", { name: "Close editor" }).click();
+    await second.goto(`/trips/${id}`);
+    await joinTripAs(second, "Bob");
+    const otherDay = second.locator(".day-section").first();
+    await expect(otherDay.getByRole("button", { name: "Departure: Early" })).toBeVisible();
+    await expect(otherDay.locator(".itinerary-entry time")).toHaveText("08:00");
+    await expect(otherDay.locator(".itinerary-entry")).toContainText("Meet at the gate");
+    await firstDay.getByRole("button", { name: "Select for trip" }).click();
+    await expect(firstDay.getByRole("button", { name: "Selected for trip" })).toBeDisabled();
+    await expect(second.getByText("Another editor selected a different route.")).toBeVisible();
+    await expect(otherDay.locator(".itinerary-entry time")).toHaveText("08:00");
+    await second.getByRole("button", { name: "Show route", exact: true }).click();
+    await expect(otherDay.locator(".itinerary-entry time")).toHaveText("09:30");
+    await second.reload();
+    await expect(otherDay.getByRole("button", { name: "Departure: Late" })).toBeVisible();
+    await second.getByRole("button", { name: "Calendar", exact: true }).click();
+    const calendar = second.getByRole("region", { name: "Trip calendar" });
+    await expect(calendar.locator('[data-calendar-item-id="stop"]')).toContainText("09:30");
+    await expect(calendar.getByRole("button", { name: "Selected for trip" })).toBeDisabled();
+    await calendar.getByRole("button", { name: "Departure: Late" }).click();
+    await second.getByRole("menuitem", { name: "Early", exact: true }).click();
+    await expect(calendar.locator('[data-calendar-item-id="stop"]')).toContainText("08:00");
+    await expect(calendar.getByRole("button", { name: "Select for trip" })).toBeEnabled();
+    await calendar.getByRole("button", { name: "Compare routes" }).click();
+    const comparison = second.getByRole("dialog", { name: "Compare routes" });
+    const visits = comparison.locator('[data-calendar-item-id="stop"]');
+    await expect(visits).toHaveCount(2);
+    const [early, late] = await visits.evaluateAll((blocks) =>
+      blocks.map((block) => block.getBoundingClientRect().top),
+    );
+    expect(late).toBeGreaterThan(early ?? 0);
+    await expect(
+      comparison.getByRole("button", { name: "Route 2: Selected for trip" }),
+    ).toBeDisabled();
+    await comparison.getByRole("button", { name: "Route 1: Select for trip" }).click();
+    await expect(
+      comparison.getByRole("button", { name: "Route 1: Selected for trip" }),
+    ).toBeDisabled();
+    await expect(firstDay.getByRole("button", { name: "Select for trip" })).toBeEnabled();
+    await second.keyboard.press("Escape");
+    await expect(calendar.getByRole("button", { name: "Selected for trip" })).toBeDisabled();
+    await expect(firstDay.locator(".itinerary-entry time")).toHaveText("09:30");
+    await firstDay.locator(".itinerary-entry").hover();
+    await firstDay.getByRole("button", { name: "Remove from this option", exact: true }).click();
+    await expect(firstDay.locator(".itinerary-entry")).toHaveCount(0);
+    await expect(firstDay.getByRole("button", { name: "Departure: Late" })).toBeVisible();
+    await clickPlannerAction(page, "Undo");
+    await expect(firstDay.locator(".itinerary-entry time")).toHaveText("09:30");
+  } finally {
+    await second.close();
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("alternative expenses keep one date and a link even when the item is hidden", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Ledger integration runs once");
+  const day = "2027-04-10";
+  const end = "2027-04-11";
+  const id = await createEmptyTrip(
+    [itemForCreate("note", day, { id: "pass", title: "Train pass" })],
+    end,
+    "JPY",
+    day,
+    [
+      {
+        kind: "create",
+        id: "travel",
+        name: "Travel",
+        dayId: day,
+        optionId: "today",
+        optionName: "Today",
+        itemIds: ["pass"],
+      },
+      { kind: "addOption", choiceId: "travel", optionId: "later", name: "Tomorrow" },
+      { kind: "assign", optionId: "later", itemId: "pass", fromOptionId: "today", dayId: end },
+      { kind: "addOption", choiceId: "travel", optionId: "skip", name: "Skip" },
+    ],
+  );
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Alice");
+    const firstDay = page.locator(".day-section").first();
+    await firstDay.getByRole("button", { name: "Travel: Today" }).click();
+    await page.getByRole("menuitem", { name: "Tomorrow", exact: true }).click();
+    await page
+      .locator(".day-section")
+      .nth(1)
+      .getByRole("button", { name: "Train pass", exact: true })
+      .click();
+    const amount = page.locator(".item-editor").getByRole("textbox", { name: "Amount" });
+    await amount.fill("1200");
+    await amount.press("Enter");
+    await expect(page.getByRole("button", { name: "Clear cost" })).toBeVisible();
+    await firstDay.getByRole("button", { name: "Travel: Tomorrow" }).click();
+    await page.getByRole("menuitem", { name: "Skip", exact: true }).click();
+    await expect(page.locator(".itinerary-entry")).toHaveCount(0);
+    await page.getByRole("button", { name: "Expenses", exact: true }).click();
+    const row = page.getByRole("listitem").filter({ hasText: "Train pass" });
+    await expect(row).toHaveCount(1);
+    await expect(row.locator("time")).toHaveAttribute("datetime", end);
+    await row.locator(".text-button").click();
+    await expect(firstDay.getByRole("button", { name: "Travel: Today" })).toBeVisible();
+    await expect(page.locator(".item-editor")).toContainText("Train pass");
+    await page.getByRole("button", { name: "Expenses", exact: true }).click();
+    await expect(row.locator("time")).toHaveAttribute("datetime", end);
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("comparison scrolls across many routes with shared stops in view", async ({ page }) => {
+  const day = "2027-04-10";
+  const meeting = itemForCreate("place", day, {
+    id: "meeting",
+    title: "Meet at the station",
+    place: { placeId: "cafe-anchor" },
+    startTime: "13:00",
+  });
+  const visit = itemForCreate("place", day, {
+    id: "visit",
+    title: "Museum visit",
+    place: { placeId: "museum" },
+    startTime: "09:00",
+  });
+  const id = await createEmptyTrip([meeting, visit], day, null, day, [
+    {
+      kind: "create",
+      id: "trip",
+      name: "Departure",
+      dayId: day,
+      optionId: "early",
+      optionName: "Early",
+      itemIds: ["visit"],
+    },
+    ...Array.from(
+      { length: 20 },
+      (_, index): AlternativeChange => ({
+        kind: "addOption",
+        choiceId: "trip",
+        optionId: `train-${index}`,
+        name: `Train ${index}`,
+        ...(index < 19 ? { copyFromId: "early" } : {}),
+      }),
+    ),
+  ]);
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Visitor");
+    await page.getByRole("button", { name: "Compare routes" }).first().click();
+    const compare = page.getByRole("dialog", { name: "Compare routes" });
+    const table = compare.getByRole("table");
+    const stop = table.locator('[data-calendar-item-id="meeting"]');
+    await expect(stop).toHaveCount(1);
+    await expect(stop.locator("strong")).toHaveText("Meet at the station");
+    await expect(stop.locator("time")).toContainText("13:00");
+    // Only the last route skips the museum. Earlier columns must not promise it to everyone.
+    const visits = table.locator('[data-calendar-item-id="visit"]');
+    await expect(visits.first()).toBeVisible();
+    const firstWidth = await table
+      .getByRole("columnheader")
+      .first()
+      .evaluate((el) => el.clientWidth);
+    expect(await visits.first().evaluate((el) => el.clientWidth)).toBeLessThanOrEqual(firstWidth);
+    const scroll = async (fraction: number) =>
+      table.evaluate((el, fraction) => {
+        const viewport = el.parentElement;
+        if (!viewport) throw new Error("Missing calendar viewport");
+        viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) * fraction;
+        return viewport.scrollLeft;
+      }, fraction);
+    expect(await scroll(1)).toBeGreaterThan(0);
+    await expect(table.getByRole("columnheader")).toHaveCount(21);
+    await expect(visits).toHaveCount(20);
+    await expect(stop).toHaveCount(1);
+    for (const fraction of [0.47, 1, 0]) {
+      await scroll(fraction);
+      const visible = await stop.evaluate((block) => {
+        const bounds = block.closest("table")?.parentElement?.getBoundingClientRect();
+        const gutter = block.closest("tr")?.querySelector("[data-calendar-time-gutter]");
+        if (!bounds || !gutter) return false;
+        const left = gutter.getBoundingClientRect().right;
+        return [...block.querySelectorAll("strong, time")].every((part) => {
+          const box = part.getBoundingClientRect();
+          return box.left >= left - 1 && box.right <= bounds.right + 1 && box.width > 0;
+        });
+      });
+      expect(visible).toBe(true);
+    }
+    await expect(
+      compare.getByRole("button", { name: "Route 1: Selected for trip" }),
+    ).toBeDisabled();
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("alternatives compare nested routes and export only the displayed stops", async ({ page }) => {
+  const day = "2027-04-10";
+  const end = "2027-04-11";
+  const items = [
+    itemForCreate("place", day, {
+      id: "station",
+      title: "Station",
+      place: { placeId: "cafe-anchor" },
+      startTime: "07:59",
+    }),
+    itemForCreate("place", day, {
+      id: "castle",
+      title: "Castle",
+      place: { placeId: "museum" },
+      startTime: "09:00",
+    }),
+    itemForCreate("note", day, { id: "lunch", title: "Station lunch" }),
+    itemForCreate("place", day, {
+      id: "onsen",
+      title: "Onsen",
+      place: { placeId: "cafe" },
+      startTime: "13:00",
+    }),
+    itemForCreate("note", end, { id: "return", title: "Return trip" }),
+  ];
+  const id = await createEmptyTrip(items, end, null, day, [
+    {
+      kind: "create",
+      id: "outbound",
+      name: "Outbound",
+      dayId: day,
+      optionId: "early",
+      optionName: "Early",
+      itemIds: ["castle"],
+    },
+    {
+      kind: "addOption",
+      choiceId: "outbound",
+      optionId: "direct",
+      name: "Direct",
+      note: "No detour",
+    },
+    {
+      kind: "create",
+      id: "meal",
+      name: "Meal",
+      dayId: day,
+      parentOptionId: "direct",
+      optionId: "eat",
+      optionName: "Eat here",
+      itemIds: ["lunch"],
+    },
+    { kind: "addOption", choiceId: "meal", optionId: "go", name: "Keep going" },
+  ]);
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Visitor");
+    const section = page.locator(".day-section").first();
+    const exported = section.getByRole("link", { name: "Open this day in Google Maps" });
+    await expect(exported).toHaveAttribute("href", /museum/);
+    await expect(section.getByText("Station lunch")).toHaveCount(0);
+    await section.getByRole("button", { name: "Outbound: Early" }).click();
+    await page.getByRole("menuitem", { name: "Direct", exact: true }).click();
+    await expect(section.getByRole("button", { name: "Meal: Eat here" })).toBeVisible();
+    await expect(section.locator(".entry-select")).toHaveText([
+      "Station",
+      "Station lunch",
+      "Onsen",
+    ]);
+    await expect(exported).toHaveAttribute("href", /destination_place_id=cafe/);
+    await expect(exported).not.toHaveAttribute("href", /museum/);
+    await expect(page.locator(".map-number-marker")).toHaveCount(2);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (globalThis as typeof globalThis & { __pacenotesDashedTransportPolylines?: number })
+              .__pacenotesDashedTransportPolylines ?? 0,
+        ),
+      )
+      .toBeGreaterThan(0);
+    const opaqueDashes = await page.evaluate(() => {
+      const scope = globalThis as typeof globalThis & {
+        __pacenotesPolylineOptions: Array<{ dashPath?: string; dashOpacity?: number }>;
+      };
+      return scope.__pacenotesPolylineOptions
+        .filter((line) => line.dashPath)
+        .every((line) => line.dashOpacity === 1);
+    });
+    expect(opaqueDashes).toBe(true);
+    await section.getByRole("button", { name: "Compare routes" }).first().click();
+    const compare = page.getByRole("dialog");
+    await expect(compare).toContainText("No detour");
+    await expect(compare).toContainText("Castle");
+    await expect(compare).not.toContainText("Keep going");
+    await expect(compare).toContainText("Eat here");
+    const onsen = compare.locator('[data-calendar-item-id="onsen"]');
+    await expect(onsen).toHaveCount(1);
+    await expect(onsen).toContainText("Onsen");
+    await expect(compare.locator("[data-calendar-track] button")).toHaveCount(0);
+    const span = await onsen.evaluate((block) => block.getBoundingClientRect().width);
+    const headers = compare.getByRole("columnheader");
+    const width = await headers.first().evaluate((cell) => cell.getBoundingClientRect().width);
+    await expect(headers).toHaveCount(2);
+    expect(span).toBeGreaterThan(width * 1.9);
+    await expect(compare.getByRole("img", { name: "Depart", exact: true }).first()).toBeVisible();
+    await expect(compare.getByRole("img", { name: "Total travel" }).first()).toBeVisible();
+
+    const map = compare.locator(".map-canvas");
+    const eyes = compare.getByRole("button", { name: /Show route \d+ on the map/ });
+    await expect(eyes).toHaveCount(2);
+    const lines = () =>
+      map.locator(":scope > div").evaluate((canvas) => {
+        type Line = { options: { path: { lat: number }[]; strokeWeight: number } };
+        const { lines } = canvas as HTMLElement & { lines: Set<Line> };
+        const widths = { direct: 0, castle: 0 };
+        for (const { options } of lines) {
+          const route = options.path.some((point) => point.lat === 36.001) ? "castle" : "direct";
+          widths[route] = Math.max(widths[route], options.strokeWeight);
+        }
+        return widths;
+      });
+    await expect(map.getByRole("button", { name: "Castle" })).toBeVisible();
+    await expect.poll(async () => (await lines()).castle).toBeGreaterThan(0);
+    await expect.poll(async () => (await lines()).direct).toBeGreaterThan(0);
+    const mouse = !test.info().project.use.hasTouch;
+    if (mouse) {
+      await compare.getByRole("heading", { name: "Compare routes" }).hover();
+      const normal = await lines();
+      await compare.getByRole("columnheader").nth(1).hover();
+      await expect.poll(async () => (await lines()).castle).toBeGreaterThan(normal.castle);
+      await compare.getByText("Early", { exact: true }).hover();
+      await expect.poll(async () => (await lines()).castle).toBeGreaterThan(normal.castle);
+      await headers.first().hover();
+      await expect.poll(async () => (await lines()).direct).toBeGreaterThan(normal.direct);
+      await expect.poll(async () => (await lines()).castle).toBe(normal.castle);
+      await expect(map).toBeInViewport();
+      await compare.getByRole("heading", { name: "Compare routes" }).hover();
+      await expect.poll(lines).toEqual(normal);
+    }
+    // Only the second route visits the castle.
+    await eyes.nth(1).click();
+    await expect(eyes.nth(1)).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(async () => (await lines()).castle).toBe(0);
+    await expect(map.getByRole("button", { name: "Castle" })).toHaveCount(0);
+    await expect(compare.locator('[data-calendar-item-id="castle"]')).toBeVisible();
+    await eyes.first().click();
+    await expect.poll(lines).toEqual({ direct: 0, castle: 0 });
+    await expect(map).toBeInViewport();
+    await eyes.nth(1).click();
+    await expect(eyes.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(map.getByRole("button", { name: "Castle" })).toBeVisible();
+    await expect.poll(async () => (await lines()).castle).toBeGreaterThan(0);
+    await expect(compare.getByRole("button", { name: "Itinerary", exact: true })).toHaveCount(0);
+    await expect(eyes.first()).toHaveAttribute("aria-pressed", "false");
+    await compare.getByRole("button", { name: "Route 1: Select for trip" }).click();
+    await expect(
+      compare.getByRole("button", { name: "Route 1: Selected for trip" }),
+    ).toBeDisabled();
+    await expect(compare.getByRole("button", { name: "Route 2: Select for trip" })).toBeEnabled();
+    await expect(eyes.first()).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("Escape");
+    await section.getByRole("button", { name: "Compare routes" }).nth(1).click();
+    await expect(compare.getByRole("table", { name: "Meal" })).toBeVisible();
+    await expect(headers).toHaveCount(2);
+    await expect(compare).toContainText("Eat here");
+    await expect(compare).toContainText("Keep going");
+    await expect(compare).not.toContainText("Castle");
+    await compare.getByRole("button", { name: "Route 2: Select for trip" }).click();
+    await expect(
+      compare.getByRole("button", { name: "Route 2: Selected for trip" }),
+    ).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(compare).toHaveCount(0);
+    await expect(section.getByRole("button", { name: "Outbound: Direct" })).toBeVisible();
+    await expect(section.getByRole("button", { name: "Meal: Keep going" })).toBeVisible();
+    await expect(section.getByRole("button", { name: "Selected for trip" })).toHaveCount(2);
+    await expect(section.locator(".entry-select")).toHaveText(["Station", "Onsen"]);
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
 });
 
 test("remote trip edits preserve an unsaved cost draft", async ({ browser }, testInfo) => {

@@ -10,9 +10,9 @@ import routeIcon from "@iconify-icons/lucide/route";
 import shipIcon from "@iconify-icons/lucide/ship";
 import stickyNoteIcon from "@iconify-icons/lucide/sticky-note";
 import trainFrontIcon from "@iconify-icons/lucide/train-front";
-import type { TransportMode, TravelMode, TripItem } from "~/features/trip/model";
+import type { ItineraryItem, TransportMode, TravelMode } from "~/features/trip/model";
 
-export function iconForItem(item: TripItem) {
+export function iconForItem(item: ItineraryItem) {
   if (item.type === "note") return stickyNoteIcon;
   if (item.type === "lodging") return bedDoubleIcon;
   if (item.type === "reservation") return calendarCheckIcon;

@@ -1,7 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { dayColor } from "./day-colors";
+import { alternativeDayColor, dayColor } from "./day-colors";
 
 describe("day colors", () => {
+  it("keeps alternative routes distinct with darker, less saturated day colors", () => {
+    const muted = new Set<string>();
+    for (let index = 0; index < 30; index++) {
+      const background = dayColor(index).background;
+      const alternative = alternativeDayColor(background);
+      muted.add(alternative);
+      const original = channels(background);
+      const shade = channels(alternative);
+      expect(Math.max(...shade) - Math.min(...shade)).toBeLessThan(
+        Math.max(...original) - Math.min(...original),
+      );
+      expect(Math.max(...shade) + Math.min(...shade)).toBeLessThan(
+        Math.max(...original) + Math.min(...original),
+      );
+    }
+    expect(muted.size).toBe(30);
+  });
+
   it("gives every supported trip day a distinct bright identity", () => {
     const colors = Array.from({ length: 30 }, (_, index) => dayColor(index));
 
@@ -20,9 +38,12 @@ function contrast(left: string, right: string): number {
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
 }
 
+function channels(color: string) {
+  return [1, 3, 5].map((offset) => Number.parseInt(color.slice(offset, offset + 2), 16) / 255);
+}
+
 function luminance(color: string): number {
-  return [1, 3, 5]
-    .map((offset) => Number.parseInt(color.slice(offset, offset + 2), 16) / 255)
+  return channels(color)
     .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
     .reduce((total, channel, index) => total + channel * ([0.2126, 0.7152, 0.0722][index] ?? 0), 0);
 }

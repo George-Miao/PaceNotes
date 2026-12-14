@@ -8,6 +8,12 @@ MOTIS lets PaceNotes find departures and transfers directly from published train
 
 Those checks are a dated test snapshot, not a coverage promise: the MOTIS image covers only the published feeds imported into that build, not all public transport in Japan.
 
+## Alternative routes
+
+The itinerary, calendar, and Google Maps export use the route on your screen. On the map, numbered stops and solid route lines follow that route. Dashed lines show other options in a darker, grayer shade of the day's color. An empty option skips its stops and connects the stops on either side.
+
+**Compare routes** includes the choices inside each option and keeps unrelated choices fixed. Its map uses a different color for each route. Routes that follow the same path share a line. If a travel time is unavailable, treat it as unknown, not zero. Switching routes does not move fixed appointments to resolve a conflict.
+
 ## Setup and operation
 
 Google supplies all routes by default. To try MOTIS first for public transport when both places have the Google country code `JP`, set `MOTIS_URL` on the server. If MOTIS is unavailable, finds no route, or returns invalid data, PaceNotes falls back to Google.

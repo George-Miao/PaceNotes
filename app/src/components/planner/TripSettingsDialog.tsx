@@ -1,9 +1,10 @@
 import { Icon } from "@iconify/react";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { CurrencyDropdown } from "~/components/expenses/CurrencyDropdown";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
+import { rangeImpact } from "~/features/trip/alternatives";
 import { travelModeLabel, useTripText, useUiLanguage } from "~/features/trip/language";
 import {
   type CalendarStartHour,
@@ -14,6 +15,7 @@ import {
   type TravelMode,
   type TripLanguage,
   type TripSettings,
+  type TripSnapshot,
   travelModes,
   tripLanguages,
   tripSettingsSchema,
@@ -22,6 +24,7 @@ import { addDateDays } from "~/features/trip/temporal";
 import { setPublicItinerary } from "~/features/trip/trip.functions";
 import { iconForTravelMode } from "./item-icon";
 import { PublicItinerarySetting } from "./PublicItinerarySetting";
+import styles from "./TripSettingsDialog.module.css";
 
 const languageLabels: Record<TripLanguage, string> = {
   en: "English",
@@ -40,6 +43,7 @@ type SettingsFields = TripSettingsForm & { currency: string };
 export function TripSettingsDialog({
   publicViewTripId,
   paused,
+  snapshot,
   settings,
   currency,
   onCurrencyChange,
@@ -48,6 +52,7 @@ export function TripSettingsDialog({
 }: {
   publicViewTripId: string | null;
   paused: boolean;
+  snapshot: TripSnapshot;
   settings: TripSettingsForm;
   currency: string | null;
   onCurrencyChange: (currency: string, settings: TripSettings) => Promise<boolean>;
@@ -83,6 +88,18 @@ export function TripSettingsDialog({
     setSaveError(null);
   };
   const parsed = tripSettingsSchema.safeParse(draft);
+  const impact = useMemo(() => {
+    if (
+      !parsed.success ||
+      (draft.startDate <= snapshot.startDate && draft.endDate >= snapshot.endDate)
+    )
+      return null;
+    let days = 0;
+    for (const { date } of snapshot.days) {
+      if (date < draft.startDate || date > draft.endDate) days++;
+    }
+    return { days, ...rangeImpact(snapshot, draft.startDate, draft.endDate) };
+  }, [snapshot, draft.startDate, draft.endDate, parsed.success]);
   const invalidZone =
     !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === "timeZone");
   const canSave = parsed.success && !conflict && !busy && !paused && publicChange !== "failed";
@@ -169,6 +186,16 @@ export function TripSettingsDialog({
             />
           </label>
         </fieldset>
+        {impact ? (
+          <div role="status" className={styles.impact}>
+            <p>{text("settingsDateImpact", { days: impact.days, count: impact.inboxCount })}</p>
+            {impact.options.length ? (
+              <p>
+                <strong>{text("settingsAffectedOptions")}</strong> {impact.options.join(" · ")}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <label className="field">
           <span>{text("tripTimeZone")}</span>
           <input

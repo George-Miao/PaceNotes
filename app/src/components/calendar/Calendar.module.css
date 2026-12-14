@@ -117,6 +117,41 @@
   cursor: default;
 }
 
+.hasChoices {
+  --calendar-choices-height: 2.375rem;
+  --calendar-header-height: calc(3.25rem + var(--calendar-choices-height));
+}
+
+.hasChoices:has(.choices > :nth-child(2)) {
+  --calendar-choices-height: 4.75rem;
+}
+
+.hasChoices .dayHeader {
+  height: var(--calendar-header-height);
+  padding-bottom: calc(var(--calendar-choices-height) + 0.25rem);
+}
+
+.choices {
+  position: absolute;
+  inset: auto 0.375rem 0.25rem;
+  height: var(--calendar-choices-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 0.8rem;
+}
+
+.option {
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent-strong);
+}
+
+.noteStack button[data-option] {
+  border-bottom: 2px solid var(--accent);
+}
+
 .dayHeader time {
   font-size: 0.8em;
   font-weight: 800;
@@ -427,8 +462,15 @@
   transform: translateY(-50%);
 }
 
-.hourLabel:first-of-type {
+.timeGutter:not(.rangeGutter) .hourLabel:first-of-type {
   visibility: hidden;
+}
+
+.rangeGutter {
+  position: relative;
+  z-index: auto;
+  width: 100%;
+  border: 0;
 }
 
 .dayTrack {
@@ -440,6 +482,15 @@
   margin: 0;
   border-right: var(--line) solid var(--border);
   background: var(--surface);
+}
+
+.readOnly {
+  width: 100%;
+  overflow: clip;
+  isolation: isolate;
+  border: 0;
+  background-image: linear-gradient(var(--border) var(--line), transparent var(--line));
+  background-repeat: repeat-y;
 }
 
 .hourLines {
@@ -550,6 +601,10 @@
   background: transparent;
   color: inherit;
   font-size: 0.8em;
+}
+
+button.staySelect,
+button.blockSelect {
   cursor: pointer;
 }
 
@@ -630,6 +685,9 @@
   background: var(--raised);
   box-shadow: var(--shadow);
   cursor: default;
+}
+
+fieldset.dayTrack .block {
   touch-action: none;
 }
 
@@ -712,9 +770,12 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+}
+
+button.blockSelect {
   touch-action: none;
 }
+
 .dragOrigin .blockSelect,
 .lodgingOrigin > button:not(.dateHandle) {
   cursor: grabbing;
@@ -766,6 +827,50 @@
 .block time {
   color: var(--muted);
   font-size: 0.65em;
+}
+
+.block[data-compact] .blockSelect {
+  padding-block: 0;
+  gap: 0;
+  align-content: center;
+  line-height: 1.1;
+}
+
+.block[data-compact="inline"] .blockSelect {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  line-height: 1;
+}
+
+.block[data-compact="inline"] time {
+  flex: none;
+  max-width: 45%;
+}
+
+.readOnly.shared {
+  position: absolute;
+  inset: 0;
+  grid-row: auto;
+  z-index: 1;
+  background: none;
+  pointer-events: none;
+}
+
+.shared .block {
+  display: block;
+}
+
+.shared .blockSelect,
+.shared .staySelect {
+  position: sticky;
+  inset: auto;
+  left: calc(var(--gutter) + 0.5rem);
+  width: min(100%, calc(100cqi - var(--gutter) - 1.25rem));
+}
+
+.shared .staySelect small {
+  flex: none;
 }
 
 .provisional {
@@ -1034,6 +1139,19 @@
 .routeConflict .routeInfo {
   color: var(--danger);
   font-weight: 700;
+}
+
+.shared .routeGap i {
+  position: sticky;
+  left: calc(var(--gutter) + 0.75rem);
+}
+
+.shared .routeInfo {
+  position: sticky;
+  left: calc(var(--gutter) + 1.25rem);
+  align-self: start;
+  padding-block: 0;
+  line-height: 1.1;
 }
 
 .overflow {

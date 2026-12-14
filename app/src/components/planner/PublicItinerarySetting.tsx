@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useTripText } from "~/features/trip/language";
 import { getTripMetadata } from "~/features/trip/trip.functions";
+import styles from "./TripSettingsDialog.module.css";
 
 export function PublicItinerarySetting({
   tripId,
@@ -12,6 +13,7 @@ export function PublicItinerarySetting({
   onChange: (value: boolean | undefined) => void;
 }) {
   const text = useTripText();
+  const notice = useId();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const failed = loadFailed || value === "failed";
@@ -42,6 +44,7 @@ export function PublicItinerarySetting({
       <label>
         <input
           type="checkbox"
+          aria-describedby={notice}
           checked={(value ?? enabled) === true}
           disabled={unknown}
           ref={(input) => {
@@ -54,6 +57,9 @@ export function PublicItinerarySetting({
         />{" "}
         {text("webPublicItinerary")}
       </label>
+      <p id={notice} className={styles.hint}>
+        {text("alternativePublic")}
+      </p>
       {failed ? (
         <p className="field-error" role="alert">
           {text("settingsSaveFailed")}{" "}

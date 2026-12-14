@@ -1,16 +1,30 @@
 import { MarkerClusterer, type Renderer } from "@googlemaps/markerclusterer";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { z } from "zod";
+import {
+  type MapAlternatives,
+  useAlternativeLines,
+} from "~/components/alternatives/alternative-routes";
+import { placeReferences } from "~/components/planner/planner-routes";
 import { readPublicConfig } from "~/features/config/public-config";
 import { type GooglePlaceView, loadMapsLibrary, loadMarkerLibrary } from "~/features/google/google";
 import type { MapStop, MapTransport, RouteLeg } from "~/features/routing/route-legs";
 import { useTripLanguage, useTripText } from "~/features/trip/language";
 import { type MapEditActions, MapPlaceDetails } from "./MapPlaceDetails";
+import { type ComparisonLine, legPath, type MapLine } from "./route-lines";
+import styles from "./TripMap.module.css";
 
 type MapRuntime = {
   map: google.maps.Map;
   AdvancedMarkerElement: typeof google.maps.marker.AdvancedMarkerElement;
   Polyline: typeof google.maps.Polyline;
+};
+
+type MapComparison = {
+  lines: ComparisonLine[];
+  hidden: ReadonlySet<number>;
+  highlighted: number | null;
+  allStops: MapStop[];
 };
 
 export function TripMap({
@@ -19,6 +33,8 @@ export function TripMap({
   stops,
   transports,
   routes,
+  alternatives,
+  comparison,
   dayRouteStops,
   dayFocus,
   selectedId,
@@ -32,6 +48,8 @@ export function TripMap({
   stops: MapStop[];
   transports: MapTransport[];
   routes: ReadonlyMap<string, RouteLeg[]>;
+  alternatives?: MapAlternatives;
+  comparison?: MapComparison;
   dayRouteStops: ReadonlyMap<string, MapStop[]>;
   dayFocus: { dayId: string; serial: number } | null;
   selectedId: string | null;
@@ -58,13 +76,30 @@ export function TripMap({
     (stop: MapStop) => stop.id === selectedId || stop.placeId === selectedPlaceId,
   );
   const markerStops = stops;
+  const comparing = comparison !== undefined;
+  useComparisonLines(runtime, comparison);
+  const allItems = alternatives?.choices.length ? alternatives.items : undefined;
+  const allPlaces = alternatives?.places;
+  const boundsStops = comparison?.allStops ?? markerStops;
+  const fitStops = useMemo(() => {
+    if (!allItems || !allPlaces) return boundsStops;
+    // Inactive options affect the initial bounds, never the normal map's marker numbering.
+    const positions = new Map<string, GooglePlaceView>();
+    for (const item of allItems) {
+      for (const id of placeReferences(item)) {
+        const place = allPlaces.get(id);
+        if (place) positions.set(id, place);
+      }
+    }
+    return [...positions.values()];
+  }, [allItems, allPlaces, boundsStops]);
   const positionsKey = useMemo(
     () =>
-      markerStops
+      fitStops
         .map((stop) => `${stop.latitude},${stop.longitude}`)
         .sort()
         .join(";"),
-    [markerStops],
+    [fitStops],
   );
   const transportPositions = useMemo(
     () =>
@@ -84,7 +119,7 @@ export function TripMap({
   const focusStops = useEffectEvent((map: google.maps.Map) => {
     if (selectedId && (editingPlace || transports.some((transport) => transport.id === selectedId)))
       return;
-    const positions = [...markerStops, ...transportPositions];
+    const positions = [...fitStops, ...transportPositions];
     const first = positions[0];
     if (!first) return;
     if (positions.length === 1) {
@@ -174,16 +209,21 @@ export function TripMap({
       for (const stop of markerStops) {
         const markerContent = document.createElement("button");
         markerContent.type = "button";
-        markerContent.className = `map-number-marker${isStopSelected(stop) ? " is-selected" : ""}`;
+        markerContent.className = comparing ? `${styles.comparisonStop}` : "map-number-marker";
+        markerContent.classList.toggle("is-selected", isStopSelected(stop));
         markerContent.style.setProperty("--marker-color", stop.color);
-        markerContent.style.setProperty("--marker-text-color", stop.textColor);
-        const label = document.createElement("span");
-        label.textContent = String(stop.index);
-        markerContent.append(label);
-        markerContent.setAttribute(
-          "aria-label",
-          text("stopLabel", { index: stop.index, label: stop.label }),
-        );
+        if (comparing) {
+          markerContent.setAttribute("aria-label", stop.label);
+        } else {
+          markerContent.style.setProperty("--marker-text-color", stop.textColor);
+          const label = document.createElement("span");
+          label.textContent = String(stop.index);
+          markerContent.append(label);
+          markerContent.setAttribute(
+            "aria-label",
+            text("stopLabel", { index: stop.index, label: stop.label }),
+          );
+        }
         markerContent.addEventListener("click", (event) => {
           event.stopPropagation();
           selectPlace(stop.placeId);
@@ -199,7 +239,7 @@ export function TripMap({
         stopsByMarker.set(marker, stop);
         listeners.push(marker.addListener("click", () => selectPlace(stop.placeId)));
       }
-      if (markers.length > 0) {
+      if (!comparing && markers.length > 0) {
         const renderer: Renderer = {
           render: ({ count, markers: clusterMarkers, position }, _stats, clusterMap) => {
             const clusterStops: MapStop[] = [];
@@ -230,7 +270,7 @@ export function TripMap({
       for (const marker of markers) marker.map = null;
       buttons.clear();
     };
-  }, [runtime, markerStops, text]);
+  }, [runtime, markerStops, text, comparing]);
 
   useEffect(() => {
     for (const stop of markerStops) {
@@ -244,11 +284,12 @@ export function TripMap({
   }, [markerStops, selectedId, selectedPlaceId]);
 
   useEffect(() => {
-    if (!runtime || (!positionsKey && !transportKey) || hasFittedTrip.current) return;
+    if (!runtime || (!positionsKey && !transportKey) || (!comparing && hasFittedTrip.current))
+      return;
     focusStops(runtime.map);
     hasFittedTrip.current = true;
     hasFocused.current = true;
-  }, [runtime, positionsKey, transportKey]);
+  }, [runtime, positionsKey, transportKey, comparing]);
 
   useEffect(() => {
     if (!runtime || !destination || hasFocused.current) return;
@@ -388,6 +429,14 @@ export function TripMap({
   return (
     <div className="map-shell">
       <section ref={hostRef} className="map-canvas" aria-label={text("tripMap")} />
+      {runtime && alternatives?.choices.length ? (
+        <AlternativeLines
+          runtime={runtime}
+          input={alternatives}
+          routes={routes}
+          transports={transports}
+        />
+      ) : null}
       {selectedPlaceId ? (
         <MapPlaceDetails
           placeId={selectedPlaceId}
@@ -406,6 +455,90 @@ export function TripMap({
   );
 }
 
+function AlternativeLines({
+  runtime,
+  input,
+  routes,
+  transports,
+}: {
+  runtime: MapRuntime;
+  input: MapAlternatives;
+  routes: ReadonlyMap<string, RouteLeg[]>;
+  transports: MapTransport[];
+}) {
+  const lines = useAlternativeLines(input, routes, transports);
+  useEffect(() => {
+    if (!lines.length) return;
+    const polylines = lines.map((line) => drawLine(runtime, line));
+    return () => {
+      for (const polyline of polylines) polyline.setMap(null);
+    };
+  }, [runtime, lines]);
+  return null;
+}
+
+function useComparisonLines(runtime: MapRuntime | null, comparison: MapComparison | undefined) {
+  const overlays = useRef(
+    new Map<ComparisonLine, { line: MapLine; polyline: google.maps.Polyline }>(),
+  );
+  const lines = comparison?.lines;
+  const hidden = comparison?.hidden;
+  const highlighted = comparison?.highlighted ?? null;
+  useEffect(() => {
+    if (!runtime || !lines) return;
+    const active = overlays.current;
+    return () => {
+      for (const { polyline } of active.values()) polyline.setMap(null);
+      active.clear();
+    };
+  }, [runtime, lines]);
+
+  useEffect(() => {
+    if (!runtime || !lines || !hidden) return;
+    const active = overlays.current;
+    for (const part of lines) {
+      const line = part.visible(hidden, highlighted);
+      const overlay = active.get(part);
+      if (!line) {
+        if (overlay) {
+          overlay.polyline.setMap(null);
+          active.delete(part);
+        }
+      } else if (!overlay) {
+        active.set(part, { line, polyline: drawLine(runtime, line) });
+      } else if (overlay.line !== line) {
+        overlay.polyline.setOptions(lineOptions(line));
+        overlay.line = line;
+      }
+    }
+  }, [runtime, lines, hidden, highlighted]);
+}
+
+function drawLine(runtime: MapRuntime, line: MapLine) {
+  return new runtime.Polyline({
+    map: runtime.map,
+    path: line.path,
+    clickable: false,
+    ...lineOptions(line),
+  });
+}
+
+function lineOptions({ color, dashed, geodesic, emphasis }: MapLine): google.maps.PolylineOptions {
+  const current = emphasis === "current";
+  const muted = emphasis === "muted";
+  const highlighted = emphasis === "highlighted";
+  const opacity = emphasis === "other" ? 0.78 : 1;
+  const weight = highlighted ? 5 : current ? 4 : 3;
+  return {
+    geodesic,
+    zIndex: highlighted ? 3 : muted ? -1 : current ? 2 : 1,
+    strokeColor: color,
+    strokeOpacity: dashed ? 0 : opacity,
+    strokeWeight: weight,
+    icons: dashed ? dashedLineIcons(color, opacity, weight) : [],
+  };
+}
+
 type GroupedRoutePath = {
   color: string;
   dashed: boolean;
@@ -420,13 +553,7 @@ function groupRoutePaths(legs: RouteLeg[]): GroupedRoutePath[] {
       groups.push({
         color: leg.color,
         dashed: true,
-        path:
-          leg.path.length > 0
-            ? [...leg.path]
-            : [
-                { lat: leg.from.latitude, lng: leg.from.longitude, altitude: 0 },
-                { lat: leg.to.latitude, lng: leg.to.longitude, altitude: 0 },
-              ],
+        path: legPath(leg),
         toId: leg.toId,
       });
       continue;
@@ -458,13 +585,14 @@ function groupRoutePaths(legs: RouteLeg[]): GroupedRoutePath[] {
   return groups;
 }
 
-function dashedLineIcons(color: string): google.maps.IconSequence[] {
+function dashedLineIcons(color: string, opacity = 1, weight = 3): google.maps.IconSequence[] {
   return [
     {
       icon: {
         path: "M 0,-1 0,1",
-        strokeOpacity: 1,
+        strokeOpacity: opacity,
         strokeColor: color,
+        strokeWeight: weight,
         scale: 3,
       },
       offset: "0",

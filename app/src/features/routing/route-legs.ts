@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { GooglePlaceView } from "~/features/google/google";
 import { createGoogleRouteAdapter } from "~/features/google/route-adapter";
 import type { TravelMode, TripLanguage } from "~/features/trip/model";
 import {
@@ -39,17 +40,21 @@ export function useRouteLegs(
   plans: RouteLegPlan[],
   language: TripLanguage,
   allowMotis: boolean,
+  places: ReadonlyMap<string, GooglePlaceView>,
 ): ReadonlyMap<string, RouteLeg[]> {
-  const routeKey = routePlansInputKey(plans, language, allowMotis);
+  const routeKey = useMemo(
+    () => routePlansInputKey(plans, language, allowMotis),
+    [plans, language, allowMotis],
+  );
   const [routeState, setRouteState] = useState<{
     key: string;
     legs: ReadonlyMap<string, RouteLeg[]>;
-  }>(() => ({ key: routeKey, legs: new Map() }));
+  }>(() => ({ key: "", legs: new Map() }));
   const plansRef = useRef(plans);
   const completedKey = useRef<string | null>(null);
   const task = useRef<{ key: string; cancel: () => void } | null>(null);
   plansRef.current = plans;
-  const colorKey = routePlansColorKey(plans);
+  const colorKey = useMemo(() => routePlansColorKey(plans), [plans]);
 
   useEffect(
     () => () => {
@@ -80,33 +85,7 @@ export function useRouteLegs(
 
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
-      const motisResults = allowMotis
-        ? await readMotisLegs(pairs, controller.signal)
-        : new Map<string, MotisRouteResult>();
-      if (controller.signal.aborted) return;
-
-      const needsGoogle = pairs.some((pair) => motisResults.get(pair.id)?.state !== "ready");
-      const googleAdapter = needsGoogle
-        ? await createGoogleRouteAdapter(language).catch(() => null)
-        : null;
-      const computed = await Promise.all(
-        pairs.map(async (pair): Promise<RouteLeg> => {
-          const motis = motisResults.get(pair.id);
-          if (motis?.state === "ready") return readyLeg(pair, motis);
-          if (!googleAdapter) return unavailableLeg(pair);
-          try {
-            const route = await googleAdapter.compute(
-              pair.from,
-              pair.to,
-              routeDepartureTime(pair.to.travelMode, pair.from.departureTime),
-            );
-            return readyLeg(pair, route);
-          } catch {
-            return unavailableLeg(pair);
-          }
-        }),
-      );
-
+      const computed = await readRouteLegs(pairs, language, allowMotis, places, controller.signal);
       if (controller.signal.aborted || task.current?.key !== routeKey) return;
       const byPlan = new Map<string, RouteLeg[]>();
       for (const [index, pair] of pairs.entries()) {
@@ -131,7 +110,7 @@ export function useRouteLegs(
         window.clearTimeout(timeout);
       },
     };
-  }, [routeKey, language, allowMotis]);
+  }, [routeKey, language, allowMotis, places]);
 
   useEffect(() => {
     if (colorKey !== routePlansColorKey(plansRef.current)) return;
@@ -170,7 +149,7 @@ export function useRouteLegs(
   return new Map([...legsByPlan].filter(([planId]) => activePlanIds.has(planId)));
 }
 
-function routePairs(plans: RouteLegPlan[]): RoutePair[] {
+export function routePairs(plans: RouteLegPlan[]): RoutePair[] {
   let index = 0;
   return plans.flatMap((plan) =>
     plan.stops.flatMap((to, stopIndex) => {
@@ -181,6 +160,132 @@ function routePairs(plans: RouteLegPlan[]): RoutePair[] {
       return [pair];
     }),
   );
+}
+
+// The main map, its overlays and the comparison share one transient set of Google places.
+// Cache only provider results: each caller still owns its item IDs, day color and ordering.
+type Batch = { controller: AbortController; readers: number };
+type Calculation = {
+  promise: Promise<ComputedRoute | null>;
+  batch: Batch | null;
+  expires: number;
+};
+type PendingRoute = { pair: RoutePair; finish: (route: ComputedRoute | null) => void };
+const calculations = new WeakMap<ReadonlyMap<string, GooglePlaceView>, Map<string, Calculation>>();
+const maximumCachedRoutes = 2_000;
+const routeLifetimeMs = 5 * 60_000;
+
+export function routeCalculationKey(from: MapStop, to: MapStop, now: number): string {
+  return JSON.stringify([
+    from.placeId,
+    from.countryCode,
+    to.placeId,
+    to.countryCode,
+    to.travelMode,
+    routeDepartureTime(to.travelMode, from.departureTime, now)?.getTime(),
+  ]);
+}
+
+export async function readRouteLegs(
+  pairs: readonly RoutePair[],
+  language: TripLanguage,
+  allowMotis: boolean,
+  places: ReadonlyMap<string, GooglePlaceView>,
+  signal: AbortSignal,
+): Promise<RouteLeg[]> {
+  const cache = calculations.get(places) ?? new Map<string, Calculation>();
+  if (!cache.size) calculations.set(places, cache);
+  const now = Date.now();
+  const batch: Batch = { controller: new AbortController(), readers: 0 };
+  const subscriptions = new Set<Batch>();
+  const work: PendingRoute[] = [];
+  const legs = pairs.map((pair) => {
+    const key = `${allowMotis}:${language}:${routeCalculationKey(pair.from, pair.to, now)}`;
+    let entry = cache.get(key);
+    if (!entry || entry.expires <= now || entry.batch?.controller.signal.aborted) {
+      const { promise, resolve } = Promise.withResolvers<ComputedRoute | null>();
+      const pending: Calculation = { promise, batch, expires: now + routeLifetimeMs };
+      cache.set(key, pending);
+      work.push({
+        pair,
+        finish(route) {
+          pending.batch = null;
+          if (!route && cache.get(key) === pending) cache.delete(key);
+          resolve(route);
+        },
+      });
+      entry = pending;
+    }
+    if (entry.batch) subscriptions.add(entry.batch);
+    return entry.promise.then((route) => (route ? readyLeg(pair, route) : unavailableLeg(pair)));
+  });
+
+  // Cancelling a comparison must not cancel the same request for the itinerary, or vice versa.
+  for (const subscription of subscriptions) subscription.readers++;
+  const release = () => {
+    for (const subscription of subscriptions) {
+      if (--subscription.readers === 0) subscription.controller.abort();
+    }
+  };
+  signal.addEventListener("abort", release, { once: true });
+  if (work.length) void calculateRoutes(work, language, allowMotis, batch.controller.signal);
+  try {
+    return await Promise.all(legs);
+  } finally {
+    if (!signal.aborted) {
+      signal.removeEventListener("abort", release);
+      release();
+    }
+    if (cache.size > maximumCachedRoutes) {
+      for (const [key, entry] of cache) {
+        if (!entry.batch) cache.delete(key);
+        if (cache.size <= maximumCachedRoutes) break;
+      }
+    }
+  }
+}
+
+async function calculateRoutes(
+  work: PendingRoute[],
+  language: TripLanguage,
+  allowMotis: boolean,
+  signal: AbortSignal,
+) {
+  const motis = allowMotis
+    ? await readMotisLegs(
+        work.map(({ pair }) => pair),
+        signal,
+      )
+    : undefined;
+  const fallback: PendingRoute[] = [];
+  for (const request of work) {
+    const result = motis?.get(request.pair.id);
+    if (result?.state === "ready") request.finish(result);
+    else fallback.push(request);
+  }
+  if (!fallback.length) return;
+  const google = signal.aborted ? null : await createGoogleRouteAdapter(language).catch(() => null);
+  // A comparison page can contain many legs. Bound simultaneous Google requests.
+  let index = 0;
+  async function compute() {
+    while (index < fallback.length) {
+      const next = fallback[index++];
+      if (!next) break;
+      const { from, to } = next.pair;
+      if (!google || signal.aborted) {
+        next.finish(null);
+        continue;
+      }
+      try {
+        next.finish(
+          await google.compute(from, to, routeDepartureTime(to.travelMode, from.departureTime)),
+        );
+      } catch {
+        next.finish(null);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(16, fallback.length) }, compute));
 }
 
 function initializeLegs(
@@ -199,6 +304,8 @@ function initializeLegs(
           (leg) =>
             leg.fromId === pair.from.id &&
             leg.toId === pair.to.id &&
+            leg.from.placeId === pair.from.placeId &&
+            leg.to.placeId === pair.to.placeId &&
             leg.mode === pair.to.travelMode,
         );
         return previous?.path.length
@@ -337,6 +444,8 @@ function routePlanInputKey(plan: RouteLegPlan): string {
     plan.stops.map((stop) => [
       stop.id,
       stop.placeId,
+      stop.latitude,
+      stop.longitude,
       stop.countryCode,
       stop.travelMode,
       stop.breakBefore === true,
