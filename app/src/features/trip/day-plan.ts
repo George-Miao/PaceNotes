@@ -64,6 +64,30 @@ function orderDayItems<T extends ItineraryItem>(
   return items;
 }
 
+export function routePredecessor(
+  previous: DayPlan | undefined,
+  current: DayPlan,
+): ItineraryItem | undefined {
+  if (!previous || current.start.length || previous.end.length) return;
+  if (!current.items.length && !current.end.length) return;
+  for (let index = previous.items.length - 1; index >= 0; index--) {
+    const item = previous.items[index];
+    if (!item || item.type === "transport") return;
+    if (item.place) return item;
+  }
+}
+
+export function routeEntries(previous: DayPlan | undefined, plan: DayPlan) {
+  const entries = [
+    ...plan.start.map((item) => ({ item, key: `${item.id}:start` })),
+    ...plan.items.map((item) => ({ item, key: item.id })),
+    ...plan.end.map((item) => ({ item, key: `${item.id}:end` })),
+  ];
+  const predecessor = routePredecessor(previous, plan);
+  if (predecessor) entries.unshift({ item: predecessor, key: predecessor.id });
+  return { entries, predecessor };
+}
+
 export function routeContinuations(
   order: readonly string[],
   legs: readonly { fromId: string; toId: string }[],

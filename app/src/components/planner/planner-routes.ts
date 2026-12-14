@@ -8,7 +8,7 @@ import {
   useRouteLegs,
 } from "~/features/routing/route-legs";
 import { dayColor } from "~/features/trip/day-colors";
-import type { DayPlan } from "~/features/trip/day-plan";
+import { type DayPlan, routeEntries } from "~/features/trip/day-plan";
 import { createTripText } from "~/features/trip/language";
 import {
   type ItineraryItem,
@@ -71,19 +71,6 @@ export function usePlannerRoutes(
   return { stops, routeData, routeLegs, transports };
 }
 
-export function routePredecessor(
-  previous: DayPlan | undefined,
-  current: DayPlan,
-): ItineraryItem | undefined {
-  if (!previous || current.start.length || previous.end.length) return;
-  if (!current.items.length && !current.end.length) return;
-  for (let index = previous.items.length - 1; index >= 0; index--) {
-    const item = previous.items[index];
-    if (!item || item.type === "transport") return;
-    if (item.place) return item;
-  }
-}
-
 export function buildRoutePlans(
   dayPlans: DayPlan[],
   places: ReadonlyMap<string, GooglePlaceView>,
@@ -101,14 +88,8 @@ export function buildRoutePlans(
   for (const [dayIndex, plan] of dayPlans.entries()) {
     const id = plan.day.id;
     if (includedDays && !includedDays.has(id)) continue;
-    const entries = [
-      ...plan.start.map((item) => ({ item, key: `${item.id}:start` })),
-      ...plan.items.map((item) => ({ item, key: item.id })),
-      ...plan.end.map((item) => ({ item, key: `${item.id}:end` })),
-    ];
     // An overnight connection belongs to the receiving day, but not its Google export.
-    const predecessor = routePredecessor(dayPlans[dayIndex - 1], plan);
-    if (predecessor) entries.unshift({ item: predecessor, key: predecessor.id });
+    const { entries, predecessor } = routeEntries(dayPlans[dayIndex - 1], plan);
     const stops = buildRouteStops(entries, places, days, id, language, timeZone, context);
     const borrowed = predecessor && stops[0]?.id === predecessor.id;
     const owned = borrowed ? stops.slice(1) : stops;

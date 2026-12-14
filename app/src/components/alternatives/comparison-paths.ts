@@ -1,4 +1,3 @@
-import { routePredecessor } from "~/components/planner/planner-routes";
 import {
   activeChoices,
   alternativePaths,
@@ -8,7 +7,7 @@ import {
   type TripChoice,
   type TripOption,
 } from "~/features/trip/alternatives";
-import type { DayPlan } from "~/features/trip/day-plan";
+import { type DayPlan, routePredecessor } from "~/features/trip/day-plan";
 
 // Load more columns as the user scrolls through a large choice.
 export const routeBatchSize = 16;
