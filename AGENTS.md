@@ -6,9 +6,9 @@ Contributor and agent reference for PaceNotes. Follow every rule below unless a 
 
 Load the matching doc before changing its area:
 
-- [docs/architecture.md](docs/architecture.md): runtime startup, PostgreSQL schema, Yjs/Hocuspocus sync, auth flow, external API/MCP internals, routing, and client bundle boundaries.
-- [docs/security.md](docs/security.md): link-only vs. OIDC sign-in access rules, anonymous itinerary views, external OAuth/API key scope, log redaction, and Google key restrictions.
-- [docs/deployment.md](docs/deployment.md): environment variables, OIDC provider setup, Google Maps setup, Docker/Nix packaging, and reverse-proxy routing.
+- [docs/architecture.md](docs/architecture.md): runtime startup, PostgreSQL schema, entry media storage, Yjs/Hocuspocus sync, auth flow, external API/MCP internals, routing, and client bundle boundaries.
+- [docs/security.md](docs/security.md): link-only vs. OIDC sign-in access rules, anonymous itinerary views, entry photo/file boundaries, external OAuth/API key scope, log redaction, and Google key restrictions.
+- [docs/deployment.md](docs/deployment.md): environment variables, media storage, OIDC provider setup, Google Maps setup, Docker/Nix packaging, and reverse-proxy routing.
 - [docs/external-api.md](docs/external-api.md): JSON-RPC v1, SSE/WebSocket events, MCP endpoints, `app/openrpc.json`, and source SDKs.
 - [docs/routes.md](docs/routes.md): MOTIS server-side transit routing and Google routing fallback.
 
@@ -16,11 +16,12 @@ Load the matching doc before changing its area:
 
 - `app/` is the only JavaScript package (React 19 + TanStack Start + Nitro).
 - `app/src/routes/` owns page routes, TanStack server routes, and loaders.
-- `app/server/routes/` owns Nitro endpoints (`/sync`, `/api/*`, `/mcp`, `/auth/*`, `/oauth/*`, `/.well-known/*`).
+- `app/server/routes/` owns Nitro endpoints (`/sync`, `/media/*`, `/og/*`, `/api/*`, `/mcp`, `/auth/*`, `/oauth/*`, `/.well-known/*`).
 - `app/src/components/` groups UI components by domain.
-- `app/src/features/trip/` owns trip models, validation, date/time rules, i18n (`language.tsx`), and server functions.
+- `app/src/features/trip/` owns trip models, validation, date/time rules, UI text (`language.tsx` and `translations/`), and server functions.
 - `app/src/features/collaboration/` owns the Yjs document interface (`document.ts`) and React sync hook (`use-trip-document.ts`).
 - `app/src/features/expense/` owns tripmates, shared expenses, payments, balances, and currency conversion.
+- `app/src/features/media/` owns private entry covers, file attachments, image validation, and local/S3 object storage.
 - `app/src/features/auth/` owns OIDC sign-in, sessions, OAuth grants, API keys, and account/consent pages.
 - `app/src/features/external/` owns the shared JSON-RPC/MCP server actions, idempotency, and event streams.
 - `app/src/features/google/` and `app/src/features/routing/` own Google place search, transient place fields, map display, and Google/MOTIS route computation.
@@ -33,7 +34,7 @@ Load the matching doc before changing its area:
 
 - Build for fixed-date day itineraries up to 30 days, 500 places, and 10 editors, plus shared expense tracking.
 - **Link-only mode (default, sign-in unconfigured):** the trip URL grants view, edit, share, and delete access.
-- **Sign-in mode (OIDC configured):** editing, account management, anonymous-view toggles, and hard deletion require a signed-in browser session; trips default to private; editors may enable read-only anonymous itinerary views (itinerary notes and map only, excluding tripmates, expenses, and the live Yjs document); external API/MCP calls require a PaceNotes OAuth token or API key. Follow [docs/security.md](docs/security.md) for all credential and access rules.
+- **Sign-in mode (OIDC configured):** editing, account management, anonymous-view toggles, and hard deletion require a signed-in browser session; trips default to private; editors may enable read-only anonymous itinerary views (all options, itinerary notes, and map only, excluding uploaded images, attachments, reservation details, tripmates, expenses, and the live Yjs document); external API/MCP calls require a PaceNotes OAuth token or API key. Follow [docs/security.md](docs/security.md) for all credential and access rules.
 - Keep scope free of trip roles, memberships, discovery, an offline editing contract, or a public trip index.
 - Emit `noindex` and `no-referrer` policies on trip pages.
 - Keep unscheduled items and places to visit in the planning inbox until an editor assigns a day.
@@ -45,14 +46,14 @@ Load the matching doc before changing its area:
 
 - Treat Yjs as the single source of truth for live trip content; route all Yjs access through `app/src/features/collaboration/document.ts` without copying trip state into another client store.
 - Treat PostgreSQL 18 as the durable store. Keep Hocuspocus on `/sync` inside the Nitro web process and use TanStack server functions for request-response interfaces.
-- Persist only Google Place IDs; keep Google names, addresses, coordinates, reviews, photos, and route data transient in memory and approved Google surfaces.
+- Store uploaded entry covers and attachments in private local or S3 storage (`app/src/features/media/`), indexed by `entry_files` in PostgreSQL and served through `/media/*` only to active trip editors; never copy Google photos into storage.
+- Persist only Google Place IDs (and a photo index for chosen place photos); keep Google names, addresses, coordinates, reviews, photos, and route data transient in memory and approved Google surfaces.
 - When `MOTIS_URL` is set, use MOTIS only for public transport between two places with the country code `JP`. Send MOTIS the coordinates of each place, not its country code. Do not store the coordinates.
 - Restrict the Google browser key by exact origin and interface; keep all keys and secrets out of the repository.
-- Keep logs free of full trip URLs, query text, coordinates, notes, provider parameters, and secret values.
+- Keep logs free of full trip URLs, query text, coordinates, notes, filenames, upload contents, provider parameters, and secret values.
 
 ## UI, accessibility, and i18n
 
-- Favor deep modules. Split oversized components along coherent state or behavior seams instead of adding thin wrappers.
 - Use Base UI (`@base-ui/react`) for interactive React menus, selects, and dialogs, reusing shared controls styled with project CSS. Use native HTML on account and consent pages, submit key changes with `fetch`, and keep consent pages script-free.
 - Use CSS modules for new isolated surfaces; reserve global CSS for shared tokens, shared controls, and the approved layout.
 - Maintain the visual language: small radii, crisp borders, dense neutral surfaces, quiet blue accents, and white text on primary blue controls.
@@ -62,10 +63,13 @@ Load the matching doc before changing its area:
 - Format timed itinerary entries as time first, then type icon, title, optional status, and details. Render transport legs grey and borderless between bordered entry cards.
 - Use Iconify Lucide icons for actions and item types, and provide an accessible name on every icon-only control.
 - Keep empty states to a centered icon and short text.
-- Use `useTripText()` or `createTripText()` for all visible text, including labels, placeholders, errors, and accessible names. Add each key and its translations to `app/src/features/trip/language.tsx` for every supported language. Do not put UI text directly in components.
+- Translate every UI text key across all language files in `app/src/features/trip/translations/`. Use `useTripText()` or `createTripText()` for headings, labels, placeholders, messages, errors, tooltips, and accessible names in React, server-rendered HTML, and post-request updates.
+- Give the saved UI language priority over the browser language, including on account and consent pages, and keep it separate from the trip language.
 
 ## Engineering standards, budgets, and commits
 
+- Split large files into modules by responsibility, keeping related state and behavior together behind a small interface; do not add thin wrappers or split files only to meet a line count.
+- Omit the directory name from the start of component and CSS filenames (for example, `alternatives/Manager.tsx` and `alternatives/Manager.module.css`).
 - Keep TypeScript strict mode enabled with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.
 - Validate every network and persistence boundary with Zod; return typed results and explicit error states.
 - Keep dependencies exact and minimal; prefer native browser capabilities before adding a package.
