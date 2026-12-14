@@ -119,10 +119,20 @@
                 "/lib/pacenotes"
               ];
             };
+            fakeRootCommands = ''
+              mkdir -p var/lib/pacenotes
+              chown 1000:1000 var/lib/pacenotes
+              chmod 0700 var/lib/pacenotes
+            '';
             config = {
               WorkingDir = "/lib/pacenotes";
+              User = "1000:1000";
+              Volumes = {
+                "/var/lib/pacenotes" = { };
+              };
               Env = [
                 "NODE_ENV=production"
+                "PACENOTES_MEDIA_DIR=/var/lib/pacenotes"
                 "FONTCONFIG_FILE=${previewFonts}"
                 "NODE_OPTIONS=--use-openssl-ca"
                 "SSL_CERT_DIR=/etc/ssl/certs"
