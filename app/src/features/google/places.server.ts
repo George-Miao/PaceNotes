@@ -1,13 +1,24 @@
 import { z } from "zod";
 
 import { ExternalError } from "../external/contract";
+import { googleCache } from "./cache.server";
+import { googleServerKey } from "./key.server";
 
 const api = "https://places.googleapis.com/v1/places";
 
-async function googleRequest(url: string, init: RequestInit, fieldMask: string): Promise<unknown> {
-  const key = process.env.GOOGLE_MAPS_SERVER_API_KEY;
+function serverKey() {
+  const key = googleServerKey();
   if (!key)
     throw new ExternalError("PROVIDER_UNAVAILABLE", "Google Places server key is not configured");
+  return key;
+}
+
+async function googleRequest(
+  key: string,
+  url: string,
+  init: RequestInit,
+  fieldMask: string,
+): Promise<unknown> {
   try {
     const response = await fetch(url, {
       ...init,
@@ -16,6 +27,7 @@ async function googleRequest(url: string, init: RequestInit, fieldMask: string):
         "X-Goog-FieldMask": fieldMask,
         ...(init.headers ?? {}),
       },
+      redirect: "error",
       signal: AbortSignal.timeout(8_000),
     });
     if (!response.ok) throw new Error("Google Places request failed");
@@ -26,52 +38,58 @@ async function googleRequest(url: string, init: RequestInit, fieldMask: string):
   }
 }
 
-const placeSearchResponse = z.object({
+const placeSearchResponse = z.strictObject({
   places: z
     .array(
-      z.object({
-        id: z.string().min(1),
-        displayName: z.object({ text: z.string().min(1) }),
-        formattedAddress: z.string().optional(),
-      }),
+      z
+        .object({
+          id: z.string().min(1),
+          displayName: z.object({ text: z.string().min(1) }),
+          formattedAddress: z.string().optional(),
+        })
+        .transform((place) => ({
+          placeId: place.id,
+          displayName: place.displayName.text,
+          formattedAddress: place.formattedAddress ?? null,
+        })),
     )
-    .optional(),
+    .default([]),
 });
+const zoneResponse = z.object({ timeZone: z.object({ id: z.string().refine(validTimeZone) }) });
+const dayMs = 86_400_000;
+const searches = googleCache<z.infer<typeof placeSearchResponse>>(512, dayMs);
+const zones = googleCache<string>(2048, 7 * dayMs);
 
 export async function searchPlaces(query: string, language?: string) {
-  const data = await googleRequest(
-    `${api}:searchText`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ textQuery: query, ...(language ? { languageCode: language } : {}) }),
-    },
-    "places.id,places.displayName,places.formattedAddress",
-  );
-  const parsed = placeSearchResponse.safeParse(data);
-  if (!parsed.success)
-    throw new ExternalError("PROVIDER_UNAVAILABLE", "Google Places returned invalid search data");
-  return {
-    places: (parsed.data.places ?? []).map((place) => ({
-      placeId: place.id,
-      displayName: place.displayName.text,
-      formattedAddress: place.formattedAddress ?? null,
-    })),
-  };
+  const key = serverKey();
+  const body = JSON.stringify({
+    textQuery: query,
+    ...(language ? { languageCode: language } : {}),
+  });
+  return searches(key, body, async () => {
+    const data = await googleRequest(
+      key,
+      `${api}:searchText`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body },
+      "places.id,places.displayName,places.formattedAddress",
+    );
+    const parsed = placeSearchResponse.safeParse(data);
+    if (!parsed.success)
+      throw new ExternalError("PROVIDER_UNAVAILABLE", "Google Places returned invalid search data");
+    return parsed.data;
+  });
 }
 
 export async function destinationTimeZone(placeId: string): Promise<string> {
-  const data = await googleRequest(
-    `${api}/${encodeURIComponent(placeId)}`,
-    { method: "GET" },
-    "timeZone",
-  );
-  const parsed = z.object({ timeZone: z.object({ id: z.string() }) }).safeParse(data);
-  const zone = parsed.success ? parsed.data.timeZone.id : null;
-  if (!zone || !validTimeZone(zone)) {
-    throw new ExternalError("PROVIDER_UNAVAILABLE", "The destination time zone is unavailable");
-  }
-  return zone;
+  const key = serverKey();
+  const url = `${api}/${encodeURIComponent(placeId)}`;
+  return zones(key, url, async () => {
+    const data = await googleRequest(key, url, { method: "GET" }, "timeZone");
+    const parsed = zoneResponse.safeParse(data);
+    if (!parsed.success)
+      throw new ExternalError("PROVIDER_UNAVAILABLE", "The destination time zone is unavailable");
+    return parsed.data.timeZone.id;
+  });
 }
 
 export function validTimeZone(zone: string): boolean {

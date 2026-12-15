@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { dayColor } from "../trip/day-colors";
+import { googleCache } from "./cache.server";
+import { googleServerKey } from "./key.server";
 import { type MapLeg, type MapPlan, previewMapSize } from "./preview-plan.server";
 
-const routes = z.object({
+const routes = z.strictObject({
   routes: z
     .array(
       z.object({
@@ -17,31 +19,33 @@ const routes = z.object({
         }),
       }),
     )
-    .max(1),
+    .max(1)
+    .default([]),
 });
 
 type Point = [number, number];
 type Path = { day: number; points: Point[] };
 const dayMs = 86_400_000;
 const maximumUrl = 16_384;
-const inFlight = new Map<string, Promise<Buffer | null>>();
+type RouteRequest = { day: number; body: string };
+type MapImage = { png: Buffer; complete: boolean };
+const geometry = googleCache<Point[] | null>(
+  256,
+  dayMs,
+  (points) => points !== null && points.length <= 4096,
+);
+const maps = googleCache<MapImage | null>(64, dayMs, (image) => !!image?.complete);
+let active = 0;
 const requests = new Map<string, { start: number; count: number }>();
 class MapUnavailable extends Error {}
 
-async function route(leg: MapLeg, key: string, signal: AbortSignal): Promise<Path | null> {
-  const { places, mode, departure } = leg;
+function routeRequest({ day, places, mode, departure }: MapLeg, now: number): RouteRequest {
   const transit = mode === "BUS" || mode === "TRAIN" || mode === "TRANSIT";
-  const delta = departure ? Date.parse(departure) - Date.now() : null;
+  const delta = departure ? Date.parse(departure) - now : null;
   const timed =
     delta !== null && (transit ? delta >= -7 * dayMs && delta < 100 * dayMs : delta > 60_000);
-  const response = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
-    method: "POST",
-    redirect: "error",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Goog-Api-Key": key,
-      "X-Goog-FieldMask": "routes.polyline.geoJsonLinestring",
-    },
+  return {
+    day,
     body: JSON.stringify({
       origin: { placeId: places[0] },
       destination: { placeId: places.at(-1) },
@@ -57,6 +61,19 @@ async function route(leg: MapLeg, key: string, signal: AbortSignal): Promise<Pat
       polylineQuality: "OVERVIEW",
       polylineEncoding: "GEO_JSON_LINESTRING",
     }),
+  };
+}
+
+async function route(body: string, key: string, signal: AbortSignal): Promise<Point[] | null> {
+  const response = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+    method: "POST",
+    redirect: "error",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": key,
+      "X-Goog-FieldMask": "routes.polyline.geoJsonLinestring",
+    },
+    body,
     signal,
   });
   if (!response.ok) {
@@ -65,8 +82,8 @@ async function route(leg: MapLeg, key: string, signal: AbortSignal): Promise<Pat
     throw new MapUnavailable();
   }
   const result = routes.safeParse(await response.json());
-  const points = result.data?.routes[0]?.polyline.geoJsonLinestring.coordinates;
-  return points ? { day: leg.day, points } : null;
+  if (!result.success) return null;
+  return result.data.routes[0]?.polyline.geoJsonLinestring.coordinates ?? [];
 }
 
 // Google encoded polyline format uses signed deltas at five decimal places.
@@ -133,25 +150,35 @@ function staticMap(paths: Path[], language: string, key: string) {
   return null;
 }
 
-const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-async function loadMap(plan: MapPlan, key: string): Promise<Buffer | null> {
+const pngHeader = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+const pngEnd = Buffer.from("0000000049454e44ae426082", "hex");
+async function loadMap(
+  legs: RouteRequest[],
+  language: string,
+  key: string,
+): Promise<MapImage | null> {
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), 6000);
   const { signal } = controller;
   try {
-    const paths: (Path | null)[] = [];
+    // Only coalesce route requests that share this preview's cancellation deadline.
+    const pending = new Map<string, Promise<Point[] | null>>();
+    const paths: Path[] = [];
+    let complete = true;
     let cursor = 0;
     async function worker() {
-      while (!signal.aborted && cursor < plan.legs.length) {
+      while (!signal.aborted && cursor < legs.length) {
         const index = cursor++;
-        const leg = plan.legs[index];
-        if (leg) paths[index] = await route(leg, key, signal);
+        const leg = legs[index];
+        if (!leg) continue;
+        const points = await geometry(key, leg.body, () => route(leg.body, key, signal), pending);
+        if (!points) complete = false;
+        else if (points.length) paths[index] = { day: leg.day, points };
       }
     }
-    await Promise.all(Array.from({ length: Math.min(plan.legs.length, 5) }, worker));
-    const available = paths.filter((path) => path !== null);
-    if (!available.length) return null;
-    const url = staticMap(available, plan.language, key);
+    await Promise.all(Array.from({ length: Math.min(legs.length, 5) }, worker));
+    if (!paths.length) return null;
+    const url = staticMap(paths.filter(Boolean), language, key);
     if (!url) return null;
     const response = await fetch(url, { signal, redirect: "error" });
     if (
@@ -165,12 +192,14 @@ async function loadMap(plan: MapPlan, key: string): Promise<Buffer | null> {
     const png = Buffer.from(await response.arrayBuffer());
     if (
       png.length < 24 ||
-      !png.subarray(0, 8).equals(pngHeader) ||
+      png.length > 2 * 1024 * 1024 ||
+      !png.subarray(0, pngHeader.length).equals(pngHeader) ||
+      !png.subarray(-pngEnd.length).equals(pngEnd) ||
       png.readUInt32BE(16) !== previewMapSize.width ||
       png.readUInt32BE(20) !== previewMapSize.height
     )
       return null;
-    return png;
+    return { png, complete };
   } catch (error) {
     // Provider errors may contain the API key, place IDs, or path coordinates.
     if (
@@ -189,31 +218,30 @@ async function loadMap(plan: MapPlan, key: string): Promise<Buffer | null> {
 
 // A Places key does not grant permission to serve copies of Google maps.
 export function previewMapEnabled() {
-  const key = process.env.GOOGLE_MAPS_SERVER_API_KEY;
-  return (
-    process.env.PACENOTES_GOOGLE_MAP_PREVIEWS === "true" &&
-    !!key &&
-    key !== process.env.GOOGLE_MAPS_API_KEY
-  );
+  return process.env.PACENOTES_GOOGLE_MAP_PREVIEWS === "true" && googleServerKey() !== null;
 }
 
-// Share concurrent crawler requests, not the completed map or its geometry.
 export async function previewMap(version: string, plan: MapPlan) {
-  const key = process.env.GOOGLE_MAPS_SERVER_API_KEY;
+  const key = googleServerKey();
   if (!key || !previewMapEnabled()) return null;
-  const pending = inFlight.get(version);
-  if (pending) return pending;
-  if (inFlight.size >= 4) return null;
-  // Repeated crawler requests must not trigger unlimited billable work.
   const now = Date.now();
-  for (const [id, bucket] of requests) {
-    if (now - bucket.start >= 60_000) requests.delete(id);
-  }
-  const bucket = requests.get(version) ?? { start: now, count: 0 };
-  if (bucket.count >= 4) return null;
-  bucket.count++;
-  requests.set(version, bucket);
-  const request = loadMap(plan, key).finally(() => inFlight.delete(version));
-  inFlight.set(version, request);
-  return request;
+  const legs = plan.legs.map((leg) => routeRequest(leg, now));
+  const image = await maps(key, JSON.stringify([plan.language, legs]), async () => {
+    // Only new billable work consumes a crawler's allowance.
+    if (active >= 4) return null;
+    for (const [id, bucket] of requests) {
+      if (now - bucket.start >= 60_000) requests.delete(id);
+    }
+    const bucket = requests.get(version) ?? { start: now, count: 0 };
+    if (bucket.count >= 4) return null;
+    bucket.count++;
+    requests.set(version, bucket);
+    active++;
+    try {
+      return await loadMap(legs, plan.language, key);
+    } finally {
+      active--;
+    }
+  });
+  return image?.png ?? null;
 }

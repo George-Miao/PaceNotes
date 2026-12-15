@@ -21,6 +21,7 @@ const place = (id: string, date: string | null = day) =>
   itemForCreate("place", date, { id, place: { placeId: id }, travelMode: "WALKING" });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -102,6 +103,116 @@ const plan: MapPlan = {
     { day: 1, mode: "TRANSIT", places: ["c", "d"] },
   ],
 };
+
+// A 600 x 630 monochrome PNG.
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAlgAAAJ2AQAAAACru8E3AAAARUlEQVR42u3BMQEAAADCoPVPbQ0PoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4NLsIAAHG3miyAAAAAElFTkSuQmCC",
+  "base64",
+);
+
+function stubMaps(key: string) {
+  vi.stubEnv("PACENOTES_GOOGLE_MAP_PREVIEWS", "true");
+  vi.stubEnv("GOOGLE_MAPS_SERVER_API_KEY", key);
+  const routes = vi.fn(() =>
+    Response.json({
+      routes: [
+        {
+          polyline: {
+            geoJsonLinestring: {
+              type: "LineString",
+              coordinates: [
+                [139, 35],
+                [140, 36],
+              ],
+            },
+          },
+        },
+      ],
+    }),
+  );
+  const maps = vi.fn(
+    (_url: URL) => new Response(png, { headers: { "Content-Type": "image/png" } }),
+  );
+  vi.stubGlobal("fetch", async (url: string | URL) =>
+    typeof url === "string" ? routes() : maps(url),
+  );
+  return { routes, maps };
+}
+
+it("shares only the map across concurrent and later text edits, rechecking permission on hits", async () => {
+  const { routes, maps } = stubMaps("crawler-key");
+  const edited = { ...plan, title: "New title", date: next };
+  expect(await Promise.all([previewMap("a", plan), previewMap("b", edited)])).toEqual([png, png]);
+  expect(await previewMap("c", edited)).toEqual(png);
+  expect(routes).toHaveBeenCalledTimes(2);
+  expect(maps).toHaveBeenCalledTimes(1);
+
+  vi.stubEnv("PACENOTES_GOOGLE_MAP_PREVIEWS", "false");
+  expect(await previewMap("c", edited)).toBeNull();
+  vi.stubEnv("PACENOTES_GOOGLE_MAP_PREVIEWS", "true");
+  vi.stubEnv("GOOGLE_MAPS_API_KEY", "crawler-key");
+  expect(await previewMap("c", edited)).toBeNull();
+  vi.stubEnv("GOOGLE_MAPS_SERVER_API_KEY", "rotated-crawler-key");
+  expect(await previewMap("c", edited)).toEqual(png);
+  expect(routes).toHaveBeenCalledTimes(4);
+  expect(maps).toHaveBeenCalledTimes(2);
+});
+
+it("reuses identical geometry without confusing day colors, language or a changed stop", async () => {
+  const { routes, maps } = stubMaps("geometry-key");
+  const leg = { day: 0, places: ["a", "b"], mode: "WALK" } as const;
+  const repeated: MapPlan = {
+    ...plan,
+    legs: [0, 1].map((day) => ({ ...leg, places: [...leg.places], day })),
+  };
+  expect(await previewMap("colors", repeated)).toEqual(png);
+  expect(routes).toHaveBeenCalledTimes(1);
+  const paths = maps.mock.calls[0]?.[0].searchParams.getAll("path");
+  for (const day of [0, 1]) expect(paths?.[day]).toContain(dayColor(day).background.slice(1));
+  await previewMap("colors", { ...repeated, language: "en" });
+  expect(maps.mock.calls[1]?.[0].searchParams.get("language")).toBe("en");
+  await previewMap("colors", { ...repeated, legs: repeated.legs.slice(1) });
+  expect(routes).toHaveBeenCalledTimes(1);
+  await previewMap("colors", { ...repeated, legs: [{ ...leg, places: ["a", "z"] }] });
+  expect(routes).toHaveBeenCalledTimes(2);
+  expect(maps).toHaveBeenCalledTimes(4);
+});
+
+it("does not retain partial or invalid map responses, but saves successful legs on retries", async () => {
+  const { routes, maps } = stubMaps("retry-map-key");
+  routes.mockReturnValueOnce(Response.json({ routes: [null] }));
+  expect(await previewMap("retry", plan)).toEqual(png);
+  maps.mockReturnValueOnce(new Response("error", { headers: { "Content-Type": "image/png" } }));
+  expect(await previewMap("retry", plan)).toBeNull();
+  maps.mockReturnValueOnce(
+    new Response(png, {
+      headers: { "Content-Type": "image/png", "X-Staticmap-API-Warning": "bad input" },
+    }),
+  );
+  expect(await previewMap("retry", plan)).toBeNull();
+  expect(await previewMap("retry", plan)).toEqual(png);
+  expect(await previewMap("retry", plan)).toEqual(png);
+  expect(routes).toHaveBeenCalledTimes(3);
+  expect(maps).toHaveBeenCalledTimes(4);
+});
+
+it("limits repeated failed attempts and refreshes expired maps and routes", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const { routes, maps } = stubMaps("expiry-key");
+  for (let i = 0; i < 4; i++) {
+    maps.mockReturnValueOnce(new Response(null, { status: 503 }));
+    expect(await previewMap("expiry", plan)).toBeNull();
+  }
+  expect(await previewMap("expiry", plan)).toBeNull();
+  expect(maps).toHaveBeenCalledTimes(4);
+  vi.setSystemTime(Date.now() + 60_000);
+  expect(await previewMap("expiry", plan)).toEqual(png);
+  expect(routes).toHaveBeenCalledTimes(2);
+  vi.setSystemTime(Date.now() + 86_400_000);
+  expect(await previewMap("expiry", plan)).toEqual(png);
+  expect(routes).toHaveBeenCalledTimes(4);
+  expect(maps).toHaveBeenCalledTimes(6);
+});
 
 it("preserves bends and the day color when another route has no geometry", async () => {
   vi.stubEnv("PACENOTES_GOOGLE_MAP_PREVIEWS", "true");
