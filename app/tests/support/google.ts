@@ -352,6 +352,7 @@ export async function mockGoogle(page: Page, cluster = false) {
         const routeScope = globalThis as typeof globalThis & {
           __pacenotesRouteComputes?: number;
           __pacenotesRouteDepartureTimes?: Array<string | null>;
+          __pacenotesWaitForRoute?: (origin: string | null) => Promise<void>;
           __pacenotesRouteEndpoints?: Array<{
             originPlaceId: string | null;
             destinationPlaceId: string | null;
@@ -365,6 +366,7 @@ export async function mockGoogle(page: Page, cluster = false) {
           destinationPlaceId: destination.id ?? null,
           travelMode,
         });
+        await routeScope.__pacenotesWaitForRoute?.(origin.id ?? null);
         if (departureTime && travelMode === "DRIVING" && routingPreference !== "TRAFFIC_AWARE") {
           throw new Error("Scheduled driving routes require traffic-aware routing");
         }

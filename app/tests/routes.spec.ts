@@ -136,6 +136,91 @@ test("fresh trip renders routes for a visible inactive day", async ({ page }) =>
   }
 });
 
+test("deleting a stop only routes the new connection, even after the cache expires", async ({
+  page,
+}) => {
+  const date = "2027-04-10";
+  const id = await createEmptyTrip(
+    ["Alpha", "Bravo", "Charlie", "Delta"].map((title) =>
+      itemForCreate("place", date, { title, place: { placeId: title } }),
+    ),
+    date,
+  );
+  try {
+    await page.clock.setFixedTime(new Date("2027-01-01T10:00Z"));
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Route editor");
+    const legs = page.locator(".itinerary-unit .transport-leg.state-ready");
+    await expect(legs).toHaveCount(3);
+    const requests = () =>
+      page.evaluate(() => {
+        const scope = globalThis as typeof globalThis & {
+          __pacenotesRouteEndpoints: { originPlaceId: string; destinationPlaceId: string }[];
+        };
+        return scope.__pacenotesRouteEndpoints;
+      });
+    const before = await requests();
+    await page.clock.setFixedTime(new Date("2027-01-01T10:10Z"));
+    await page.getByRole("button", { name: "Charlie", exact: true }).click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Delete Charlie", exact: true }).click();
+    await expect(legs).toHaveCount(2);
+
+    expect((await requests()).slice(before.length)).toMatchObject([
+      { originPlaceId: "Bravo", destinationPlaceId: "Delta" },
+    ]);
+  } finally {
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("overlapping mode changes leave other legs ready and do not restart a pending leg", async ({
+  page,
+}) => {
+  const date = "2027-04-10";
+  const id = await createEmptyTrip(
+    ["Alpha", "Bravo", "Charlie"].map((title) =>
+      itemForCreate("place", date, { title, place: { placeId: title } }),
+    ),
+    date,
+  );
+  const gate = Promise.withResolvers<void>();
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Route editor");
+    const legs = page.locator(".itinerary-unit .transport-leg");
+    const ready = page.locator(".itinerary-unit .transport-leg.state-ready");
+    await expect(ready).toHaveCount(2);
+    await page.exposeFunction("__pacenotesWaitForRoute", (origin: string | null) =>
+      origin === "Alpha" ? gate.promise : undefined,
+    );
+    const walks = () =>
+      page.evaluate(() => {
+        const scope = globalThis as typeof globalThis & {
+          __pacenotesRouteEndpoints: { travelMode: string; originPlaceId: string }[];
+        };
+        return scope.__pacenotesRouteEndpoints
+          .filter((call) => call.travelMode === "WALKING")
+          .map((call) => call.originPlaceId);
+      });
+    const walk = async (index: number) => {
+      await legs.nth(index).getByRole("combobox").click();
+      await page.getByRole("option", { name: "Walk", exact: true }).click();
+    };
+    await walk(0);
+    await expect.poll(walks).toEqual(["Alpha"]);
+    await expect(legs.nth(1)).toHaveClass(/state-ready/);
+    await walk(1);
+    await expect(legs.nth(1)).toHaveClass(/state-ready/);
+    gate.resolve();
+    await expect(ready).toHaveCount(2);
+    expect(await walks()).toEqual(["Alpha", "Bravo"]);
+  } finally {
+    gate.resolve();
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
 test("route legs without detailed geometry use a dashed direct map line", async ({ page }) => {
   const id = await createEmptyTrip([
     itemForCreate("place", "2027-04-10", {

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GooglePlaceView } from "~/features/google/google";
 import * as google from "~/features/google/route-adapter";
 import { type MapStop, motisRouteBatchSchema } from "./model";
-import { readMotisLegs, readRouteLegs, routeDepartureTime } from "./route-legs";
+import { type RouteCache, readMotisLegs, readRouteLegs, routeDepartureTime } from "./route-legs";
 import * as routes from "./routes.functions";
 
 describe("MOTIS leg batches", () => {
@@ -31,7 +30,7 @@ describe("MOTIS leg batches", () => {
   });
 
   it("keeps shared work alive when one view closes, without leaking MOTIS results to public viewers", async () => {
-    const places = new Map<string, GooglePlaceView>();
+    const cache: RouteCache = new Map();
     const gate = Promise.withResolvers<void>();
     const detail = { geometryQuality: "approximate" as const, path: [], distanceMeters: null };
     const motis = vi
@@ -58,18 +57,18 @@ describe("MOTIS leg batches", () => {
     };
     const closing = new AbortController();
     const signal = new AbortController().signal;
-    const first = readRouteLegs([pair], "en", true, places, closing.signal);
-    const second = readRouteLegs([copy], "en", true, places, signal);
+    const first = readRouteLegs([pair], "en", true, cache, closing.signal);
+    const second = readRouteLegs([copy], "en", true, cache, signal);
     closing.abort();
     gate.resolve();
     await first;
     expect(await second).toMatchObject([
       { fromId: "linked", toId: "copy", color: "green", durationMinutes: 1 },
     ]);
-    expect(await readRouteLegs([pair], "en", false, places, signal)).toMatchObject([
+    expect(await readRouteLegs([pair], "en", false, cache, signal)).toMatchObject([
       { durationMinutes: 3 },
     ]);
-    expect(await readRouteLegs([pair], "en", true, places, signal)).toMatchObject([
+    expect(await readRouteLegs([pair], "en", true, cache, signal)).toMatchObject([
       { durationMinutes: 1 },
     ]);
     expect(motis).toHaveBeenCalledTimes(1);

@@ -3,6 +3,13 @@ import { createTripText } from "~/features/trip/language";
 import type { TripLanguage } from "~/features/trip/model";
 import { type GooglePlaceView, resolveGooglePlace } from "./google";
 
+const emptyPlaces = new Map<string, GooglePlaceView>();
+type PlaceViews = {
+  language: TripLanguage;
+  places: ReadonlyMap<string, GooglePlaceView>;
+  error: string | null;
+};
+
 export function useGooglePlaceViews(
   placeIds: string[],
   language: TripLanguage,
@@ -10,20 +17,17 @@ export function useGooglePlaceViews(
   places: ReadonlyMap<string, GooglePlaceView>;
   error: string | null;
 } {
-  const [places, setPlaces] = useState<ReadonlyMap<string, GooglePlaceView>>(new Map());
-  const [error, setError] = useState<string | null>(null);
+  const [views, setViews] = useState<PlaceViews>();
   const requests = useRef(new Map<string, Promise<GooglePlaceView>>());
-  const placeIdKey = [...new Set(placeIds.filter(Boolean))].join("\u0000");
+  const placeIdKey = [...new Set(placeIds.filter(Boolean))].sort().join("\u0000");
 
   useEffect(() => {
-    setPlaces(new Map());
     let disposed = false;
-    const uniqueIds = placeIdKey ? placeIdKey.split("\u0000") : [];
-    if (uniqueIds.length === 0) {
-      setPlaces(new Map());
-      setError(null);
+    if (!placeIdKey) {
+      setViews(undefined);
       return;
     }
+    const uniqueIds = placeIdKey.split("\u0000");
     const load = async () => {
       const settled = await Promise.allSettled(
         uniqueIds.map((id) => {
@@ -40,18 +44,16 @@ export function useGooglePlaceViews(
         }),
       );
       if (disposed) return;
-      setPlaces((current) => {
-        const next = new Map(current);
-        for (const result of settled) {
-          if (result.status === "fulfilled") next.set(result.value.placeId, result.value);
-        }
-        return next;
-      });
-      setError(
-        settled.some((result) => result.status === "rejected")
-          ? createTripText(language)("somePlacesUnavailable")
-          : null,
-      );
+      // Keep resolved stops usable while new ones load. Reordering entries does not
+      // change the set of place details shared by the itinerary and map.
+      const places = new Map<string, GooglePlaceView>();
+      for (const result of settled) {
+        if (result.status === "fulfilled") places.set(result.value.placeId, result.value);
+      }
+      const error = settled.some((result) => result.status === "rejected")
+        ? createTripText(language)("somePlacesUnavailable")
+        : null;
+      setViews({ language, places, error });
     };
     void load();
     return () => {
@@ -59,5 +61,5 @@ export function useGooglePlaceViews(
     };
   }, [placeIdKey, language]);
 
-  return { places, error };
+  return placeIdKey && views?.language === language ? views : { places: emptyPlaces, error: null };
 }

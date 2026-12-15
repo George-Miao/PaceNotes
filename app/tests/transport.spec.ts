@@ -521,7 +521,7 @@ test("places across days have transport unless lodging separates them", async ({
           }),
         );
       }, "changed-day-three-place");
-    await expect.poll(routeComputes).toBeGreaterThan(routeComputesBeforeEditing);
+    await expect.poll(routeComputes).toBe(routeComputesBeforeEditing + 1);
     let conversionConfirmation = "";
     page.once("dialog", (dialog) => {
       conversionConfirmation = dialog.message();

@@ -9,8 +9,8 @@ import {
   type RouteLegPlan,
   routeCalculationKey,
   routePairs,
-  useRouteLegs,
 } from "~/features/routing/route-legs";
+import { useRouteLegs } from "~/features/routing/use-route-legs";
 import {
   choiceBranch,
   choiceDays,
@@ -117,7 +117,8 @@ export function useAlternativeLines(
     () => ({ items, choices, displayed, days, calendarStartHour, places, timeZone }),
     [items, choices, displayed, days, calendarStartHour, places, timeZone],
   );
-  const [result, setResult] = useState<{ source: MapAlternatives; variant: Variant }>();
+  // Don't unsubscribe every overlay while the next set of options is being projected.
+  const [{ plans, transports }, setVariant] = useState(emptyVariant);
   useEffect(() => {
     const generator = alternativePlans(source, language);
     const variant: Variant = { plans: [], transports: [] };
@@ -127,7 +128,8 @@ export function useAlternativeLines(
       do {
         const next = generator.next();
         if (next.done) {
-          setResult({ source, variant });
+          if (!variant.transports.length) variant.transports = emptyVariant.transports;
+          setVariant(variant);
           return;
         }
         variant.plans.push(...next.value.plans);
@@ -138,8 +140,7 @@ export function useAlternativeLines(
     nextBatch();
     return () => window.clearTimeout(timer);
   }, [source, language]);
-  const { plans, transports } = result?.source === source ? result.variant : emptyVariant;
-  const legs = useRouteLegs(plans, language, !anonymous, places);
+  const legs = useRouteLegs(plans, language, !anonymous);
   return useMemo(
     () =>
       alternativeLines(
@@ -215,7 +216,7 @@ export function useComparisonRoutes({
     });
     return { allPlans, routes };
   }, [paths, dayIds, days, places, timeZone, language]);
-  const byPlan = useRouteLegs(data.allPlans, language, !anonymous, places);
+  const byPlan = useRouteLegs(data.allPlans, language, !anonymous);
   const { routes, lines } = useMemo(() => {
     const layers = data.routes.map(({ plans, transports, missing, color }, index) => {
       const legs = new Map<string, RouteLeg[]>();

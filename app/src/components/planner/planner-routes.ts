@@ -1,12 +1,8 @@
 import { useMemo, useRef } from "react";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
-import {
-  type MapStop,
-  type MapTransport,
-  type RouteLegPlan,
-  useRouteLegs,
-} from "~/features/routing/route-legs";
+import type { MapStop, MapTransport, RouteLegPlan } from "~/features/routing/route-legs";
+import { useRouteLegs } from "~/features/routing/use-route-legs";
 import { dayColor } from "~/features/trip/day-colors";
 import { type DayPlan, routeEntries } from "~/features/trip/day-plan";
 import { createTripText } from "~/features/trip/language";
@@ -62,7 +58,7 @@ export function usePlannerRoutes(
     () => buildRoutePlans(dayPlans, placeViews, snapshot.days, snapshot.timeZone, tripLanguage),
     [dayPlans, placeViews, snapshot.days, snapshot.timeZone, tripLanguage],
   );
-  const routeLegs = useRouteLegs(routeData.plans, tripLanguage, allowMotis, placeViews);
+  const routeLegs = useRouteLegs(routeData.plans, tripLanguage, allowMotis);
   const nextTransports = useMemo(
     () => buildMapTransports(orderedItems, placeViews, snapshot.days),
     [orderedItems, placeViews, snapshot.days],

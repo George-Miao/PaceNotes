@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
+import { RouteCacheProvider } from "~/features/routing/context";
 import { useTripText } from "~/features/trip/language";
 import { requireTripMetadata, TripLoadError, TripNotFound } from "~/features/trip/route-state";
 import { getTripMetadata } from "~/features/trip/trip.functions";
@@ -66,11 +67,13 @@ function TripRoute() {
         </main>
       }
     >
-      {access === "anonymous" ? (
-        <PublicTrip key={tripId} tripId={tripId} />
-      ) : (
-        <Planner key={tripId} tripId={tripId} signedIn={access === "signed-in"} />
-      )}
+      <RouteCacheProvider key={`${tripId}:${access}`}>
+        {access === "anonymous" ? (
+          <PublicTrip tripId={tripId} />
+        ) : (
+          <Planner tripId={tripId} signedIn={access === "signed-in"} />
+        )}
+      </RouteCacheProvider>
     </Suspense>
   );
 }
