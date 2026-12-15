@@ -179,10 +179,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" == false ]]; then
-            echo "Keeping the published release and its checksums for $GITHUB_REF_NAME"
-            exit 0
-          fi
           image_ref="${IMAGE_NAME}:${GITHUB_REF_NAME}"
           image_url="https://github.com/${GITHUB_REPOSITORY}/pkgs/container/pacenotes"
           printf -v image_note "Container image: [\`%s\`](%s)" "$image_ref" "$image_url"
