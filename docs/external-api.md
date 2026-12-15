@@ -64,7 +64,7 @@ For `tools/call`, check `result.isError` before you read `result.structuredConte
    - `PACENOTES_MCP_BASE_URL`: your HTTPS server origin, **not** a trip URL (HTTP is supported only on loopback).
    - `PACENOTES_API_KEY` (optional): an API key from `/auth/account` passed through your host's secret environment settings for unattended use. An invalid key does not fall back to browser login.
 3. Without `PACENOTES_API_KEY`, a server that requires OAuth opens sign-in and consent in your default browser. Keep the proxy running on the same machine as the browser so the loopback callback can reach it.
-4. **Only if you accept plaintext storage** when no OS credential store is available, set `PACENOTES_MCP_ALLOW_PLAINTEXT=1` to permit a private file fallback (`~/.pacenotes-mcp/` on Unix, `.pacenotes-mcp` in your Windows user profile) and protect backups of that directory.
+4. **Only if you accept plaintext storage** when no OS credential store is available, set `PACENOTES_MCP_ALLOW_PLAINTEXT=1` to enable a private file fallback (`~/.pacenotes-mcp/` on Unix, `.pacenotes-mcp` in your Windows user profile) and protect backups of that directory.
 5. To forget local authorization, stop all proxies for that server and run `pacenotes-mcp --logout` with `PACENOTES_MCP_BASE_URL` set (no trip ID or plaintext opt-in is needed). If the OS store is locked, unlock it and repeat. Logout does not unset `PACENOTES_API_KEY` or revoke a server grant; revoke access at `/auth/account`.
 
 The proxy connects to `/mcp`. Set `tripId` in the tool arguments as for Remote MCP. If you upgrade, remove `--bootstrap`, `PACENOTES_MCP_BOOTSTRAP`, and `PACENOTES_MCP_TRIP_ID` from your host configuration.
@@ -128,7 +128,7 @@ Python and Rust SDKs target API major version 1 and can release on separate sche
 | Sign-in disabled | Bootstrap (`trip.create`, `place.search`) | Omit | Omit |
 
 - **OAuth discovery:** On sign-in-enabled servers, an unauthenticated `401` response includes a `WWW-Authenticate` header pointing to the server's resource metadata URL. The OAuth resource is the server origin, not the trip URL.
-- **Credential scope:** API keys and OAuth grants permit all external operations on any trip whose URL/ID the caller knows, not only read access.
+- **Credential scope:** With an API key or OAuth grant, callers can perform all external operations on any trip whose URL or ID they know, including writes.
 - **Credential lifetimes:** API keys expire after 90 days by default. OAuth access tokens expire after 15 minutes. OAuth refresh tokens rotate and expire after 30 days without use.
 
 ### JSON-RPC v1 methods and selectors

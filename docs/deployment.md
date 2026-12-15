@@ -99,6 +99,12 @@ Google setup references:
 - [Map ID setup](https://developers.google.com/maps/documentation/javascript/map-ids/get-map-id)
 - [API key security](https://developers.google.com/maps/api-security-best-practices)
 
+### Optional server key
+
+Set `GOOGLE_MAPS_SERVER_API_KEY` to a separate key restricted to **Places API (New)** and **Routes API**. Add **Maps Static API** only for [Google map previews](#trip-link-previews).
+
+If the server has a fixed public egress IP address, restrict the key to that address.
+
 ## Run the application
 
 Validate the Compose configuration and start the one-host stack:
@@ -166,7 +172,7 @@ Set the first four server values in the environment or the Compose `.env` file (
 | `PACENOTES_S3_SESSION_TOKEN`     | Optional session token, only for temporary credentials                                             |
 | `PACENOTES_S3_ENDPOINT`          | Optional HTTPS origin for an S3-compatible service, for example `https://storage.example.com:9000` |
 
-For AWS S3, leave `PACENOTES_S3_ENDPOINT` empty. For MinIO or another S3-compatible service, set it to the API origin without credentials, a bucket, a path, or a query; PaceNotes puts the bucket name in the request path for custom endpoints. HTTP is permitted only on loopback for local development.
+For AWS S3, leave `PACENOTES_S3_ENDPOINT` empty. For MinIO or another S3-compatible service, set it to the API origin without credentials, a bucket, a path, or a query; PaceNotes puts the bucket name in the request path for custom endpoints. HTTP works only on loopback for local development.
 
 Keep credentials in a secret store. If you use temporary credentials, replace them and restart the web process before they expire. An incomplete S3 configuration or a service failure stops file operations; PaceNotes does not fall back to local disk on an error.
 
@@ -238,14 +244,7 @@ Set `PACENOTES_EXTERNAL_ENABLED=true` to enable `/api/v1/rpc`, `/api/v1/events`,
 - The external API and MCP cannot delete a trip.
 - Use HTTPS and keep request paths, headers, bodies, and query strings out of access logs.
 
-#### Server-side Google key
-
-For external place search and trip creation without an explicit valid IANA `timeZone`, set `GOOGLE_MAPS_SERVER_API_KEY`:
-
-- Restrict the server key to Places API (New) for place search and time zones. See [Trip link previews](#trip-link-previews) before you allow other services on this key.
-- If the server has a fixed public egress address, restrict the key to that address too.
-- Do not place this key in browser configuration.
-- A Place Details request for `timeZone.id` uses a paid Pro SKU; set Places project quotas and billing alerts. A trip creation call with an explicit valid `timeZone` does not need this lookup.
+External place search and trip creation without an explicit valid IANA `timeZone` require the [server key](#optional-server-key). A Place Details request for `timeZone.id` uses a paid Pro SKU; set Places project quotas and billing alerts.
 
 #### Allowed browser origins and rate limits
 

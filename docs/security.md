@@ -54,7 +54,7 @@ All network and persistence seams validate structured input. Notes render Common
 
 Each upload and download requires the trip link; when sign-in is enabled, it also requires a valid editor session (external API keys and OAuth tokens do not grant file access). Uploads also verify same-origin request headers. All editors can download and delete files. PaceNotes serves attachments as `application/octet-stream` downloads with `nosniff`, `private, no-store`, and a sandboxed CSP, and does not scan them for malware. Treat attachments as untrusted files.
 
-A place photo choice saves only the place ID and its index in the photo list; the browser loads the photo directly from Google. For an uploaded cover, the browser encodes a resized JPEG without camera metadata, and the server verifies it is a bounded JPEG before storing it. File attachments keep their original bytes.
+A place photo choice saves only the place ID and its index in the photo list. For an uploaded cover, the browser encodes a resized JPEG without camera metadata, and the server verifies it is a bounded JPEG before storing it. File attachments keep their original bytes.
 
 Deleting an attachment or replacing or clearing an uploaded cover immediately removes access to the old file and deletes it. Deleting an entry hides its files immediately and retains them for one day so undo can restore the entry. Deleting the trip immediately revokes access to all files and removes them during cleanup. If storage is unavailable, PaceNotes retries removal on later cleanup runs.
 
@@ -76,7 +76,7 @@ Keep MCP request bodies, resource URIs, and the `Mcp-Name` header out of logs. T
 ## Protecting provider keys and Google content
 
 - **Browser key (`GOOGLE_MAPS_API_KEY`)**: visible to browser users by design. Restrict it by exact origin and required interface. Do not use an unrestricted key, and do not reuse the browser key for server work.
-- **Server key (`GOOGLE_MAPS_SERVER_API_KEY`)**: allow Places API (New) for external place search and time zones. Keep [Google map previews](deployment.md#trip-link-previews) off unless your agreement permits you to serve map copies to chat apps. Restrict the key to the server's IP address and set quotas for each service. Do not expose the key or Google request URLs to chat apps.
+- **Server key (`GOOGLE_MAPS_SERVER_API_KEY`)**: restrict the key to Places API (New) and Routes API. Add Maps Static API only for [Google map previews](deployment.md#trip-link-previews). Restrict the key to the server's IP address and set quotas for each service. Do not expose the key or Google request URLs to chat apps.
 - **Google content**: store only Google Place IDs (and, for a chosen place photo, its index in the photo list). Keep Google names, addresses, coordinates, reviews, and photos in memory and within allowed Google map and Places UI Kit surfaces. Never copy that Google content into Yjs or PostgreSQL.
 
 ## Protecting sync and durable storage

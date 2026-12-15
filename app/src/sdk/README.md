@@ -65,7 +65,7 @@ Source-only TypeScript client for PaceNotes JSON-RPC v1. Import `createPaceNotes
 - **Use short-lived tokens in the browser.** Never embed a long-lived API key in browser code or log credentials, trip IDs, or request headers.
 - **Pass raw tokens only.** Do not include a `Bearer ` prefix and do not pass a refresh token. Your application owns token acquisition, refresh, and storage.
 - **Avoid browser `EventSource` and `WebSocket`.** Neither browser API can send the required authorization headers. Do not put credentials or trip IDs in query strings or WebSocket subprotocols; use `subscribeChanges` (fetch SSE) in browsers.
-- **Use a trusted HTTPS origin and trusted `fetch`.** HTTP is permitted only for `localhost`, `127.0.0.1`, or `[::1]`. If you pass a custom `fetch`, it must be trusted and honor `redirect: "error"`.
+- **Use a trusted HTTPS origin and trusted `fetch`.** The SDK accepts HTTP only for `localhost`, `127.0.0.1`, or `[::1]`. If you pass a custom `fetch`, it must be trusted and honor `redirect: "error"`.
 - **Handle write conflicts.** The SDK does not retry writes. Send `expected` for the record and `orderExpected` for an item move. Generate a new `idempotencyKey` with `crypto.randomUUID()` for each new record. Use the same key and input if you retry a creation. Handle `PaceNotesConflictError` before you retry.
 - **Treat live notices as invalidation signals.** Do not keep a separate authoritative trip store. Stop subscriptions with `close()` when done.
 

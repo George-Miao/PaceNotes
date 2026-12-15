@@ -119,8 +119,9 @@ All deployment methods serve HTTP and `/sync` WebSocket traffic on port `3000` b
 - **Uploads:** Set `PACENOTES_UPLOADS_ENABLED=false` to block new images and attachments. Editors can still use existing files and select Google photos.
 - **File storage:** `PACENOTES_MEDIA_DIR` to override the local storage root (defaults to `~/.pacenotes` on a host and `/var/lib/pacenotes` in containers); `PACENOTES_S3_BUCKET`, `PACENOTES_S3_REGION`, `PACENOTES_S3_ACCESS_KEY_ID`, `PACENOTES_S3_SECRET_ACCESS_KEY`, and optional `PACENOTES_S3_SESSION_TOKEN` and `PACENOTES_S3_ENDPOINT` for a private S3 bucket. See [Images and attachments](docs/deployment.md#images-and-attachments).
 - **Routing and currency:** `MOTIS_URL` and `MOTIS_TIMEOUT_MS` for server-side routing; `FRANKFURTER_URL` for the exchange-rate endpoint (defaults to `https://api.frankfurter.dev`).
-- **Trip link previews:** Public trip links show the trip title and dates. Leave `PACENOTES_GOOGLE_MAP_PREVIEWS` off unless Google permits you to serve map copies in previews. See [Trip link previews](docs/deployment.md#trip-link-previews).
-- **External API and MCP:** `PACENOTES_EXTERNAL_ENABLED` for JSON-RPC v1 and MCP (defaults to `false`); `GOOGLE_MAPS_SERVER_API_KEY` for external place search and inferred trip time zones; `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` for browser MCP and JSON-RPC WebSocket origins; `PACENOTES_EXTERNAL_CLIENT_RPM`, `PACENOTES_EXTERNAL_TRIP_RPM`, `PACENOTES_EXTERNAL_SEARCH_CLIENT_RPM`, and `PACENOTES_EXTERNAL_SEARCH_TRIP_RPM` for request limits.
+- **[Trip link previews](docs/deployment.md#trip-link-previews):** Public trip links show the trip title and dates. Set `PACENOTES_GOOGLE_MAP_PREVIEWS=true` to include a map.
+- **[Google server key](docs/deployment.md#optional-server-key):** `GOOGLE_MAPS_SERVER_API_KEY` requires Places API (New) and Routes API. Add Maps Static API only for Google map previews.
+- **External API and MCP:** `PACENOTES_EXTERNAL_ENABLED` for JSON-RPC v1 and MCP (defaults to `false`); `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` for browser MCP and JSON-RPC WebSocket origins; `PACENOTES_EXTERNAL_CLIENT_RPM`, `PACENOTES_EXTERNAL_TRIP_RPM`, `PACENOTES_EXTERNAL_SEARCH_CLIENT_RPM`, and `PACENOTES_EXTERNAL_SEARCH_TRIP_RPM` for request limits.
 
 ## Contributing
 
