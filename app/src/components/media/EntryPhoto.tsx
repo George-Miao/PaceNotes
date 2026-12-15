@@ -17,6 +17,25 @@ import picker from "./PhotoPicker.module.css";
 
 const PhotoPicker = lazy(() => import("./PhotoPicker"));
 
+// Native lazy loading still requests several screens of thumbnails. Share a
+// tighter viewport across the itinerary and let the browser cache visible photos.
+let thumbnails: IntersectionObserver | undefined;
+function observeThumbnail(image: HTMLImageElement | null) {
+  if (!image) return;
+  thumbnails ??= new IntersectionObserver(
+    (entries, observer) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting || !(target instanceof HTMLImageElement)) continue;
+        observer.unobserve(target);
+        if (target.dataset.src) target.src = target.dataset.src;
+      }
+    },
+    { rootMargin: "160px" },
+  );
+  thumbnails.observe(image);
+  return () => thumbnails?.unobserve(image);
+}
+
 function revealPhoto(event: SyntheticEvent<HTMLImageElement>) {
   event.currentTarget.dataset.photoLoaded = "";
 }
@@ -42,13 +61,17 @@ export function EntryPhoto({
       : image?.kind === "place" && image.placeId === placeId
         ? photos?.[image.index]
         : undefined;
-  const preview = usePhoto(selected, expanded ? 1280 : 320, photos?.[0]);
+  const preview = usePhoto(selected, photos?.[0]);
+  const defer = !expanded && !!preview?.photo;
   const [open, setOpen] = useState(false);
   const text = useTripText();
   const content = preview && (
     <img
       key={preview.image.src}
       {...preview.image}
+      ref={defer ? observeThumbnail : undefined}
+      src={defer ? undefined : preview.image.src}
+      data-src={defer ? preview.image.src : undefined}
       alt=""
       onLoad={revealPhoto}
       data-entry-photo={expanded ? undefined : ""}

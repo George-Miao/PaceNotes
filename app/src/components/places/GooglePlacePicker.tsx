@@ -48,7 +48,7 @@ export function GooglePlacePicker({
         const handleSelect = async (event: Event) => {
           try {
             const place = (event as PlaceSelectionEvent).placePrediction.toPlace();
-            const selection = await readGooglePlaceSelection(place);
+            const selection = await readGooglePlaceSelection(place, language);
             if (disposed) return;
             selectPlace(selection);
             setError(null);

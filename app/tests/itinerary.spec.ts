@@ -73,6 +73,7 @@ test("continuous days support transport, place-bound stays, and history shortcut
               placePrediction: {
                 toPlace: () => ({
                   id: selectedId,
+                  displayName: "Test destination",
                   location: { lat: () => 35.67, lng: () => 139.65 },
                   fetchFields: async () => ({}),
                 }),

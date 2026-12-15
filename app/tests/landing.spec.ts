@@ -108,6 +108,7 @@ test("new trips use a transient title and keep the map between days", async ({
         placePrediction: {
           toPlace: () => ({
             id: "new-trip-destination",
+            displayName: "Test destination",
             location: { lat: () => 35.6762, lng: () => 139.6503 },
             fetchFields: async () => {},
           }),
@@ -183,7 +184,9 @@ test("new trips use a transient title and keep the map between days", async ({
       .toEqual({ title: "", hasNote: true });
 
     await page.goto("/");
-    await expect(page.locator(".recent-list a strong")).toHaveText("Trip to Test destination");
+    const recent = page.locator(".recent-list a strong");
+    await recent.scrollIntoViewIfNeeded();
+    await expect(recent).toHaveText("Trip to Test destination");
   } finally {
     await page.goto("/");
     await db.delete(trips).where(eq(trips.id, createdId));

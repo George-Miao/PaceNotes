@@ -95,6 +95,7 @@ test("selected places and item edits save automatically", async ({ page }) => {
           placePrediction: {
             toPlace: () => ({
               id: "selected-place",
+              displayName: "Test destination",
               location: { lat: () => 35.6762, lng: () => 139.6503 },
               fetchFields: async () => {},
             }),
@@ -106,6 +107,13 @@ test("selected places and item edits save automatically", async ({ page }) => {
     const row = page.locator(".itinerary-entry");
     await expect(row).toHaveCount(1);
     await expect(row.locator(".entry-select")).toHaveText("Test destination");
+    const lookups = await page.evaluate(
+      () =>
+        (globalThis as typeof globalThis & { __pacenotesPlaceLookups: string[] })
+          .__pacenotesPlaceLookups,
+    );
+    expect(lookups).not.toContain("selected-place");
+    expect(lookups.filter((id) => id === "tokyo-e2e")).toHaveLength(1);
     const entrySelect = row.locator(".entry-select");
     await entrySelect.focus();
     await entrySelect.press("Tab");
@@ -404,6 +412,7 @@ test("auto placement includes the day's lodging destination", async ({ page }) =
           placePrediction: {
             toPlace: () => ({
               id: "placement-camden",
+              displayName: "Test destination",
               location: { lat: () => 3, lng: () => 0 },
               fetchFields: async () => {},
             }),

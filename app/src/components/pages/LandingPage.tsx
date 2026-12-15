@@ -278,9 +278,25 @@ function RecentTripCard({
 }) {
   const text = useTripText();
   const language = useUiLanguage();
-  const title = useTripTitle(trip.title, trip.destinationPlaceId ?? "", "en");
+  const [visible, setVisible] = useState(false);
+  const observe = useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      setVisible(true);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const title = useTripTitle(
+    trip.title,
+    visible ? (trip.destinationPlaceId ?? "") : "",
+    language,
+    trip.id,
+  );
   return (
-    <article>
+    <article ref={!trip.title && trip.destinationPlaceId && !visible ? observe : undefined}>
       <a href={trip.href}>
         <strong>{title}</strong>
         <span>

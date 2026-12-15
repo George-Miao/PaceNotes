@@ -26,9 +26,10 @@ test("entry photos and tickets stay with the entry across reloads", async ({ pag
     const pencil = editor.getByRole("button", { name: "Edit image" });
     const dialog = page.getByRole("dialog", { name: "Edit image" });
     await expect(thumbnail).toHaveAttribute("src", /view=Garden/);
+    const gardenUrl = await thumbnail.getAttribute("src");
     await expect(card.getByRole("link", { name: "Garden" })).toHaveCount(0);
     await card.locator(".entry-select").click();
-    await expect(cover).toHaveAttribute("src", /view=Garden/);
+    expect(await cover.getAttribute("src")).toBe(gardenUrl);
     await expect(thumbnail).toHaveCount(0);
     const credit = editor.getByRole("link", { name: "Garden", exact: true });
     await expect(credit).toHaveAttribute("href", "https://example.com/Garden");

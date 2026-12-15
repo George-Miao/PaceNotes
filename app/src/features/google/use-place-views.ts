@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createTripText } from "~/features/trip/language";
 import type { TripLanguage } from "~/features/trip/model";
-import { type GooglePlaceView, resolveGooglePlace } from "./google";
+import { type GooglePlaceView, resolvePlannerPlaces } from "./google";
+import { useGoogleTripId } from "./use-google-trip-id";
 
 const emptyPlaces = new Map<string, GooglePlaceView>();
 type PlaceViews = {
@@ -18,7 +19,7 @@ export function useGooglePlaceViews(
   error: string | null;
 } {
   const [views, setViews] = useState<PlaceViews>();
-  const requests = useRef(new Map<string, Promise<GooglePlaceView>>());
+  const tripId = useGoogleTripId();
   const placeIdKey = [...new Set(placeIds.filter(Boolean))].sort().join("\u0000");
 
   useEffect(() => {
@@ -29,20 +30,7 @@ export function useGooglePlaceViews(
     }
     const uniqueIds = placeIdKey.split("\u0000");
     const load = async () => {
-      const settled = await Promise.allSettled(
-        uniqueIds.map((id) => {
-          const key = `${language}\u0000${id}`;
-          let request = requests.current.get(key);
-          if (!request) {
-            request = resolveGooglePlace(id, language).catch((cause) => {
-              requests.current.delete(key);
-              throw cause;
-            });
-            requests.current.set(key, request);
-          }
-          return request;
-        }),
-      );
+      const settled = await Promise.allSettled(resolvePlannerPlaces(uniqueIds, language, tripId));
       if (disposed) return;
       // Keep resolved stops usable while new ones load. Reordering entries does not
       // change the set of place details shared by the itinerary and map.
@@ -59,7 +47,7 @@ export function useGooglePlaceViews(
     return () => {
       disposed = true;
     };
-  }, [placeIdKey, language]);
+  }, [placeIdKey, language, tripId]);
 
   return placeIdKey && views?.language === language ? views : { places: emptyPlaces, error: null };
 }

@@ -3,6 +3,7 @@ import checkIcon from "@iconify-icons/lucide/check";
 import uploadIcon from "@iconify-icons/lucide/upload";
 import { useRef, useState } from "react";
 import { Skeleton } from "~/components/ui/Skeleton";
+import type { PlacePhoto } from "~/features/google/google";
 import { choosePhoto, uploadMedia } from "~/features/media/client";
 import { useEntryMedia } from "~/features/media/context";
 import { useTripText } from "~/features/trip/language";
@@ -14,9 +15,9 @@ export type Saving = "mediaBusy" | "settingsSaving";
 export type PickerProps = {
   itemId: string;
   placeId: string | undefined;
-  photos: readonly google.maps.places.Photo[] | undefined;
+  photos: readonly PlacePhoto[] | undefined;
   loadingPlace: boolean;
-  selected: google.maps.places.Photo | undefined;
+  selected: PlacePhoto | undefined;
 };
 
 type Failure =
@@ -151,12 +152,12 @@ function PhotoChoice({
   selected,
   onChoose,
 }: {
-  photo: google.maps.places.Photo;
+  photo: PlacePhoto;
   label: string;
   selected: boolean;
   onChoose: () => void;
 }) {
-  const preview = usePhoto(photo, 400);
+  const preview = usePhoto(photo);
   const [loaded, setLoaded] = useState<string>();
   if (!preview) return null;
   const ready = loaded === preview.image.src;

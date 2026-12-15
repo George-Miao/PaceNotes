@@ -100,6 +100,7 @@ test("trip settings control language, units, default travel, and persist", async
           placePrediction: {
             toPlace: () => ({
               id: "near-settings-place",
+              displayName: "Test destination",
               location: { lat: () => 35.001, lng: () => 139 },
               fetchFields: async () => {},
             }),
@@ -198,6 +199,7 @@ test("trip settings control language, units, default travel, and persist", async
           placePrediction: {
             toPlace: () => ({
               id: "settings-place",
+              displayName: "Test destination",
               location: { lat: () => 35.6762, lng: () => 139.6503 },
               fetchFields: async () => {},
             }),

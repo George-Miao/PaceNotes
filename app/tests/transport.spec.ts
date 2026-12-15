@@ -514,6 +514,7 @@ test("places across days have transport unless lodging separates them", async ({
             placePrediction: {
               toPlace: () => ({
                 id: placeId,
+                displayName: "Test destination",
                 location: { lat: () => 35.67, lng: () => 139.65 },
                 fetchFields: async () => ({}),
               }),

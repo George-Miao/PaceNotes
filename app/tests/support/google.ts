@@ -61,7 +61,11 @@ export async function mockGoogle(page: Page, cluster = false) {
         const location = mockPlaceLocations.get(id) ?? { latitude: 35.6762, longitude: 0 };
         this.location = { lat: () => location.latitude, lng: () => location.longitude };
       }
-      async fetchFields(): Promise<void> {}
+      async fetchFields(): Promise<void> {
+        const scope = globalThis as typeof globalThis & { __pacenotesPlaceLookups?: string[] };
+        scope.__pacenotesPlaceLookups ??= [];
+        scope.__pacenotesPlaceLookups.push(this.id);
+      }
     }
     class MockPlaceDetailsElement extends HTMLElement {
       connectedCallback() {

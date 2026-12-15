@@ -75,7 +75,7 @@ export function PlannerMap({
   const addMapPlace = async (placeId: string) => {
     let targetPlace: GooglePlaceView | null = null;
     try {
-      targetPlace = await resolveGooglePlace(placeId, tripLanguage);
+      targetPlace = placeViews.get(placeId) ?? (await resolveGooglePlace(placeId, tripLanguage));
     } catch {
       // Adding the place still works when Google cannot resolve its coordinates.
     }
