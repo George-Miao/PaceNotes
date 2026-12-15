@@ -89,10 +89,8 @@ The image combines one Japan OpenStreetMap extract, rail geometry, and seven GTF
 - [Tottori Prefecture Open Data Portal](https://odp-pref-tottori.tori-info.co.jp/): feeds for Tottori
 - [MLIT](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html): track geometry for railway routes
 
-## Release tags and updates
+## MOTIS image updates
 
-PaceNotes builds a new timetable each week, on manual request, and after the release workflow publishes a GitHub release.
+The MOTIS timetable rebuilds every Monday at 03:17 UTC or when you run **Publish MOTIS image** manually in GitHub Actions. PaceNotes releases do not trigger a rebuild.
 
-- Every successful build publishes a UTC date tag (`YYYYMMDD`) and updates `latest`.
-- A release build also publishes its `vMAJOR.MINOR.PATCH` tag.
-- Previous date tags remain available, and a failed build leaves `latest` pointing to the last good image.
+Each successful build publishes a UTC date tag (`YYYYMMDD`) and updates `latest`. Previous date tags remain available. If a build fails, `latest` still points to the last good image.
