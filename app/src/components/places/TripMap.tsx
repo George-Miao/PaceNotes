@@ -1,11 +1,9 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { z } from "zod";
+import { useEffect, useEffectEvent, useMemo } from "react";
 import type { MapAlternatives } from "~/components/alternatives/alternative-routes";
 import { placeReferences } from "~/components/planner/planner-routes";
-import { readPublicConfig } from "~/features/config/public-config";
-import { type GooglePlaceView, loadMapsLibrary, loadMarkerLibrary } from "~/features/google/google";
+import type { GooglePlaceView } from "~/features/google/google";
 import type { MapStop, MapTransport, RouteLeg } from "~/features/routing/route-legs";
-import { useTripLanguage, useTripText } from "~/features/trip/language";
+import { useTripText } from "~/features/trip/language";
 import { type MapEditActions, MapPlaceDetails } from "./MapPlaceDetails";
 import {
   AlternativeLines,
@@ -15,6 +13,7 @@ import {
   useTransportLines,
 } from "./useMapLines";
 import { useMapMarkers } from "./useMapMarkers";
+import { useMapRuntime } from "./useMapRuntime";
 
 export type MapRuntime = {
   map: google.maps.Map;
@@ -53,16 +52,13 @@ export function TripMap({
   editActions: MapEditActions | null;
   onSelectPlace: (placeId: string | null) => void;
 }) {
-  const language = useTripLanguage();
   const text = useTripText();
-  const hostRef = useRef<HTMLDivElement>(null);
-  const hasFocused = useRef(false);
-  const hasFittedTrip = useRef(false);
-  const handledDayFocus = useRef<{ key: string; runtime: MapRuntime } | null>(null);
-  const [runtime, setRuntime] = useState<MapRuntime | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const selectPlace = useEffectEvent(onSelectPlace);
   const comparing = comparison !== undefined;
+  const { hostRef, runtime, camera, error, setError } = useMapRuntime(
+    tripId,
+    comparing,
+    onSelectPlace,
+  );
   useComparisonLines(runtime, comparison);
   const allItems = alternatives?.choices.length ? alternatives.items : undefined;
   const allPlaces = alternatives?.places;
@@ -117,72 +113,6 @@ export function TripMap({
     map.fitBounds(bounds, 56);
   });
 
-  useEffect(() => {
-    let disposed = false;
-    let map: google.maps.Map | undefined;
-    const host = hostRef.current;
-    const initialize = async () => {
-      if (!host) return;
-      try {
-        const [{ Map: GoogleMap, Polyline }, { AdvancedMarkerElement }] = await Promise.all([
-          loadMapsLibrary(language),
-          loadMarkerLibrary(language),
-        ]);
-        if (disposed) return;
-        const mapId = readPublicConfig().googleMapId;
-        if (!mapId) throw new Error("GOOGLE_MAP_ID is required");
-        const savedViewport = tripId ? readMapViewport(tripId) : null;
-        map = new GoogleMap(host, {
-          zoom: savedViewport?.zoom ?? 12,
-          ...(savedViewport
-            ? {
-                center: {
-                  lat: savedViewport.latitude,
-                  lng: savedViewport.longitude,
-                },
-              }
-            : {}),
-          mapId,
-          gestureHandling: "greedy",
-          clickableIcons: true,
-          streetViewControl: false,
-          mapTypeControl: false,
-          fullscreenControl: false,
-        });
-        map.addListener(
-          "click",
-          (event: google.maps.MapMouseEvent | google.maps.IconMouseEvent) => {
-            if ("placeId" in event && event.placeId) {
-              event.stop();
-              selectPlace(event.placeId);
-            } else {
-              selectPlace(null);
-            }
-          },
-        );
-        if (tripId) {
-          map.addListener("idle", () => {
-            const center = map?.getCenter();
-            const zoom = map?.getZoom();
-            if (!center || zoom === undefined) return;
-            saveMapViewport(tripId, { latitude: center.lat(), longitude: center.lng(), zoom });
-          });
-        }
-        hasFocused.current = savedViewport !== null;
-        hasFittedTrip.current = savedViewport !== null;
-        setRuntime({ map, AdvancedMarkerElement, Polyline });
-      } catch (cause) {
-        if (!disposed) setError(cause instanceof Error ? cause.message : text("mapUnavailable"));
-      }
-    };
-    void initialize();
-    return () => {
-      disposed = true;
-      if (map) google.maps.event.clearInstanceListeners(map);
-      host?.replaceChildren();
-    };
-  }, [language, text, tripId]);
-
   useMapMarkers({
     runtime,
     hostRef,
@@ -195,18 +125,18 @@ export function TripMap({
   });
 
   useEffect(() => {
-    if (!runtime || (!positionsKey && !transportKey) || (!comparing && hasFittedTrip.current))
+    if (!runtime || (!positionsKey && !transportKey) || (!comparing && camera.current.fitted))
       return;
     focusStops(runtime.map);
-    hasFittedTrip.current = true;
-    hasFocused.current = true;
-  }, [runtime, positionsKey, transportKey, comparing]);
+    camera.current.fitted = true;
+    camera.current.focused = true;
+  }, [runtime, positionsKey, transportKey, comparing, camera]);
 
   useEffect(() => {
-    if (!runtime || !destination || hasFocused.current) return;
+    if (!runtime || !destination || camera.current.focused) return;
     runtime.map.setCenter({ lat: destination.latitude, lng: destination.longitude });
-    hasFocused.current = true;
-  }, [runtime, destination]);
+    camera.current.focused = true;
+  }, [runtime, destination, camera]);
 
   useEffect(() => {
     if (!runtime || !selectedId) return;
@@ -224,16 +154,13 @@ export function TripMap({
       for (const point of points) bounds.extend({ lat: point.latitude, lng: point.longitude });
       runtime.map.fitBounds(bounds, 56);
     }
-    hasFocused.current = true;
-  }, [runtime, selectedId, editingPlace, transports]);
+    camera.current.focused = true;
+  }, [runtime, selectedId, editingPlace, transports, camera]);
 
   useMapLines(runtime, routes);
 
   useEffect(() => {
-    if (!runtime || !dayFocus) return;
-    const focusKey = `${dayFocus.dayId}:${dayFocus.serial}`;
-    if (handledDayFocus.current?.runtime === runtime && handledDayFocus.current.key === focusKey)
-      return;
+    if (!runtime || !dayFocus || camera.current.dayFocus === dayFocus) return;
     const legs = routes.get(dayFocus.dayId) ?? [];
     const positions =
       legs.length > 0
@@ -248,7 +175,7 @@ export function TripMap({
         : (dayRouteStops.get(dayFocus.dayId) ?? []);
     const first = positions[0];
     if (!first) return;
-    handledDayFocus.current = { key: focusKey, runtime };
+    camera.current.dayFocus = dayFocus;
     if (positions.length === 1) {
       runtime.map.panTo({ lat: first.latitude, lng: first.longitude });
     } else {
@@ -258,14 +185,14 @@ export function TripMap({
       }
       runtime.map.fitBounds(bounds, 56);
     }
-    hasFocused.current = true;
-  }, [runtime, routes, dayRouteStops, dayFocus]);
+    camera.current.focused = true;
+  }, [runtime, routes, dayRouteStops, dayFocus, camera]);
 
   useTransportLines(runtime, transports, setError);
 
   return (
     <div className="map-shell">
-      <section ref={hostRef} className="map-canvas" aria-label={text("tripMap")} />
+      <section ref={hostRef} style={{ height: "100%" }} aria-label={text("tripMap")} />
       {runtime && alternatives?.choices.length ? (
         <AlternativeLines
           runtime={runtime}
@@ -290,39 +217,4 @@ export function TripMap({
       ) : null}
     </div>
   );
-}
-
-const mapViewportSchema = z
-  .object({
-    latitude: z.number().finite().min(-90).max(90),
-    longitude: z.number().finite().min(-180).max(180),
-    zoom: z.number().finite().min(0).max(30),
-  })
-  .strict();
-
-type MapViewport = z.infer<typeof mapViewportSchema>;
-
-function mapViewportKey(tripId: string): string {
-  return `pacenotes-map-viewport-${tripId}`;
-}
-
-function readMapViewport(tripId: string): MapViewport | null {
-  try {
-    const stored = localStorage.getItem(mapViewportKey(tripId));
-    if (!stored) return null;
-    const parsed = mapViewportSchema.safeParse(JSON.parse(stored));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveMapViewport(tripId: string, viewport: MapViewport): void {
-  const parsed = mapViewportSchema.safeParse(viewport);
-  if (!parsed.success) return;
-  try {
-    localStorage.setItem(mapViewportKey(tripId), JSON.stringify(parsed.data));
-  } catch {
-    return;
-  }
 }

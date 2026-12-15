@@ -1,32 +1,42 @@
 import { useEffect, useRef, useState } from "react";
 import { loadPlacesLibrary } from "~/features/google/google";
 import { languageTag, useTripLanguage, useTripText } from "~/features/trip/language";
+import type { TripLanguage } from "~/features/trip/model";
 
 export function PlaceDetails({ placeId }: { placeId: string }) {
+  const language = useTripLanguage();
   const [attempt, setAttempt] = useState(0);
   return (
     <PlaceDetailsContent
-      key={`${placeId}:${attempt}`}
+      key={`${placeId}:${language}:${attempt}`}
+      language={language}
       placeId={placeId}
       onRetry={() => setAttempt((value) => value + 1)}
     />
   );
 }
 
-function PlaceDetailsContent({ placeId, onRetry }: { placeId: string; onRetry: () => void }) {
-  const language = useTripLanguage();
+function PlaceDetailsContent({
+  placeId,
+  language,
+  onRetry,
+}: {
+  placeId: string;
+  language: TripLanguage;
+  onRetry: () => void;
+}) {
   const text = useTripText();
   const hostRef = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   useEffect(() => {
-    let disposed = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     let details: HTMLElement | undefined;
     const load = async () => {
       try {
         const { Place, PlaceDetailsElement } = await loadPlacesLibrary(language);
-        if (disposed || !hostRef.current) return;
+        if (signal.aborted || !hostRef.current) return;
         details = new PlaceDetailsElement();
         details.className = "google-place-details";
         const request = document.createElement("gmp-place-details-place-request");
@@ -48,41 +58,31 @@ function PlaceDetailsContent({ placeId, onRetry }: { placeId: string; onRetry: (
           document.createElement("gmp-place-attribution"),
         );
         details.append(request, content);
-        details.addEventListener("gmp-load", () => {
-          if (disposed) return;
-          setLoading(false);
-          setError(null);
-        });
-        details.addEventListener("gmp-error", () => {
-          if (disposed) return;
-          setLoading(false);
-          setError(text("placeDetailsUnavailable"));
-        });
+        details.addEventListener("gmp-load", () => setStatus("ready"), { signal });
+        details.addEventListener("gmp-error", () => setStatus("error"), { signal });
         hostRef.current.replaceChildren(details);
       } catch {
-        if (disposed) return;
-        setLoading(false);
-        setError(text("placeDetailsUnavailable"));
+        if (!signal.aborted) setStatus("error");
       }
     };
     void load();
     return () => {
-      disposed = true;
+      controller.abort();
       details?.remove();
     };
-  }, [placeId, language, text]);
+  }, [placeId, language]);
 
   return (
     <div className="place-details-shell">
-      {loading ? (
+      {status === "loading" ? (
         <p className="place-details-status" role="status">
           {text("loadingPlaceDetails")}
         </p>
       ) : null}
-      <div ref={hostRef} hidden={error !== null} />
-      {error ? (
+      <div ref={hostRef} hidden={status === "error"} />
+      {status === "error" ? (
         <div className="inline-error">
-          <span>{error}</span>
+          <span>{text("placeDetailsUnavailable")}</span>
           <button type="button" onClick={onRetry}>
             {text("retry")}
           </button>

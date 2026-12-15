@@ -456,8 +456,20 @@ test("alternatives compare nested routes and export only the displayed stops", a
     await expect(compare.getByRole("button", { name: "Route 2: Select for trip" })).toBeEnabled();
     await expect(eyes.first()).toHaveAttribute("aria-pressed", "false");
     await page.keyboard.press("Escape");
+    await expect(compare).toHaveCount(0);
     await section.getByRole("button", { name: "Compare routes" }).nth(1).click();
     await expect(compare.getByRole("table", { name: "Meal" })).toBeVisible();
+    await expect(map.getByRole("button", { name: "Onsen" })).toBeVisible();
+    await expect.poll(async () => (await lines()).direct).toBeGreaterThan(0);
+    expect((await lines()).castle).toBe(0);
+    // One main map and one comparison map, even after closing and opening another choice.
+    expect(
+      await page.evaluate(
+        () =>
+          (globalThis as typeof globalThis & { __pacenotesMapConstructions: number })
+            .__pacenotesMapConstructions,
+      ),
+    ).toBe(2);
     await expect(headers).toHaveCount(2);
     await expect(compare).toContainText("Eat here");
     await expect(compare).toContainText("Keep going");
