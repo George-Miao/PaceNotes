@@ -206,6 +206,13 @@ test("selected places and item edits save automatically", async ({ page }) => {
             (element.parentElement?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY) + 1,
       ),
     ).toBe(true);
+    const centers = await editor.locator(".section-heading button").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { top, height } = button.getBoundingClientRect();
+        return top + height / 2;
+      }),
+    );
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(2);
     await editor.getByRole("button", { name: `Edit ${longTitle} label` }).click();
     await label.fill("Meeting point");
     await label.press("Enter");

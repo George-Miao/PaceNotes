@@ -2,7 +2,6 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
 }
@@ -20,11 +19,6 @@
 .spacer {
   min-width: var(--space-2);
   flex: 1 1 auto;
-}
-
-.compactPlace {
-  width: min(12rem, 35%);
-  height: 2rem;
 }
 
 .headerAction {
@@ -54,10 +48,6 @@
 }
 
 @media (max-width: 720px) {
-  .compactPlace {
-    width: min(9rem, 35%);
-  }
-
   .stayFields {
     grid-template-columns: 1fr;
   }

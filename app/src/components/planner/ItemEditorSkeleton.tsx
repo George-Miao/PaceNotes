@@ -16,7 +16,7 @@ export function ItemEditorSkeleton({ item }: { item: TripItem }) {
           <Skeleton className={styles.title} />
           <Skeleton className={styles.titleAction} />
           <span className={styles.spacer} />
-          {hasPlace ? <Skeleton className={styles.compactPlace} /> : null}
+          {hasPlace ? <Skeleton className={styles.headerAction} /> : null}
           {item.type === "place" ? <Skeleton className={styles.headerAction} /> : null}
           <Skeleton className={styles.headerAction} />
         </div>

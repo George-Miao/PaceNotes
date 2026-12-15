@@ -156,44 +156,44 @@ export function ItemEditor({
       />
       <div className="section-heading">
         <div className={styles.title}>
-          {titleDraft === null ? (
-            <button type="button" className={styles.titleTrigger} onClick={startTitleEdit}>
-              <h2 id="item-editor-title" className={styles.text}>
-                {title}
-              </h2>
-            </button>
-          ) : (
-            <input
-              ref={titleInput}
-              id="item-editor-title"
-              className={styles.input}
-              aria-label={text("itineraryLabel")}
-              aria-invalid={!optionalTitle && !titleDraft.trim()}
-              maxLength={300}
-              value={titleDraft}
-              onChange={(event) => {
-                setTitleDraft(event.target.value);
-              }}
-              onBlur={() => {
-                titleBlur.current = window.setTimeout(() => {
-                  titleBlur.current = null;
-                  finishTitle(false);
-                }, 0);
-              }}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) return;
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  if (optionalTitle || titleDraft.trim()) finishTitle(true);
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  finishTitle(true);
-                }
-              }}
-            />
-          )}
-          <div className={styles.headerActions}>
+          <div className={styles.label}>
+            {titleDraft === null ? (
+              <button type="button" className={styles.titleTrigger} onClick={startTitleEdit}>
+                <h2 id="item-editor-title" className={styles.text}>
+                  {title}
+                </h2>
+              </button>
+            ) : (
+              <input
+                ref={titleInput}
+                id="item-editor-title"
+                className={styles.input}
+                aria-label={text("itineraryLabel")}
+                aria-invalid={!optionalTitle && !titleDraft.trim()}
+                maxLength={300}
+                value={titleDraft}
+                onChange={(event) => {
+                  setTitleDraft(event.target.value);
+                }}
+                onBlur={() => {
+                  titleBlur.current = window.setTimeout(() => {
+                    titleBlur.current = null;
+                    finishTitle(false);
+                  }, 0);
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    if (optionalTitle || titleDraft.trim()) finishTitle(true);
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    finishTitle(true);
+                  }
+                }}
+              />
+            )}
             {titleDraft === null ? (
               <button
                 ref={titleButton}
@@ -205,45 +205,42 @@ export function ItemEditor({
                 <Icon icon={pencilIcon} />
               </button>
             ) : null}
-            {titleDraft === null ? (
-              <span className={styles.actionSpacer} aria-hidden="true" />
-            ) : null}
-            {draft.place ? (
-              <EditorPlaceField
-                label={text("place")}
-                value={draft.place}
-                places={editorPlaces}
-                compact
-                onChange={(place) => setDraft({ ...draft, place })}
-              />
-            ) : null}
-            {draft.type === "place" && draft.dayId !== null ? (
-              <button
-                type="button"
-                className={`${styles.headerAction} icon-button`}
-                aria-label={text("changeToReservation")}
-                onClick={() => {
-                  if (!confirm(text("changeToReservationConfirm"))) return;
-                  setDraft({
-                    ...draft,
-                    type: "reservation",
-                    reservation: { provider: "", confirmation: "" },
-                  });
-                }}
-              >
-                <Icon icon={calendarCheckIcon} />
-              </button>
-            ) : null}
+          </div>
+          {draft.place ? (
+            <EditorPlaceField
+              label={text("place")}
+              value={draft.place}
+              places={editorPlaces}
+              compact
+              onChange={(place) => setDraft({ ...draft, place })}
+            />
+          ) : null}
+          {draft.type === "place" && draft.dayId !== null ? (
             <button
               type="button"
               className={`${styles.headerAction} icon-button`}
-              ref={closeButton}
-              aria-label={text("closeEditor")}
-              onClick={close}
+              aria-label={text("changeToReservation")}
+              onClick={() => {
+                if (!confirm(text("changeToReservationConfirm"))) return;
+                setDraft({
+                  ...draft,
+                  type: "reservation",
+                  reservation: { provider: "", confirmation: "" },
+                });
+              }}
             >
-              <Icon icon={xIcon} />
+              <Icon icon={calendarCheckIcon} />
             </button>
-          </div>
+          ) : null}
+          <button
+            type="button"
+            className={`${styles.headerAction} icon-button`}
+            ref={closeButton}
+            aria-label={text("closeEditor")}
+            onClick={close}
+          >
+            <Icon icon={xIcon} />
+          </button>
         </div>
       </div>
       {scope}

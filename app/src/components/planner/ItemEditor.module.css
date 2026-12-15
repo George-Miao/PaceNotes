@@ -85,8 +85,12 @@
   font-weight: 700;
 }
 
-.headerActions {
-  display: contents;
+.label {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-1);
 }
 
 .headerAction {
@@ -106,11 +110,6 @@
 .titleEditAction svg {
   width: 0.75rem;
   height: 0.75rem;
-}
-
-.actionSpacer {
-  min-width: var(--space-2);
-  flex: 1 1 auto;
 }
 
 .placeField {
