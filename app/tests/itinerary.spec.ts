@@ -154,12 +154,12 @@ test("continuous days support transport, place-bound stays, and history shortcut
     await expect(days.nth(0).locator(".itinerary-entry").last()).toHaveClass(/lodging-boundary/);
     await days.nth(0).locator(".lodging-boundary .entry-select").click();
     await expect(editor).toHaveCSS("opacity", "1");
-    const checkInBox = await editor.getByLabel("Check-in date").boundingBox();
     await expect(editor.getByLabel("Check-in date")).toHaveValue("2027-04-10");
     await expect(editor.getByLabel("Check-out date")).toHaveValue("2027-04-12");
-    await editor.getByLabel("Check-out date").fill("2027-04-11");
+    const checkInBox = await editor.getByLabel("Check-in date").boundingBox();
     const notesBox = await editor.getByText("Notes", { exact: true }).boundingBox();
     expect(checkInBox?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(notesBox?.y ?? 0);
+    await editor.getByLabel("Check-out date").fill("2027-04-11");
     await editor.getByRole("button", { name: "Close editor", exact: true }).click();
     await dates.nth(1).click();
     await expect(dates.nth(1)).toHaveAttribute("aria-current", "date");

@@ -50,7 +50,7 @@ export function ItemEditorSkeleton({ item }: { item: TripItem }) {
           </div>
         ) : null}
         <FieldSkeleton wide tall />
-        {item.type === "reservation" ? (
+        {item.type === "reservation" || isLodging ? (
           <fieldset className="field-group field-wide">
             <legend>
               <Skeleton className={styles.label} />

@@ -76,7 +76,6 @@ export function ItemEditor({
   const [preview, setPreview] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const titleBlur = useRef<number | null>(null);
-  const editor = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const titleButton = useRef<HTMLButtonElement>(null);
   const editingTitle = titleDraft !== null;
@@ -91,10 +90,10 @@ export function ItemEditor({
     defaultTitle;
 
   useEffect(() => {
-    const content = editor.current;
-    if (!content || closing) return;
-    content.scrollIntoView({ block: "nearest" });
-    closeButton.current?.focus({ preventScroll: true });
+    const button = closeButton.current;
+    if (!button || closing) return;
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: "nearest", inline: "nearest" });
     return () => {
       if (titleBlur.current !== null) window.clearTimeout(titleBlur.current);
     };
@@ -126,7 +125,6 @@ export function ItemEditor({
 
   return (
     <aside
-      ref={editor}
       className="item-editor-content"
       aria-labelledby="item-editor-title"
       onFocusCapture={onActivate}
@@ -394,7 +392,7 @@ export function ItemEditor({
             />
           )}
         </div>
-        {draft.type === "reservation" ? (
+        {draft.type === "reservation" || draft.type === "lodging" ? (
           <ReservationFields
             value={draft.reservation}
             onChange={(reservation) => setDraft({ ...draft, reservation })}

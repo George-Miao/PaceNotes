@@ -11,6 +11,7 @@ import {
   type ProfilerOnRenderCallback,
   type ReactNode,
   Suspense,
+  useLayoutEffect,
   useRef,
 } from "react";
 import { EntryAttachments } from "~/components/media/EntryAttachments";
@@ -248,6 +249,18 @@ export function ItineraryList({
 }) {
   const language = useUiLanguage();
   const text = useTripText();
+  const anchor = useRef<{ entry: HTMLElement; top: number } | null>(null);
+
+  // Closing an earlier editor can move the clicked entry before the next paint.
+  useLayoutEffect(() => {
+    if (!anchor.current) return;
+    const { entry, top } = anchor.current;
+    anchor.current = null;
+    const panel = entry.closest(".planner-scroll");
+    const shift = entry.getBoundingClientRect().top - top;
+    if (panel && Math.abs(shift) >= 1) panel.scrollTop += shift;
+  });
+
   const endpoint =
     boundary && endpointMode ? (
       <div
@@ -339,7 +352,17 @@ export function ItineraryList({
                               {...(!boundary ? drag.dragHandleProps : {})}
                               type="button"
                               className="entry-select"
-                              onClick={() => onSelect(item.id)}
+                              onClick={({ currentTarget: button }) => {
+                                if (selectedId && !editor) {
+                                  const entry = button.closest<HTMLElement>(".itinerary-entry");
+                                  if (entry)
+                                    anchor.current = {
+                                      entry,
+                                      top: entry.getBoundingClientRect().top,
+                                    };
+                                }
+                                onSelect(item.id);
+                              }}
                             >
                               {title}
                             </button>

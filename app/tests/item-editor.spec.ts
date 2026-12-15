@@ -80,6 +80,105 @@ test("lodging entries use a select cursor rather than a drag cursor", async ({ p
   }
 });
 
+test("lodging booking details are shared across the stay and control its confirmed badge", async ({
+  page,
+}) => {
+  const start = "2027-04-10";
+  const end = "2027-04-11";
+  const stay = itemForCreate("lodging", start, {
+    title: "City hotel",
+    place: { placeId: "museum-anchor" },
+    lodging: lodgingForDates(start, end),
+    reservation: { provider: "Hotel", confirmation: "A17" },
+  });
+  const id = await createEmptyTrip([stay], end);
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Hotel guest");
+    const entries = page.locator(".lodging-boundary");
+    const editor = page.locator(".item-editor");
+    const badges = entries.getByText("Confirmed", { exact: true });
+    await expect(badges).toHaveCount(2);
+    await entries.first().locator(".entry-select").click();
+    await expect(editor.getByLabel("Confirmation")).toHaveValue("A17");
+    await editor.getByLabel("Provider").fill("Hotel direct");
+    await editor.getByLabel("Confirmation").clear();
+    await expect(badges).toHaveCount(0);
+    await editor.getByRole("button", { name: "Close editor" }).click();
+    await expect(editor).toHaveCount(0);
+
+    await entries.last().locator(".entry-select").click();
+    await expect(editor.getByLabel("Provider")).toHaveValue("Hotel direct");
+    await expect(editor.getByLabel("Confirmation")).toHaveValue("");
+    await editor.getByLabel("Confirmation").fill("B24");
+    await expect(badges).toHaveCount(2);
+    await editor.getByRole("button", { name: "Close editor" }).click();
+    await expect(editor).toHaveCount(0);
+    await entries.first().locator(".entry-select").click();
+    await expect(editor.getByLabel("Confirmation")).toHaveValue("B24");
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("opening a tall editor and switching entries keeps the clicked card in place", async ({
+  page,
+}) => {
+  const day = "2027-04-10";
+  const stay = itemForCreate("lodging", day, {
+    title: "Overnight stay",
+    place: { placeId: "museum-anchor" },
+    lodging: lodgingForDates(day, "2027-04-11"),
+  });
+  const notes = (date: string) =>
+    Array.from({ length: 12 }, (_, i) => itemForCreate("note", date, { title: `Stop ${i}` }));
+  const id = await createEmptyTrip([...notes(day), stay, ...notes("2027-04-11")]);
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Inline guest");
+    const hotel = page.locator(".lodging-boundary").first();
+    const next = page.locator('[data-day-id="2027-04-11"] .itinerary-entry').nth(3);
+    await expect(hotel).toBeVisible();
+    for (const entry of [hotel, next]) {
+      const before = await entry.evaluate((card) => {
+        const panel = card.closest(".planner-scroll");
+        if (!panel) throw new Error("Missing itinerary panel");
+        panel.scrollTop +=
+          card.getBoundingClientRect().top -
+          panel.getBoundingClientRect().top -
+          panel.clientHeight / 3;
+        return card.getBoundingClientRect().top;
+      });
+      await entry.locator(".entry-select").click();
+      const editor = page.locator(".item-editor");
+      await expect(editor.getByRole("button", { name: "Close editor" })).toBeFocused();
+      await expect(editor).toHaveCSS("opacity", "1");
+      await expect(entry).toBeInViewport({ ratio: 1 });
+      const after = await entry.evaluate((card) => card.getBoundingClientRect().top);
+      expect(Math.abs(after - before)).toBeLessThan(1);
+    }
+
+    await hotel.evaluate((card) => card.scrollIntoView({ block: "end" }));
+    await hotel.locator(".entry-select").click();
+    const editor = page.locator(".item-editor");
+    const close = editor.getByRole("button", { name: "Close editor" });
+    await expect(close).toBeFocused();
+    await expect(editor).toHaveCSS("opacity", "1");
+    await expect(hotel).toBeInViewport({ ratio: 1 });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    const spaceBelow = await close.evaluate((button) => {
+      const panel = button.closest(".planner-scroll");
+      if (!panel) throw new Error("Missing itinerary panel");
+      return panel.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom;
+    });
+    expect(spaceBelow).toBeLessThan(12);
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
 test("selected places and item edits save automatically", async ({ page }) => {
   const id = await createEmptyTrip();
   try {

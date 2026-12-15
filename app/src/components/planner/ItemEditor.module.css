@@ -94,6 +94,8 @@
 }
 
 .headerAction {
+  /* Leave room for the header to settle after its opening transition. */
+  scroll-margin-block-end: var(--space-2);
   height: 2rem;
   min-height: 2rem;
   flex: 0 0 2rem;
