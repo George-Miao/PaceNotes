@@ -1,6 +1,20 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { test } from "./support/fixtures";
 import { joinTripAs } from "./support/planner";
+
+async function waitForRoutes(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (globalThis as typeof globalThis & { __pacenotesRoutedLegs?: number })
+            .__pacenotesRoutedLegs ?? 0,
+      ),
+    )
+    .toBe(499);
+  await expect(page.locator(".transport-leg.state-ready").first()).toBeVisible();
+  await expect(page.locator(".transport-leg.state-updating")).toHaveCount(0);
+}
 
 test("a 500-place trip keeps map overlays stable and changes days promptly", async ({
   page,
@@ -14,18 +28,13 @@ test("a 500-place trip keeps map overlays stable and changes days promptly", asy
   await joinTripAs(page, "Performance editor");
   const title = page.getByRole("textbox", { name: "Trip title" });
   await expect(title).toHaveValue("Shared Tokyo plan");
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (
-            globalThis as typeof globalThis & {
-              __pacenotesRouteComputes?: number;
-            }
-          ).__pacenotesRouteComputes ?? 0,
-      ),
-    )
-    .toBeGreaterThanOrEqual(450);
+  await waitForRoutes(page);
+  const requests = await page.evaluate(
+    () =>
+      (globalThis as typeof globalThis & { __pacenotesRouteComputes: number })
+        .__pacenotesRouteComputes,
+  );
+  expect(requests).toBeLessThanOrEqual(60);
   await page.waitForTimeout(500);
   const readOverlayConstructions = () =>
     page.evaluate(() => {
@@ -87,18 +96,7 @@ test("resizing a 500-place split avoids itinerary recommits", async ({
   await page.goto(`/trips/${tripId}`);
   await joinTripAs(page, "Resize performance editor");
   await expect(page.getByRole("textbox", { name: "Trip title" })).toHaveValue("Shared Tokyo plan");
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (
-            globalThis as typeof globalThis & {
-              __pacenotesRouteComputes?: number;
-            }
-          ).__pacenotesRouteComputes ?? 0,
-      ),
-    )
-    .toBeGreaterThanOrEqual(499);
+  await waitForRoutes(page);
   await page.waitForTimeout(500);
 
   const drawer = page.getByRole("button", { name: "Hide itinerary", exact: true });

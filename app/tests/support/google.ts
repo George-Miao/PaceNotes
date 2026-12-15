@@ -341,6 +341,7 @@ export async function mockGoogle(page: Page, cluster = false) {
       async computeRoutes({
         origin,
         destination,
+        intermediates = [],
         language,
         departureTime,
         travelMode,
@@ -348,6 +349,7 @@ export async function mockGoogle(page: Page, cluster = false) {
       }: {
         origin: MockRouteLocation;
         destination: MockRouteLocation;
+        intermediates?: Array<{ location: MockRouteLocation }>;
         language?: string;
         departureTime?: Date;
         travelMode: string;
@@ -355,6 +357,7 @@ export async function mockGoogle(page: Page, cluster = false) {
       }) {
         const routeScope = globalThis as typeof globalThis & {
           __pacenotesRouteComputes?: number;
+          __pacenotesRoutedLegs?: number;
           __pacenotesRouteDepartureTimes?: Array<string | null>;
           __pacenotesWaitForRoute?: (origin: string | null) => Promise<void>;
           __pacenotesRouteEndpoints?: Array<{
@@ -364,6 +367,8 @@ export async function mockGoogle(page: Page, cluster = false) {
           }>;
         };
         routeScope.__pacenotesRouteComputes = (routeScope.__pacenotesRouteComputes ?? 0) + 1;
+        routeScope.__pacenotesRoutedLegs =
+          (routeScope.__pacenotesRoutedLegs ?? 0) + 1 + intermediates.length;
         routeScope.__pacenotesRouteDepartureTimes?.push(departureTime?.toISOString() ?? null);
         routeScope.__pacenotesRouteEndpoints?.push({
           originPlaceId: origin.id ?? null,
@@ -380,6 +385,22 @@ export async function mockGoogle(page: Page, cluster = false) {
           }
         ).__pacenotesRouteLanguages?.push(language ?? "");
         if (travelMode === "TRANSIT") return { routes: [] };
+        if (intermediates.length) {
+          if (intermediates.length > 25) throw new Error("Too many waypoints");
+          const stops = [origin, ...intermediates.map(({ location }) => location), destination];
+          const legs = stops.flatMap((to, index) => {
+            const from = stops[index - 1];
+            if (!from) return [];
+            return [
+              {
+                distanceMeters: 1_000,
+                durationMillis: routeDurationMillis(from, to),
+                path: [from, to].map((stop) => ({ toJSON: () => routeCoordinates(stop) })),
+              },
+            ];
+          });
+          return { routes: [{ legs }] };
+        }
         return {
           routes: [
             {

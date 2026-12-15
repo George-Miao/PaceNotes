@@ -1,4 +1,5 @@
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useGoogleTripId } from "~/features/google/use-google-trip-id";
 import type { TripLanguage } from "~/features/trip/model";
 import { RouteCacheContext } from "./context";
 import type { RouteLeg, RouteLegPlan } from "./model";
@@ -44,6 +45,7 @@ export function useRouteLegs(
   language: TripLanguage,
   allowMotis: boolean,
 ): Legs {
+  const tripId = useGoogleTripId();
   const cache = useContext(RouteCacheContext);
   if (!cache) throw new Error("Route calculations need a trip");
   const previous = useRef<Projection>(undefined);
@@ -109,11 +111,18 @@ export function useRouteLegs(
       const flight = { controller, keys: [...missing.keys()] };
       flights.current.add(flight);
       const pairs = [...missing.values()];
-      const computed = await readRouteLegs(pairs, language, allowMotis, cache, controller.signal);
+      const computed = await readRouteLegs(
+        pairs,
+        language,
+        allowMotis,
+        cache,
+        controller.signal,
+        tripId,
+      );
       finish(flight, computed);
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [distinct, results, language, allowMotis, cache]);
+  }, [distinct, results, language, allowMotis, cache, tripId]);
   return legs;
 }
 

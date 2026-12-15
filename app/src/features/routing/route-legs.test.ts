@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as planner from "~/features/google/planner.functions";
 import * as google from "~/features/google/route-adapter";
 import { type MapStop, motisRouteBatchSchema } from "./model";
-import { type RouteCache, readMotisLegs, readRouteLegs, routeDepartureTime } from "./route-legs";
+import {
+  type RouteCache,
+  readMotisLegs,
+  readRouteLegs,
+  routeDepartureTime,
+  routePairs,
+} from "./route-legs";
 import * as routes from "./routes.functions";
 
 describe("MOTIS leg batches", () => {
@@ -47,7 +54,7 @@ describe("MOTIS leg batches", () => {
           })),
         };
       });
-    const compute = vi.fn(async () => ({ ...detail, durationMillis: 180_000 }));
+    const compute = vi.fn(async () => [{ ...detail, durationMillis: 180_000 }]);
     vi.spyOn(google, "createGoogleRouteAdapter").mockResolvedValue({ compute });
     const pair = { id: "request", planId: "day", from, to };
     const copy = {
@@ -75,15 +82,50 @@ describe("MOTIS leg batches", () => {
     expect(compute).toHaveBeenCalledTimes(1);
   });
 
+  it("tries MOTIS first, then the shared cache, and sends only misses to the browser", async () => {
+    const route = { geometryQuality: "approximate" as const, path: [], distanceMeters: null };
+    vi.spyOn(routes, "readMotisRoutes").mockResolvedValue({
+      routes: [{ ...route, id: "rail", state: "ready", durationMillis: 60_000 }],
+    });
+    const shared = vi
+      .spyOn(planner, "readPlannerRoutes")
+      .mockResolvedValue([{ ...route, durationMillis: 120_000 }, null]);
+    const compute = vi.fn(async () => [{ ...route, durationMillis: 180_000 }]);
+    vi.spyOn(google, "createGoogleRouteAdapter").mockResolvedValue({ compute });
+    const drive = { ...to, travelMode: "DRIVING" as const };
+    const walk = { ...to, travelMode: "WALKING" as const };
+    const signal = new AbortController().signal;
+    const result = await readRouteLegs(
+      [
+        { id: "rail", planId: "day", from, to },
+        { id: "car", planId: "day", from, to: drive },
+        { id: "walk", planId: "day", from, to: walk },
+      ],
+      "ja",
+      true,
+      new Map(),
+      signal,
+      "trip",
+    );
+    expect(result.map((leg) => leg.durationMinutes)).toEqual([1, 2, 3]);
+    expect(shared.mock.calls[0]?.[0].data.legs).toEqual([
+      { from: "origin", to: "destination", mode: "DRIVING" },
+      { from: "origin", to: "destination", mode: "WALKING" },
+    ]);
+    expect(compute).toHaveBeenCalledExactlyOnceWith(from, walk, undefined, []);
+  });
+
   it("reuses walking calculations but distinguishes scheduled departures and modes on the same path", async () => {
     const motis = vi.spyOn(routes, "readMotisRoutes").mockResolvedValue({ routes: [] });
-    const compute = vi.fn(async (_from: MapStop, to: MapStop, departure: Date | undefined) => ({
-      geometryQuality: "approximate" as const,
-      path: [],
-      distanceMeters: null,
-      durationMillis:
-        ((departure?.getUTCHours() ?? 1) + (to.travelMode === "TRANSIT" ? 10 : 0)) * 60_000,
-    }));
+    const compute = vi.fn(async (_from: MapStop, to: MapStop, departure: Date | undefined) => [
+      {
+        geometryQuality: "approximate" as const,
+        path: [],
+        distanceMeters: null,
+        durationMillis:
+          ((departure?.getUTCHours() ?? 1) + (to.travelMode === "TRANSIT" ? 10 : 0)) * 60_000,
+      },
+    ]);
     vi.spyOn(google, "createGoogleRouteAdapter").mockResolvedValue({ compute });
     const leg = (id: string, departure: string, travelMode: MapStop["travelMode"]) => ({
       id,
@@ -108,6 +150,69 @@ describe("MOTIS leg batches", () => {
     expect(result.map((leg) => leg.durationMinutes)).toEqual([8, 9, 19, 1, 1]);
     expect(compute).toHaveBeenCalledTimes(4);
     expect(motis).not.toHaveBeenCalled();
+  });
+
+  it("keeps each walking leg's duration through a batch, a cache hit and an unreachable stop", async () => {
+    const stops = Array.from(
+      { length: 5 },
+      (_, index): MapStop => ({
+        ...from,
+        id: `stop-${index}`,
+        placeId: `place-${index}`,
+        index,
+        travelMode: "WALKING",
+      }),
+    );
+    const chain = routePairs([{ id: "day", stops }]);
+    const compute = vi.fn(
+      async (start: MapStop, end: MapStop, _time: Date | undefined, via: readonly MapStop[]) => {
+        if (start.index < 2 && end.index >= 2) return [];
+        return [...via, end].map((stop) => ({
+          durationMillis: stop.index * 60_000,
+          geometryQuality: "approximate" as const,
+          path: [],
+          distanceMeters: null,
+        }));
+      },
+    );
+    vi.spyOn(google, "createGoogleRouteAdapter").mockResolvedValue({ compute });
+    const cache: RouteCache = new Map();
+    const signal = new AbortController().signal;
+    const legs = await readRouteLegs(chain, "en", false, cache, signal);
+    expect(legs.map((leg) => leg.durationMinutes)).toEqual([1, null, 3, 4]);
+    expect(compute.mock.calls[0]?.[3].map((stop) => stop.index)).toEqual([1, 2, 3]);
+    compute.mockClear();
+    const subset = await readRouteLegs(chain.slice(2), "en", false, cache, signal);
+    expect(subset.map((leg) => leg.durationMinutes)).toEqual([3, 4]);
+    expect(compute).not.toHaveBeenCalled();
+  });
+
+  it("does not fan out a provider error or combine a scheduled drive with its neighbors", async () => {
+    const stops = Array.from(
+      { length: 6 },
+      (_, index): MapStop => ({
+        ...from,
+        id: String(index),
+        placeId: String(index),
+        index,
+        travelMode: "DRIVING",
+        ...(index === 2 ? { departureTime: "2099-01-01T12:00:00Z" } : {}),
+      }),
+    );
+    const chain = routePairs([{ id: "day", stops }]);
+    const compute = vi.fn(async (_from: MapStop, _to: MapStop, _time: Date | undefined) => {
+      throw new Error("Provider unavailable");
+    });
+    vi.spyOn(google, "createGoogleRouteAdapter").mockResolvedValue({ compute });
+    const legs = await readRouteLegs(chain, "en", false, new Map(), new AbortController().signal);
+    expect(legs.map((leg) => leg.state)).toEqual(Array(5).fill("unavailable"));
+    expect(
+      compute.mock.calls.map(([a, b, time]) => [a.index, b.index, time?.toISOString()]),
+    ).toEqual([
+      [0, 2, undefined],
+      [2, 3, "2099-01-01T12:00:00.000Z"],
+      [3, 5, undefined],
+    ]);
   });
 
   it.each([null, "leg-0", "leg-500"])(

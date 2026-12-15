@@ -4,8 +4,23 @@ import type { TripLanguage } from "~/features/trip/model";
 import { loadPlacesLibrary, loadRoutesLibrary } from "./google";
 
 export type GoogleRouteAdapter = {
-  compute: (from: MapStop, to: MapStop, departureTime: Date | undefined) => Promise<ComputedRoute>;
+  compute: (
+    from: MapStop,
+    to: MapStop,
+    departureTime: Date | undefined,
+    intermediates: readonly MapStop[],
+  ) => Promise<ComputedRoute[]>;
 };
+
+function routeData(route: google.maps.routes.Route | google.maps.routes.RouteLeg): ComputedRoute {
+  const path = route.path?.map((point) => point.toJSON()) ?? [];
+  return {
+    durationMillis: route.durationMillis ?? 0,
+    distanceMeters: route.distanceMeters ?? null,
+    geometryQuality: path.length > 0 ? "detailed" : "approximate",
+    path,
+  };
+}
 
 export async function createGoogleRouteAdapter(
   language: TripLanguage,
@@ -16,29 +31,31 @@ export async function createGoogleRouteAdapter(
   ]);
 
   return {
-    compute: async (from, to, departureTime) => {
+    compute: async (from, to, departureTime, intermediates) => {
       const response = await routesLibrary.Route.computeRoutes({
         origin: routeLocation(placesLibrary, from, language),
         destination: routeLocation(placesLibrary, to, language),
+        ...(intermediates.length && {
+          intermediates: intermediates.map((stop) => ({
+            location: routeLocation(placesLibrary, stop, language),
+          })),
+        }),
         travelMode: to.travelMode,
         ...(departureTime ? { departureTime } : {}),
         ...(departureTime && to.travelMode === "DRIVING"
           ? { routingPreference: routesLibrary.RoutingPreference.TRAFFIC_AWARE }
           : {}),
         language: languageTag(language),
-        fields: ["path", "legs", "durationMillis", "distanceMeters"],
+        fields: intermediates.length ? ["legs"] : ["path", "durationMillis", "distanceMeters"],
       });
       const route = response.routes?.[0];
-      if (route) {
-        const path = route.path?.map((point) => point.toJSON()) ?? [];
-        return {
-          durationMillis: route.durationMillis ?? 0,
-          distanceMeters: route.distanceMeters ?? null,
-          geometryQuality: path.length > 0 ? "detailed" : "approximate",
-          path,
-        };
+      if (intermediates.length) {
+        const legs = route?.legs;
+        if (!legs || legs.some((leg) => leg.durationMillis === null)) return [];
+        return legs.map(routeData);
       }
-      if (to.travelMode !== "TRANSIT") throw new Error("No route returned");
+      if (route) return [routeData(route)];
+      if (to.travelMode !== "TRANSIT") return [];
 
       const directions = await new routesLibrary.DirectionsService().route({
         origin: directionsLocation(from),
@@ -54,12 +71,14 @@ export async function createGoogleRouteAdapter(
         lng: point.lng(),
         altitude: 0,
       }));
-      return {
-        durationMillis: (fallbackLeg.duration?.value ?? 0) * 1_000,
-        distanceMeters: fallbackLeg.distance?.value ?? null,
-        geometryQuality: path.length > 0 ? "detailed" : "approximate",
-        path,
-      };
+      return [
+        {
+          durationMillis: (fallbackLeg.duration?.value ?? 0) * 1_000,
+          distanceMeters: fallbackLeg.distance?.value ?? null,
+          geometryQuality: path.length > 0 ? "detailed" : "approximate",
+          path,
+        },
+      ];
     },
   };
 }
@@ -68,7 +87,7 @@ function routeLocation(
   library: google.maps.PlacesLibrary,
   stop: MapStop,
   language: TripLanguage,
-): google.maps.routes.ComputeRoutesRequest["origin"] {
+): google.maps.routes.Waypoint["location"] {
   return stop.placeId
     ? new library.Place({ id: stop.placeId, requestedLanguage: languageTag(language) })
     : { lat: stop.latitude, lng: stop.longitude };

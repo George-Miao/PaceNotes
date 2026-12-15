@@ -179,7 +179,7 @@ function Itinerary({
     [items, view.days, view.calendarStartHour],
   );
   const inbox = useMemo(() => items.filter((item) => item.dayId === null), [items]);
-  // Only browser Google routes for public viewers: no anonymous MOTIS proxy access.
+  // Public viewers can use itinerary-bound Google routes, never MOTIS.
   const { stops, transports, routeData, routeLegs } = usePlannerRoutes(
     days,
     inbox,

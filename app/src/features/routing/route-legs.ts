@@ -1,4 +1,5 @@
-import { createGoogleRouteAdapter } from "~/features/google/route-adapter";
+import { readPlannerRoutes } from "~/features/google/planner.functions";
+import { createGoogleRouteAdapter, type GoogleRouteAdapter } from "~/features/google/route-adapter";
 import type { TravelMode, TripLanguage } from "~/features/trip/model";
 import {
   type ComputedRoute,
@@ -58,7 +59,8 @@ type Calculation = {
 type PendingRoute = { pair: RoutePair; finish: (route: ComputedRoute | null) => void };
 export type RouteCache = Map<string, Calculation>;
 const maximumCachedRoutes = 2_000;
-const routeLifetimeMs = 5 * 60_000;
+const liveRouteLifetimeMs = 5 * 60_000;
+const staticRouteLifetimeMs = 24 * 60 * 60_000;
 
 export function routeCalculationKey(from: MapStop, to: MapStop, now: number): string {
   return JSON.stringify([
@@ -90,6 +92,7 @@ export async function readRouteLegs(
   allowMotis: boolean,
   cache: RouteCache,
   signal: AbortSignal,
+  tripId?: string,
 ): Promise<RouteLeg[]> {
   const now = Date.now();
   const batch: Batch = { controller: new AbortController(), readers: 0 };
@@ -104,7 +107,14 @@ export async function readRouteLegs(
       entry.batch?.controller.signal.aborted
     ) {
       const { promise, resolve } = Promise.withResolvers<ComputedRoute | null>();
-      const pending: Calculation = { promise, batch, expires: now + routeLifetimeMs };
+      const live =
+        pair.to.travelMode === "TRANSIT" ||
+        routeDepartureTime(pair.to.travelMode, pair.from.departureTime, now) !== undefined;
+      const pending: Calculation = {
+        promise,
+        batch,
+        expires: now + (live ? liveRouteLifetimeMs : staticRouteLifetimeMs),
+      };
       cache.set(key, pending);
       work.push({
         pair,
@@ -130,7 +140,8 @@ export async function readRouteLegs(
     }
   };
   signal.addEventListener("abort", release, { once: true });
-  if (work.length) void calculateRoutes(work, language, allowMotis, batch.controller.signal);
+  if (work.length)
+    void calculateRoutes(work, language, allowMotis, batch.controller.signal, tripId);
   try {
     return await Promise.all(legs);
   } finally {
@@ -152,6 +163,7 @@ async function calculateRoutes(
   language: TripLanguage,
   allowMotis: boolean,
   signal: AbortSignal,
+  tripId: string | undefined,
 ) {
   const motis = allowMotis
     ? await readMotisLegs(
@@ -159,35 +171,106 @@ async function calculateRoutes(
         signal,
       )
     : undefined;
-  const fallback: PendingRoute[] = [];
+  let fallback: PendingRoute[] = [];
   for (const request of work) {
     const result = motis?.get(request.pair.id);
     if (result?.state === "ready") request.finish(result);
     else fallback.push(request);
   }
-  if (!fallback.length) return;
-  const google = signal.aborted ? null : await createGoogleRouteAdapter(language).catch(() => null);
-  // A comparison page can contain many legs. Bound simultaneous Google requests.
-  let index = 0;
-  async function compute() {
-    while (index < fallback.length) {
-      const next = fallback[index++];
-      if (!next) break;
-      const { from, to } = next.pair;
-      if (!google || signal.aborted) {
-        next.finish(null);
-        continue;
-      }
-      try {
-        next.finish(
-          await google.compute(from, to, routeDepartureTime(to.travelMode, from.departureTime)),
-        );
-      } catch {
-        next.finish(null);
+  if (tripId && fallback.length && !signal.aborted) {
+    const missing: PendingRoute[] = [];
+    for (let i = 0; i < fallback.length; i += 500) {
+      const group = fallback.slice(i, i + 500);
+      const legs = group.map(({ pair: { from, to } }) => ({
+        from: from.placeId,
+        to: to.placeId,
+        mode: to.travelMode,
+        departureTime: routeDepartureTime(to.travelMode, from.departureTime)?.toISOString(),
+      }));
+      const routes = signal.aborted
+        ? null
+        : await readPlannerRoutes({ data: { tripId, language, legs }, signal }).catch(() => null);
+      for (const [index, request] of group.entries()) {
+        const leg = routes?.[index];
+        if (leg) request.finish(leg);
+        else missing.push(request);
       }
     }
+    fallback = missing;
   }
-  await Promise.all(Array.from({ length: Math.min(16, fallback.length) }, compute));
+  if (!fallback.length) return;
+  const google = signal.aborted ? null : await createGoogleRouteAdapter(language).catch(() => null);
+  if (!google) {
+    for (const request of fallback) request.finish(null);
+    return;
+  }
+  const groups = googleGroups(fallback);
+  const queue = groups.values();
+  async function compute(adapter: GoogleRouteAdapter) {
+    for (const group of queue) await computeGroup(adapter, group, signal);
+  }
+  await Promise.all(Array.from({ length: Math.min(16, groups.length) }, () => compute(google)));
+}
+
+// Ten intermediate stops stay within the lower-priced waypoint tier. Transit
+// doesn't accept intermediates, and a timed drive needs its own departure.
+function googleGroups(requests: PendingRoute[]) {
+  const groups: PendingRoute[][] = [];
+  let chain: PendingRoute[] | undefined;
+  const now = Date.now();
+  for (const request of requests) {
+    const { from, to } = request.pair;
+    if (to.travelMode === "TRANSIT" || routeDepartureTime(to.travelMode, from.departureTime, now)) {
+      groups.push([request]);
+      chain = undefined;
+      continue;
+    }
+    // Stop identity also separates missing places, cached gaps and alternative branches.
+    if (
+      chain &&
+      chain.length < 11 &&
+      chain.at(-1)?.pair.to === from &&
+      from.travelMode === to.travelMode
+    ) {
+      chain.push(request);
+    } else {
+      chain = [request];
+      groups.push(chain);
+    }
+  }
+  return groups;
+}
+
+async function computeGroup(
+  google: GoogleRouteAdapter,
+  group: PendingRoute[],
+  signal: AbortSignal,
+): Promise<void> {
+  const first = group[0];
+  const last = group.at(-1);
+  if (!first || !last) return;
+  const { from } = first.pair;
+  const { to } = last.pair;
+  if (signal.aborted) {
+    for (const request of group) request.finish(null);
+    return;
+  }
+  const via: MapStop[] = [];
+  for (const request of group) {
+    if (request !== first) via.push(request.pair.from);
+  }
+  const routes = await google
+    .compute(from, to, routeDepartureTime(to.travelMode, from.departureTime), via)
+    .catch(() => null);
+  // One unreachable stop can leave an otherwise routable chain with no
+  // itinerary. Isolate that gap, but never multiply network or quota errors.
+  if (routes && routes.length !== group.length && group.length > 1) {
+    const middle = Math.floor(group.length / 2);
+    await computeGroup(google, group.slice(0, middle), signal);
+    await computeGroup(google, group.slice(middle), signal);
+    return;
+  }
+  for (const [index, request] of group.entries()) request.finish(routes?.[index] ?? null);
 }
 
 function readyLeg(pair: RoutePair, route: ComputedRoute): RouteLeg {
