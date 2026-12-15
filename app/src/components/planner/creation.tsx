@@ -4,7 +4,6 @@ import scopeStyles from "~/components/alternatives/EntryScope.module.css";
 import { PlaceSearch } from "~/components/places/Search";
 import { addTripItem, addTripItemWithNextTravelMode } from "~/features/collaboration/document";
 import type { GooglePlaceSelection } from "~/features/google/google";
-import { readGooglePlacementTravelTimes } from "~/features/google/place-placement-routes";
 import type { RouteLeg } from "~/features/routing/route-legs";
 import { itemForCreate, lodgingForDates, type TripItem } from "~/features/trip/model";
 import {
@@ -12,7 +11,6 @@ import {
   findBestPlaceInsertion,
 } from "~/features/trip/place-placement";
 import { addDateDays } from "~/features/trip/temporal";
-import { buildRouteStops } from "./planner-routes";
 import type { PlannerData } from "./usePlannerData";
 import type { PlannerSchedule } from "./usePlannerSchedule";
 import type { PlannerTrip } from "./usePlannerSession";
@@ -82,7 +80,7 @@ export function plannerCreation(
   closeEditor: () => void,
   schedule: PlannerSchedule["schedule"],
 ) {
-  const { document, snapshot, tripLanguage, readDisplayed, displayed, owners, text } = trip;
+  const { document, snapshot, readDisplayed, displayed, owners, text } = trip;
   const { options, dayPlans, routeLegs, placeViews } = data;
   const { creation, setCreation, creationEpoch, cancelCreation, addMenuDay, setAddMenuDay } = draft;
   const { setNavigationDay, setActiveDay, currentDay, jumpToInbox } = navigation;
@@ -168,7 +166,7 @@ export function plannerCreation(
   };
 
   const addPlace = async (place: GooglePlaceSelection) => {
-    if (!creation) return;
+    if (!creation || creationEpoch.current !== creation.token) return;
     const target = creation;
     const finishCreation = () => {
       if (creationEpoch.current !== target.token) return;
@@ -177,8 +175,6 @@ export function plannerCreation(
     };
     const creationType = target.type;
     const placementDay = creationType === "lodging" ? target.checkInDate : target.dayId;
-    const placementPlan = dayPlans.find((plan) => plan.day.id === placementDay);
-    const placementItems = placementPlan?.items ?? emptyItems;
     const item = itemForCreate(creationType, placementDay, {
       place: place.reference,
       travelMode: snapshot.defaultTravelMode,
@@ -207,38 +203,6 @@ export function plannerCreation(
       });
       return;
     }
-    const candidateStop = {
-      id: item.id,
-      latitude: place.location.latitude,
-      longitude: place.location.longitude,
-      travelMode: item.travelMode,
-    };
-    const previousBoundaryEntry = placementPlan?.start
-      .toReversed()
-      .find((entry) => entry.place && placeViews.has(entry.place.placeId));
-    const nextBoundaryEntry = placementPlan?.end.find(
-      (entry) => entry.place && placeViews.has(entry.place.placeId),
-    );
-    const placementMapItems = [
-      ...(placementPlan?.start.map((entry) => ({ item: entry, key: `${entry.id}:start` })) ?? []),
-      ...placementItems.map((entry) => ({ item: entry, key: entry.id })),
-      ...(placementPlan?.end.map((entry) => ({ item: entry, key: `${entry.id}:end` })) ?? []),
-    ];
-    const placementStops = buildRouteStops(
-      placementMapItems,
-      placeViews,
-      snapshot.days,
-      placementDay,
-      tripLanguage,
-      snapshot.timeZone,
-    );
-    if (creationEpoch.current !== target.token) return;
-    const placementRoutes = await readGooglePlacementTravelTimes(
-      placementStops,
-      candidateStop,
-      tripLanguage,
-    );
-    if (creationEpoch.current !== target.token) return;
     const latestSnapshot = readDisplayed();
     if (
       !latestSnapshot.days.some((day) => day.id === placementDay) ||
@@ -248,18 +212,13 @@ export function plannerCreation(
       finishCreation();
       return;
     }
-    const currentLegs = routeLegs.get(placementDay) ?? emptyLegs;
-    const currentRoutes = currentLegs.flatMap((leg) =>
-      leg.durationMinutes === null
-        ? []
-        : [
-            {
-              fromId: leg.fromId,
-              toId: leg.toId,
-              mode: leg.mode,
-              minutes: leg.durationMinutes,
-            },
-          ],
+    const placementPlan = dayPlans.find((plan) => plan.day.id === placementDay);
+    const placementItems = placementPlan?.items ?? emptyItems;
+    const previousBoundaryEntry = placementPlan?.start.findLast(
+      (entry) => entry.place && placeViews.has(entry.place.placeId),
+    );
+    const nextBoundaryEntry = placementPlan?.end.find(
+      (entry) => entry.place && placeViews.has(entry.place.placeId),
     );
     const visibleIndex = findBestPlaceInsertion({
       items: placementItems,
@@ -272,20 +231,21 @@ export function plannerCreation(
         ? { nextBoundary: { ...nextBoundaryEntry, id: `${nextBoundaryEntry.id}:end` } }
         : {}),
       item,
-      travelTimes: [...currentRoutes, ...placementRoutes],
+      location: place.location,
+      locations: placeViews,
+      travelTimes: routeLegs.get(placementDay) ?? emptyLegs,
       date: placementDay,
-      timeZone: snapshot.timeZone,
+      timeZone: latestSnapshot.timeZone,
     });
     const previousItem =
-      placementItems
-        .slice(0, visibleIndex)
-        .toReversed()
-        .find((candidate) => candidate.place) ?? previousBoundaryEntry;
+      placementItems.findLast((candidate, index) => index < visibleIndex && candidate.place) ??
+      previousBoundaryEntry;
     const previousPlace = previousItem?.place
       ? placeViews.get(previousItem.place.placeId)
       : undefined;
     const nextItem =
-      placementItems.slice(visibleIndex).find((candidate) => candidate.place) ?? nextBoundaryEntry;
+      placementItems.find((candidate, index) => index >= visibleIndex && candidate.place) ??
+      nextBoundaryEntry;
     const nextPlace = nextItem?.place ? placeViews.get(nextItem.place.placeId) : undefined;
     const nextTravelMode =
       nextItem && nextPlace

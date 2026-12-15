@@ -1,23 +1,27 @@
+import type { RouteLeg } from "../routing/model";
 import { resolveLocalTime, type TravelMode, type TripItem } from "./model";
 
-export type PlacementTravelTime = {
-  fromId: string;
-  toId: string;
-  mode: TravelMode;
-  minutes: number;
-};
+type Location = { latitude: number; longitude: number };
+type PlacementTravelTime = Pick<RouteLeg, "fromId" | "toId" | "mode" | "durationMinutes">;
 
 export type PlacePlacementInput = {
   items: readonly TripItem[];
   previousBoundary?: TripItem;
   nextBoundary?: TripItem;
   item: TripItem;
+  location: Location;
+  locations: ReadonlyMap<string, Location>;
   travelTimes: readonly PlacementTravelTime[];
   date: string;
   timeZone: string;
 };
 const earthRadiusMeters = 6_371_008.8;
 const shortWalkingDistanceMeters = 700;
+const metersPerMinute: Record<TravelMode, number> = {
+  WALKING: 80,
+  TRANSIT: 400,
+  DRIVING: 800,
+};
 export type PlaceDayCandidate = {
   dayId: string;
   latitude: number;
@@ -44,13 +48,16 @@ export function defaultTravelModeForPlacement(
   to: { latitude: number; longitude: number },
   configuredDefault: TravelMode,
 ): TravelMode {
-  if (!from) return configuredDefault;
-  return placeDistanceMeters(from, to) < shortWalkingDistanceMeters ? "WALKING" : configuredDefault;
+  return from
+    ? modeForDistance(placeDistanceMeters(from, to), configuredDefault)
+    : configuredDefault;
 }
-function placeDistanceMeters(
-  from: { latitude: number; longitude: number },
-  to: { latitude: number; longitude: number },
-): number {
+
+function modeForDistance(meters: number, configuredDefault: TravelMode): TravelMode {
+  return meters < shortWalkingDistanceMeters ? "WALKING" : configuredDefault;
+}
+
+function placeDistanceMeters(from: Location, to: Location): number {
   const fromLatitude = radians(from.latitude);
   const toLatitude = radians(to.latitude);
   const latitudeDelta = toLatitude - fromLatitude;
@@ -65,165 +72,128 @@ function placeDistanceMeters(
   );
 }
 
-/**
- * Returns the visible-day index that best preserves the day's schedule, then
- * minimizes the route minutes introduced by the new place.
- */
-export function findBestPlaceInsertion({
+type RouteSlot = {
+  inbound: number;
+  outbound: number;
+  existing: number;
+  detourSeconds: number;
+};
+
+// One slot per pair of neighboring places, shared across intervening notes.
+// Only unchanged legs in the schedule use observed durations. Comparing an
+// observed leg to two estimates would favor replacing unusually slow legs.
+function routeSlots({
   items,
   previousBoundary,
   nextBoundary,
   item,
+  location,
+  locations,
   travelTimes,
-  date,
-  timeZone,
-}: PlacePlacementInput): number {
-  if (!item.place || item.startTime) return items.length;
-
-  const minutesByLeg = new Map(
-    travelTimes.map((leg) => [legKey(leg.fromId, leg.toId, leg.mode), leg.minutes]),
-  );
-  const readMinutes = (from: TripItem, to: TripItem): number | null => {
-    const minutes = minutesByLeg.get(legKey(from.id, to.id, to.travelMode));
-    return minutes === undefined ? null : minutes;
+}: PlacePlacementInput): RouteSlot[] {
+  const byDestination = new Map<string, PlacementTravelTime>();
+  for (const leg of travelTimes) byDestination.set(leg.toId, leg);
+  const candidateMinutes = (stop: Location) => {
+    const meters = placeDistanceMeters(location, stop);
+    return meters / metersPerMinute[modeForDistance(meters, item.travelMode)];
   };
 
-  const candidates = Array.from({ length: items.length + 1 }, (_, index) => {
-    const withItem = items.toSpliced(index, 0, item);
-    const schedule = scheduleCost(
-      withItem,
-      index,
-      readMinutes,
-      date,
-      timeZone,
-      previousBoundary,
-      nextBoundary,
-    );
-    const route = routeCost(withItem, index, readMinutes, previousBoundary, nextBoundary);
-    return {
-      index,
-      overflowMinutes: schedule.overflowMinutes,
-      unknownScheduleLegs: schedule.unknownLegs,
-      routeKnown: route !== null,
-      routeMinutes: route ?? Number.POSITIVE_INFINITY,
-      distanceFromAppend: items.length - index,
+  const slots: RouteSlot[] = [];
+  let previous = previousBoundary;
+  let from = previous?.place ? locations.get(previous.place.placeId) : undefined;
+  if (previous?.place && !from) return [];
+  let inbound = from ? candidateMinutes(from) : 0;
+  for (let index = 0; index <= items.length; index++) {
+    const next = index === items.length ? nextBoundary : items[index];
+    if (index < items.length && !next?.place) continue;
+    const to = next?.place ? locations.get(next.place.placeId) : undefined;
+    // With incomplete geometry, rank every slot on schedule alone.
+    if (next?.place && !to) return [];
+    const outbound = to ? candidateMinutes(to) : 0;
+    const replaced =
+      from && to && next ? placeDistanceMeters(from, to) / metersPerMinute[next.travelMode] : 0;
+    const leg = next && byDestination.get(next.id);
+    const existing =
+      leg && leg.fromId === previous?.id && leg.mode === next?.travelMode
+        ? (leg.durationMinutes ?? replaced)
+        : replaced;
+    const slot = {
+      inbound,
+      outbound,
+      existing,
+      detourSeconds: Math.round((inbound + outbound - replaced) * 60),
     };
-  });
-  const routingComplete = candidates.every(
-    (candidate) => candidate.routeKnown && candidate.unknownScheduleLegs === 0,
-  );
-
-  candidates.sort(
-    (left, right) =>
-      left.overflowMinutes - right.overflowMinutes ||
-      (routingComplete ? left.routeMinutes - right.routeMinutes : 0) ||
-      left.distanceFromAppend - right.distanceFromAppend,
-  );
-  return candidates[0]?.index ?? items.length;
+    while (slots.length <= index) slots.push(slot);
+    previous = next;
+    from = to;
+    inbound = outbound;
+  }
+  return slots;
 }
 
-function scheduleCost(
-  items: readonly TripItem[],
-  itemIndex: number,
-  readMinutes: (from: TripItem, to: TripItem) => number | null,
-  date: string,
-  timeZone: string,
-  previousBoundary?: TripItem,
-  nextBoundary?: TripItem,
-): { overflowMinutes: number; unknownLegs: number } {
-  let previousTimedIndex = -1;
-  for (let index = itemIndex - 1; index >= 0; index -= 1) {
-    if (items[index]?.startTime) {
-      previousTimedIndex = index;
-      break;
+/** Prefer schedule fit, then the smallest estimated detour, then the latest slot. */
+export function findBestPlaceInsertion(input: PlacePlacementInput): number {
+  const { items, item, date, timeZone } = input;
+  if (!item.place || item.startTime || !items.some((entry) => entry.place || entry.startTime)) {
+    return items.length;
+  }
+
+  const slots = routeSlots(input);
+  let bestIndex = items.length;
+  let bestOverflow = Number.POSITIVE_INFINITY;
+  let bestDetour = Number.POSITIVE_INFINITY;
+  let first = 0;
+  let required = item.durationMinutes;
+  for (let end = 0; end <= items.length; end++) {
+    const next = items[end];
+    if (next && !next.startTime) {
+      required += next.durationMinutes;
+      continue;
     }
-  }
-  let nextTimedIndex = items.length;
-  for (let index = itemIndex + 1; index < items.length; index += 1) {
-    if (items[index]?.startTime) {
-      nextTimedIndex = index;
-      break;
+
+    const previous = items[first - 1];
+    let available = Number.POSITIVE_INFINITY;
+    if (previous || next) {
+      const { previousStart, nextStart } = scheduleTimeline(previous, next, date, timeZone);
+      available = Math.max(0, nextStart - previousStart - (previous?.durationMinutes ?? 0));
     }
-  }
 
-  const previousTimed = items[previousTimedIndex];
-  const nextTimed = items[nextTimedIndex];
-  const timeline = scheduleTimeline(previousTimed, nextTimed, date, timeZone);
-  const windowStart = timeline.previousStart + (previousTimed?.durationMinutes ?? 0);
-  const windowEnd = timeline.nextStart;
-  const openItems = items.slice(previousTimedIndex + 1, nextTimedIndex);
-  let requiredMinutes = openItems.reduce((total, openItem) => {
-    return total + (openItem.startTime ? 0 : openItem.durationMinutes);
-  }, 0);
-
-  const previousRouteItem = previousTimed?.place
-    ? previousTimed
-    : previousBoundary?.place
-      ? previousBoundary
-      : undefined;
-  const nextRouteItem = nextTimed?.place
-    ? nextTimed
-    : nextBoundary?.place
-      ? nextBoundary
-      : undefined;
-  const routeItems = [
-    ...(previousRouteItem ? [previousRouteItem] : []),
-    ...openItems.filter((openItem) => openItem.place),
-    ...(nextRouteItem ? [nextRouteItem] : []),
-  ];
-  let unknownLegs = 0;
-  for (let index = 1; index < routeItems.length; index += 1) {
-    const from = routeItems[index - 1];
-    const to = routeItems[index];
-    if (!from || !to) continue;
-    const minutes = readMinutes(from, to);
-    if (minutes === null) unknownLegs += 1;
-    else requiredMinutes += minutes;
+    // A timed entry without a location cuts the schedule window, but does
+    // not add a route stop. Exclude legs that cross that time boundary.
+    const noInbound = previous && !previous.place ? slots[first] : undefined;
+    const noOutbound = next && !next.place ? slots[end] : undefined;
+    for (let index = first; index <= end; index++) {
+      const slot = slots[index];
+      if (
+        slot &&
+        slot !== noInbound &&
+        slot !== noOutbound &&
+        (index === end || items[index]?.place)
+      ) {
+        required += slot.existing;
+      }
+    }
+    for (let index = first; index <= end; index++) {
+      if (index !== end && !items[index]?.place) continue;
+      const slot = slots[index];
+      let minutes = required;
+      if (slot) {
+        if (slot !== noInbound) minutes += slot.inbound;
+        if (slot !== noOutbound) minutes += slot.outbound;
+        if (slot !== noInbound && slot !== noOutbound) minutes -= slot.existing;
+      }
+      const overflow = Math.max(0, minutes - available);
+      const detour = slot?.detourSeconds ?? 0;
+      if (overflow < bestOverflow || (overflow === bestOverflow && detour <= bestDetour)) {
+        bestIndex = index;
+        bestOverflow = overflow;
+        bestDetour = detour;
+      }
+    }
+    first = end + 1;
+    required = item.durationMinutes;
   }
-
-  const availableMinutes = Math.max(0, windowEnd - windowStart);
-  return {
-    overflowMinutes: Math.max(0, requiredMinutes - availableMinutes),
-    unknownLegs,
-  };
-}
-
-function routeCost(
-  items: readonly TripItem[],
-  itemIndex: number,
-  readMinutes: (from: TripItem, to: TripItem) => number | null,
-  previousBoundary?: TripItem,
-  nextBoundary?: TripItem,
-): number | null {
-  const item = items[itemIndex];
-  if (!item) return null;
-  const previous =
-    items
-      .slice(0, itemIndex)
-      .toReversed()
-      .find((candidate) => candidate.place) ??
-    (previousBoundary?.place ? previousBoundary : undefined);
-  const next =
-    items.slice(itemIndex + 1).find((candidate) => candidate.place) ??
-    (nextBoundary?.place ? nextBoundary : undefined);
-
-  let introducedMinutes = 0;
-  if (previous) {
-    const inbound = readMinutes(previous, item);
-    if (inbound === null) return null;
-    introducedMinutes += inbound;
-  }
-  if (next) {
-    const outbound = readMinutes(item, next);
-    if (outbound === null) return null;
-    introducedMinutes += outbound;
-  }
-  if (previous && next) {
-    const replaced = readMinutes(previous, next);
-    if (replaced === null) return null;
-    introducedMinutes -= replaced;
-  }
-  return introducedMinutes;
+  return bestIndex;
 }
 
 function scheduleTimeline(
@@ -233,15 +203,15 @@ function scheduleTimeline(
   timeZone: string,
 ): { previousStart: number; nextStart: number } {
   try {
-    const dayStart = epochMinute(resolveLocalTime(date, "00:00", timeZone));
-    const dayEnd = epochMinute(resolveLocalTime(nextDate(date), "00:00", timeZone));
     return {
       previousStart: previous?.startTime
-        ? epochMinute(resolveLocalTime(date, previous.startTime, timeZone))
-        : dayStart,
+        ? epochMinute(
+            resolveLocalTime(date, previous.startTime, timeZone, previous.timeChoice ?? "reject"),
+          )
+        : epochMinute(resolveLocalTime(date, "00:00", timeZone)),
       nextStart: next?.startTime
-        ? epochMinute(resolveLocalTime(date, next.startTime, timeZone))
-        : dayEnd,
+        ? epochMinute(resolveLocalTime(date, next.startTime, timeZone, next.timeChoice ?? "reject"))
+        : epochMinute(resolveLocalTime(nextDate(date), "00:00", timeZone)),
     };
   } catch {
     return {
@@ -259,10 +229,6 @@ function nextDate(date: string): string {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() + 1);
   return value.toISOString().slice(0, 10);
-}
-
-function legKey(fromId: string, toId: string, mode: TravelMode): string {
-  return `${fromId}\u0000${toId}\u0000${mode}`;
 }
 
 function radians(degrees: number): number {

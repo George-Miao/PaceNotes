@@ -446,32 +446,6 @@ export async function mockGoogle(page: Page, cluster = false) {
         };
       }
     }
-    const MockRouteMatrix = {
-      async computeRouteMatrix({
-        origins,
-        destinations,
-        language,
-      }: {
-        origins: Array<{ lat: number; lng: number }>;
-        destinations: Array<{ lat: number; lng: number }>;
-        language?: string;
-      }) {
-        (
-          globalThis as typeof globalThis & {
-            __pacenotesRouteLanguages?: string[];
-          }
-        ).__pacenotesRouteLanguages?.push(language ?? "");
-        return {
-          matrix: {
-            rows: origins.map((origin) => ({
-              items: destinations.map((destination) => ({
-                durationMillis: routeDurationMillis(origin, destination),
-              })),
-            })),
-          },
-        };
-      },
-    };
     const scope = globalThis as typeof globalThis & {
       __pacenotesMapConstructions?: number;
       __pacenotesMarkerConstructions?: number;
@@ -537,7 +511,6 @@ export async function mockGoogle(page: Page, cluster = false) {
             return {
               Route: MockRoute,
               DirectionsService: MockDirectionsService,
-              RouteMatrix: MockRouteMatrix,
               RoutingPreference: { TRAFFIC_AWARE: "TRAFFIC_AWARE" },
               TravelMode: { TRANSIT: "TRANSIT" },
             };
