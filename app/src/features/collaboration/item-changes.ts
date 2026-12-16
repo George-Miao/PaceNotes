@@ -99,11 +99,11 @@ function editItem(
     }
     let after = saveSchedule(before, next, displayed);
     if (ids) after = reorderVisible(after, ids, displayed);
-    document.transact(() => writePlan(document, before, after), origin);
+    document.transact(() => writePlan(document, before, after, { movedId: id }), origin);
   } else {
     document.transact(() => {
       saveItem(document, next);
-      if (ids) writeOrder(document, ids);
+      if (ids) writeOrder(document, ids, id);
     }, origin);
   }
 }
@@ -134,14 +134,19 @@ export function removeTripItem(document: Y.Doc, id: string): void {
   }, "delete-item");
 }
 
-export function setTripOrder(document: Y.Doc, ids: string[], displayed?: OptionSelection): void {
+export function setTripOrder(
+  document: Y.Doc,
+  ids: string[],
+  displayed?: OptionSelection,
+  movedId?: string,
+): void {
   if (!document.getMap(choicesKey).size) {
-    document.transact(() => writeOrder(document, ids), "reorder-item");
+    document.transact(() => writeOrder(document, ids, movedId), "reorder-item");
     return;
   }
   const before = readTripDocument(document);
   const after = reorderVisible(before, ids, displayed);
-  document.transact(() => writePlan(document, before, after), "reorder-item");
+  document.transact(() => writePlan(document, before, after, { movedId }), "reorder-item");
 }
 
 export function moveTripItem(
@@ -253,11 +258,12 @@ export function applyCalendarItemChanges(
     for (const { next } of prepared) after = saveSchedule(after, next, displayed);
     if (order) after = reorderVisible(after, order, displayed);
   }
+  const movedId = prepared.length === 1 ? prepared[0]?.next.id : undefined;
   document.transact(() => {
-    if (before && after) writePlan(document, before, after);
+    if (before && after) writePlan(document, before, after, { movedId });
     else {
       for (const { next } of prepared) saveItem(document, next);
-      if (order) writeOrder(document, order);
+      if (order) writeOrder(document, order, movedId);
     }
     if (endDate !== currentEnd) writeRange(metadata, startDate, endDate);
   }, "calendar-item");
