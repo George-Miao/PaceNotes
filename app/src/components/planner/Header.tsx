@@ -11,7 +11,6 @@ import shareIcon from "@iconify-icons/lucide/share-2";
 import trashIcon from "@iconify-icons/lucide/trash-2";
 import undoIcon from "@iconify-icons/lucide/undo-2";
 import userIcon from "@iconify-icons/lucide/user";
-import usersIcon from "@iconify-icons/lucide/users";
 import { useRef, useState } from "react";
 import { ChoiceNotice } from "~/components/alternatives/Controls";
 import { Brand } from "~/components/ui/Brand";
@@ -61,7 +60,8 @@ export function PlannerHeader({
   const { tripId, signedIn, title } = session.settings;
   const { plannerContent, changePlannerContent } = navigation;
   const { view, setView } = display;
-  const { onlineTripmates } = tripmates;
+  const { current, others } = tripmates;
+  const identityLabel = current ? `${text("tripmates")}: ${current.name}` : text("tripmateGuest");
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const titleEdit = useRef({ initial: "", cancelled: false });
 
@@ -119,19 +119,19 @@ export function PlannerHeader({
         </span>
       </span>
       <div className="presence-stack">
-        {tripmates.guest ? (
-          <button
-            type="button"
-            className="guest-presence"
-            aria-label={text("tripmateGuest")}
-            title={text("tripmateGuest")}
-            aria-haspopup="dialog"
-            onClick={tripmates.join}
-          >
-            <Icon icon={userIcon} aria-hidden="true" />
-          </button>
-        ) : null}
-        {onlineTripmates.slice(0, 4).map((person) => (
+        <button
+          type="button"
+          className={current ? undefined : "guest-presence"}
+          style={current ? ({ "--person-color": current.color } as React.CSSProperties) : undefined}
+          aria-label={identityLabel}
+          title={identityLabel}
+          aria-haspopup="dialog"
+          disabled={!tripmates.ready}
+          onClick={tripmates.open}
+        >
+          {current ? initials(current.name) : <Icon icon={userIcon} aria-hidden="true" />}
+        </button>
+        {others.slice(0, current ? 3 : 4).map((person) => (
           <span
             key={person.id}
             style={{ "--person-color": person.color } as React.CSSProperties}
@@ -142,7 +142,7 @@ export function PlannerHeader({
         ))}
       </div>
       <span className="sr-only" role="status">
-        {text("tripmatesOnline", { count: onlineTripmates.length })}
+        {text("tripmatesOnline", { count: others.length + (current ? 1 : 0) })}
       </span>
       <PlannerHeaderActions
         moreLabel={text("moreActions")}
@@ -165,12 +165,6 @@ export function PlannerHeader({
             label: text("alternatives"),
             icon: branchIcon,
             onClick: () => alternatives.actions.open({ kind: "list" }),
-          },
-          {
-            label: text("tripmates"),
-            icon: usersIcon,
-            disabled: !tripmates.canManage,
-            onClick: tripmates.manage,
           },
           {
             label: text("tripSettings"),

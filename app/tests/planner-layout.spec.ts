@@ -248,7 +248,8 @@ test("narrow planner controls keep titles and actions readable", async ({ page }
     await expect(more).toHaveAttribute("aria-expanded", "false");
     await expect(more).toBeFocused();
     await more.click();
-    for (const name of ["Undo", "Redo", "Tripmates", "Trip settings", "Delete trip"]) {
+    await expect(page.getByRole("menuitem", { name: "Tripmates", exact: true })).toHaveCount(0);
+    for (const name of ["Undo", "Redo", "Trip settings", "Delete trip"]) {
       await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }
     await page.getByRole("menuitem", { name: "Trip settings" }).click();
@@ -284,16 +285,17 @@ test("Tab follows the visible planner rows in both directions", async ({ page })
     ];
     for (const width of [1440, 390, 960]) {
       await page.setViewportSize({ width, height: 720 });
+      const identity = button("Tripmates: Keyboard traveler");
       const actions =
         width > 1152
           ? [
+              identity,
               button("Alternatives"),
-              button("Tripmates"),
               button("Trip settings"),
               button("Delete trip"),
               button("Share"),
             ]
-          : [button("More actions"), button("Share")];
+          : [identity, button("More actions"), button("Share")];
       await expect(button("More actions")).toBeVisible({ visible: width <= 1152 });
       const order = width > 768 ? [...navigation, ...actions] : [...actions, ...navigation];
       await title.focus();

@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { db } from "../src/db/client";
 import { trips } from "../src/db/schema";
 import { test } from "./support/fixtures";
-import { clickPlannerAction } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("expense participant lists archived tripmates under a muted group", async ({ page }) => {
@@ -13,7 +12,7 @@ test("expense participant lists archived tripmates under a muted group", async (
     const join = page.getByRole("dialog", { name: "Who are you on this trip?" });
     await join.getByRole("textbox", { name: "New tripmate" }).fill("Alice");
     await join.getByRole("button", { name: "Create tripmate" }).click();
-    await clickPlannerAction(page, "Tripmates");
+    await page.getByRole("button", { name: "Tripmates: Alice" }).click();
     const manager = page.getByRole("dialog", { name: "Tripmates" });
     await manager.getByRole("button", { name: "Add Tripmate" }).click();
     const newTripmate = page.getByRole("dialog", { name: "New Tripmate" });

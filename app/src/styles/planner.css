@@ -93,29 +93,31 @@
     display: flex;
     padding-left: 0.25rem;
   }
-  .presence-stack > span,
-  .presence-stack > .guest-presence {
+  .presence-stack > :is(span, button) {
     display: grid;
     width: 1.75rem;
     height: 1.75rem;
     place-items: center;
     margin-left: -0.3rem;
+    padding: 0;
     border: 2px solid var(--raised);
     border-radius: 50%;
-  }
-  .presence-stack > span {
     color: #fff;
     background: var(--person-color);
     font-size: 0.5625rem;
     font-weight: 800;
   }
+  .presence-stack > button {
+    z-index: 1;
+  }
+  .presence-stack > button:hover {
+    border-color: var(--border-strong);
+  }
   .presence-stack > .guest-presence {
-    padding: 0;
     color: var(--muted);
     background: var(--muted-surface);
   }
   .presence-stack > .guest-presence:hover {
-    border-color: var(--border-strong);
     background: var(--hover-surface);
   }
   .guest-presence svg {

@@ -1,5 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useRef, useState } from "react";
+import { Icon } from "@iconify/react";
+import pencilIcon from "@iconify-icons/lucide/pencil";
+import { type ReactNode, useRef, useState } from "react";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import type { Friend } from "~/features/expense/model";
@@ -12,10 +14,12 @@ const colors = ["#087e9f", "#9560a6", "#b06235", "#437e5d", "#a94e75", "#566fb1"
 
 export function TripmateJoinDialog({
   friends,
+  renderManager,
   onCreate,
   onClose,
 }: {
   friends: Record<string, Friend>;
+  renderManager: (onClose: () => void) => ReactNode;
   onCreate: (name: string, color: string) => string;
   onClose: (id: string | null) => void;
 }) {
@@ -23,6 +27,7 @@ export function TripmateJoinDialog({
   const active = Object.values(friends)
     .filter((friend) => !friend.archived)
     .sort((left, right) => left.name.localeCompare(right.name));
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [color, setColor] = useState(
     colors[Object.keys(friends).length % colors.length] ?? "#087e9f",
@@ -91,6 +96,14 @@ export function TripmateJoinDialog({
           onColorChange={setColor}
         />
         <div className={modalStyles.actions}>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={text("edit")}
+            onClick={() => setEditing(true)}
+          >
+            <Icon icon={pencilIcon} aria-hidden="true" />
+          </button>
           <Dialog.Close className="secondary-button">{text("tripmateJoinLater")}</Dialog.Close>
           <button type="submit" className="primary-button">
             {text("tripmateJoinCreate")}
@@ -102,6 +115,7 @@ export function TripmateJoinDialog({
           </p>
         ) : null}
       </form>
+      {editing ? renderManager(() => setEditing(false)) : null}
     </Modal>
   );
 }

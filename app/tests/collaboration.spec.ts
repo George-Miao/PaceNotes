@@ -164,7 +164,8 @@ test("undo keeps a tripmate used by another editor's expense", async ({ browser 
       "Temporary title",
     );
 
-    await clickPlannerAction(first, "Tripmates");
+    await expect(first.locator(".presence-stack").getByTitle("Editor two")).toBeVisible();
+    await first.getByRole("button", { name: "Tripmates: Editor one" }).click();
     const tripmates = first.getByRole("dialog", { name: "Tripmates" });
     await tripmates.getByRole("button", { name: "Add tripmate" }).click();
     const add = first.getByRole("dialog", { name: "New tripmate" });

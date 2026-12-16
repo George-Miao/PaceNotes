@@ -4,7 +4,6 @@ import { eq } from "drizzle-orm";
 import { db } from "../src/db/client";
 import { trips } from "../src/db/schema";
 import { test } from "./support/fixtures";
-import { clickPlannerAction } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("tripmate changes save only after an edit and the add dialog keeps its parent open", async ({
@@ -24,7 +23,7 @@ test("tripmate changes save only after an edit and the add dialog keeps its pare
     await expect(joinName).toBeFocused();
     await joinName.fill("Alice");
     await join.getByRole("button", { name: "Create tripmate" }).click();
-    await clickPlannerAction(page, "Tripmates");
+    await page.getByRole("button", { name: "Tripmates: Alice" }).click();
 
     const manager = page.getByRole("dialog", { name: "Tripmates" });
     const save = manager.getByRole("button", { name: "Save", exact: true });
@@ -103,7 +102,8 @@ test("tripmate changes save only after an edit and the add dialog keeps its pare
     await save.click();
     await expect(manager).toHaveCount(0);
 
-    await clickPlannerAction(page, "Tripmates");
+    const identity = page.getByRole("button", { name: "Tripmates: Alicia" });
+    await identity.click();
     await expect(page.getByRole("dialog", { name: "Tripmates" })).toBeVisible();
     await expect(
       page.getByRole("dialog", { name: "Tripmates" }).getByRole("textbox", {
@@ -136,7 +136,7 @@ test("tripmate changes save only after an edit and the add dialog keeps its pare
     await pendingName.press("Enter");
     await expect(reopened.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
     await reopened.getByRole("button", { name: "Close dialog" }).click();
-    await clickPlannerAction(page, "Tripmates");
+    await identity.click();
     await expect(
       page.getByRole("dialog", { name: "Tripmates" }).getByRole("textbox", {
         name: "Name for tripmate Alicia",
@@ -145,7 +145,7 @@ test("tripmate changes save only after an edit and the add dialog keeps its pare
     const persisted = page.getByRole("dialog", { name: "Tripmates" });
     await persisted.getByRole("button", { name: "Archive Bob" }).click();
     await persisted.getByRole("button", { name: "Save", exact: true }).click();
-    await clickPlannerAction(page, "Tripmates");
+    await identity.click();
     const folded = page.getByRole("dialog", { name: "Tripmates" }).locator("details");
     await expect(folded.locator("summary")).toHaveText("Archived User");
     await expect(folded).not.toHaveAttribute("open", "");
@@ -156,7 +156,7 @@ test("tripmate changes save only after an edit and the add dialog keeps its pare
       .getByRole("dialog", { name: "Tripmates" })
       .getByRole("button", { name: "Save", exact: true })
       .click();
-    await clickPlannerAction(page, "Tripmates");
+    await identity.click();
     await expect(
       page.getByRole("dialog", { name: "Tripmates" }).getByRole("button", {
         name: "Archive Bob",
@@ -195,7 +195,7 @@ test("guest can plan without a tripmate and choose one later", async ({ page }) 
     await expect(guest).toHaveCount(0);
     await page.reload();
     await expect(join).toHaveCount(0);
-    await clickPlannerAction(page, "Tripmates");
+    await page.getByRole("button", { name: "Tripmates: Alice" }).click();
     await expect(
       page.getByRole("dialog", { name: "Tripmates" }).getByRole("combobox", {
         name: "Your Tripmate identity: Alice",
@@ -213,6 +213,44 @@ test("guest can plan without a tripmate and choose one later", async ({ page }) 
     await page.reload();
     await expect(join).toHaveCount(0);
     await expect(guest).toBeVisible();
+  } finally {
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("editing tripmates from the picker preserves the draft until an identity is chosen", async ({
+  page,
+}) => {
+  const id = await createEmptyTrip();
+  try {
+    await page.goto(`/trips/${id}`);
+    const picker = page.getByRole("dialog", { name: "Who are you on this trip?" });
+    const edit = picker.getByRole("button", { name: "Edit", exact: true });
+    const draft = picker.getByRole("textbox", { name: "New tripmate" });
+    const manager = page.getByRole("dialog", { name: "Tripmates" });
+    await draft.fill("Not yet saved");
+    await edit.click();
+    await expect(picker).toBeHidden();
+    await manager.getByRole("button", { name: "Add tripmate" }).click();
+    const add = page.getByRole("dialog", { name: "New tripmate" });
+    await add.getByRole("textbox", { name: "Name" }).fill("Alice");
+    await add.getByRole("button", { name: "Save" }).click();
+    await manager.getByRole("button", { name: "Close dialog" }).click();
+    await expect(edit).toBeFocused();
+    await expect(draft).toHaveValue("Not yet saved");
+    await expect(picker.getByRole("button", { name: "Alice" })).toBeVisible();
+    await picker.getByRole("button", { name: "Later" }).click();
+
+    await page.getByRole("button", { name: "Guest", exact: true }).click();
+    await edit.click();
+    await manager.getByRole("combobox", { name: "Your Tripmate identity: Guest" }).click();
+    await manager.getByRole("option", { name: "Alice" }).click();
+    await manager.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "Tripmates: Alice" }).click();
+    await expect(
+      manager.getByRole("combobox", { name: "Your Tripmate identity: Alice" }),
+    ).toBeVisible();
   } finally {
     await db.delete(trips).where(eq(trips.id, id));
   }
@@ -283,7 +321,7 @@ test("first trip open asks for a tripmate", async ({ page, tripId }, testInfo) =
       ),
     )
     .toBe(settledMapConstructions);
-  await clickPlannerAction(page, "Tripmates");
+  await page.getByRole("button", { name: "Tripmates: Tokyo editor" }).click();
   await expect(
     page
       .getByRole("dialog", { name: "Tripmates" })
