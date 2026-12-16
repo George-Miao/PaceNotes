@@ -82,6 +82,7 @@ export function useMapRuntime(
             zoom: saved?.zoom ?? 12,
             ...(saved ? { center: { lat: saved.latitude, lng: saved.longitude } } : {}),
             mapId,
+            mapTypeId: "terrain",
             gestureHandling: "greedy",
             clickableIcons: true,
             streetViewControl: false,
