@@ -112,7 +112,9 @@ export function ItemEditor({
       titleBlur.current = null;
     }
     label.commitTitle();
-    if (restoreFocus) requestAnimationFrame(() => titleButton.current?.focus());
+    if (restoreFocus) {
+      requestAnimationFrame(() => titleButton.current?.focus({ preventScroll: true }));
+    }
   };
 
   const close = () => {
