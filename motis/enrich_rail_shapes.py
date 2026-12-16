@@ -31,7 +31,6 @@ class EnrichmentStats:
 
 
 def enrich_gtfs(gtfs_path: Path, mlit_path: Path) -> EnrichmentStats:
-    graphs, network, station_matcher = load_mlit(mlit_path)
     with zipfile.ZipFile(gtfs_path) as archive:
         routes, _ = read_csv(archive, "routes.txt")
         trips, trip_fields = read_csv(archive, "trips.txt")
@@ -55,6 +54,10 @@ def enrich_gtfs(gtfs_path: Path, mlit_path: Path) -> EnrichmentStats:
         if len(sequence) >= 2:
             sequence_trips.setdefault(tuple(sequence), []).append(trip_id)
 
+    if not sequence_trips:
+        return EnrichmentStats(len(candidates), 0, 0)
+
+    graphs, network, station_matcher = load_mlit(mlit_path)
     generated: dict[str, list[Point]] = {}
     assignments: dict[str, str] = {}
     for sequence, trip_ids in sorted(sequence_trips.items()):
