@@ -264,11 +264,13 @@ test("scrolling between days keeps keyboard focus on the original entry", async 
     });
     const tabs = page.locator(".date-tabs [data-day-tab]");
     await expect(tabs.first()).not.toHaveAttribute("aria-current", "date");
+    await expect(page.locator(".date-tabs [aria-current]")).toBeInViewport({ ratio: 1 });
     await expect(page.locator(".day-section").last().locator(".entry-select")).toHaveCount(10);
     await scroll.evaluate((panel) => {
       panel.scrollTop = 0;
     });
     await expect(tabs.first()).toHaveAttribute("aria-current", "date");
+    await expect(tabs.first()).toBeInViewport({ ratio: 1 });
     await expect(first).toBeFocused();
   } finally {
     await page.goto("/");

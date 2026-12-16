@@ -128,18 +128,20 @@ test("map search stays on the map and the itinerary starts below the date tabs",
     await expect(page.locator(".planner-body")).toHaveClass(/view-split/);
     await expect(itinerary).toHaveAttribute("aria-pressed", "true");
     const layout = await page.evaluate(() => {
-      const dates = document.querySelector(".planner-tabs");
+      const dates = document.querySelector(".date-tabs");
+      const header = document.querySelector(".planner-header");
       const body = document.querySelector(".planner-body");
       const panel = document.querySelector(".planner-panel");
       const scroll = panel?.querySelector(".planner-scroll");
       const map = document.querySelector(".map-panel");
       const button = map?.querySelector(".planner-search-button");
-      if (!dates || !body || !panel || !scroll || !map || !button)
+      if (!dates || !header || !body || !panel || !scroll || !map || !button)
         throw new Error("Missing planner layout");
       const mapBox = map.getBoundingClientRect();
       const buttonBox = button.getBoundingClientRect();
       return {
-        dateGap: body.getBoundingClientRect().top - dates.getBoundingClientRect().bottom,
+        dateGap: body.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
+        datesAboveMap: dates.getBoundingClientRect().bottom <= mapBox.top,
         desktopPanelGap: panel.getBoundingClientRect().top - body.getBoundingClientRect().top,
         mobile: matchMedia("(max-width: 48rem)").matches,
         panelGap: scroll.getBoundingClientRect().top - panel.getBoundingClientRect().top,
@@ -148,6 +150,7 @@ test("map search stays on the map and the itinerary starts below the date tabs",
       };
     });
     expect(Math.abs(layout.dateGap)).toBeLessThan(1);
+    expect(layout.datesAboveMap).toBe(true);
     if (!layout.mobile) expect(Math.abs(layout.desktopPanelGap)).toBeLessThan(1);
     expect(Math.abs(layout.panelGap)).toBeLessThanOrEqual(1);
     expect(layout.mapRightGap).toBeGreaterThanOrEqual(0);

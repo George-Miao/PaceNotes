@@ -1,10 +1,10 @@
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { Icon } from "@iconify/react";
 import calendarIcon from "@iconify-icons/lucide/calendar";
 import coinsIcon from "@iconify-icons/lucide/coins";
 import branchIcon from "@iconify-icons/lucide/git-fork";
 import listIcon from "@iconify-icons/lucide/list";
 import mapIcon from "@iconify-icons/lucide/map";
-import mapPinIcon from "@iconify-icons/lucide/map-pin";
 import redoIcon from "@iconify-icons/lucide/redo-2";
 import settingsIcon from "@iconify-icons/lucide/settings-2";
 import shareIcon from "@iconify-icons/lucide/share-2";
@@ -12,11 +12,12 @@ import trashIcon from "@iconify-icons/lucide/trash-2";
 import undoIcon from "@iconify-icons/lucide/undo-2";
 import userIcon from "@iconify-icons/lucide/user";
 import usersIcon from "@iconify-icons/lucide/users";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import { ChoiceNotice } from "~/components/alternatives/Controls";
 import { Brand } from "~/components/ui/Brand";
 import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
 import { setTripField } from "~/features/collaboration/document";
+import { DateTabs } from "./DateTabs";
 import { PlannerHeaderActions } from "./HeaderActions";
 import { TitleField } from "./TitleField";
 import type { PlannerAlternatives } from "./usePlannerAlternatives";
@@ -24,6 +25,21 @@ import type { PlannerSession } from "./usePlannerSession";
 import type { TripmateControls } from "./usePlannerTripmates";
 import type { PlannerNavigation, PlannerView } from "./usePlannerView";
 import type { TripDialogControls } from "./useTripDialogs";
+
+function measureActions(actions: HTMLDivElement) {
+  const header = actions.parentElement;
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry) header?.style.setProperty("--actions-width", `${entry.contentRect.width}px`);
+  });
+  observer.observe(actions);
+  return () => observer.disconnect();
+}
+
+const contentTabs = [
+  ["itinerary", listIcon],
+  ["calendar", calendarIcon],
+  ["expenses", coinsIcon],
+] as const;
 
 export function PlannerHeader({
   session,
@@ -49,230 +65,177 @@ export function PlannerHeader({
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const titleEdit = useRef({ initial: "", cancelled: false });
 
-  return (
-    <>
-      <header className="planner-header">
-        <div className="planner-header-title">
-          <Brand compact />
-          <TitleField
-            label={text("tripTitle")}
-            value={titleDraft ?? title}
-            maxLength={200}
-            onFocus={() => {
-              if (titleDraft !== null) return;
-              titleEdit.current = { initial: title, cancelled: false };
-              setTitleDraft(title);
-            }}
-            onChange={(event) => setTitleDraft(event.target.value)}
-            onBlur={() => {
-              if (pausedRef.current) return;
-              if (
-                titleDraft !== null &&
-                !titleEdit.current.cancelled &&
-                titleDraft.trim() !== titleEdit.current.initial
-              ) {
-                setTripField(document, "title", titleDraft.trim());
-              }
-              setTitleDraft(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === "Enter" || event.key === "Escape") {
-                event.preventDefault();
-                titleEdit.current.cancelled = event.key === "Escape";
-                event.currentTarget.blur();
-              }
-            }}
-          />
-        </div>
-        <div className="planner-view-tools">
-          <fieldset
-            className="content-tabs"
-            aria-label={`${text("itinerary")} / ${text("calendar")} / ${text("expenses")}`}
-          >
-            <legend>{text("plannerView")}</legend>
-            <button
-              type="button"
-              aria-pressed={view !== "map" && plannerContent === "itinerary"}
-              onClick={() => changePlannerContent("itinerary")}
-            >
-              <Icon icon={listIcon} />
-              {text("itinerary")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={view !== "map" && plannerContent === "calendar"}
-              onClick={() => changePlannerContent("calendar")}
-            >
-              <Icon icon={calendarIcon} />
-              {text("calendar")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={view !== "map" && plannerContent === "expenses"}
-              onClick={() => changePlannerContent("expenses")}
-            >
-              <Icon icon={coinsIcon} />
-              {text("expenses")}
-            </button>
-          </fieldset>
-          <span className="planner-view-separator" aria-hidden="true" />
-          <fieldset className="view-tabs">
-            <legend>{text("plannerView")}</legend>
-            <button
-              type="button"
-              aria-label={text("map")}
-              title={text("map")}
-              aria-pressed={view !== "list"}
-              disabled={view === "map"}
-              onClick={() => setView((current) => (current === "split" ? "list" : "split"))}
-            >
-              <Icon icon={mapIcon} />
-              <span className="map-view-label">{text("map")}</span>
-            </button>
-          </fieldset>
-        </div>
-        <div className="planner-header-actions">
-          <span className={`sync-state state-${syncState}`}>
-            <i aria-hidden="true" />
-            <span className="sync-state-label">
-              {syncState === "synced"
-                ? text("connected")
-                : syncState === "connecting"
-                  ? text("connecting")
-                  : text("offline")}
-            </span>
-          </span>
-          <div className="presence-stack">
-            {tripmates.guest ? (
-              <button
-                type="button"
-                className="guest-presence"
-                aria-label={text("tripmateGuest")}
-                title={text("tripmateGuest")}
-                aria-haspopup="dialog"
-                onClick={tripmates.join}
-              >
-                <Icon icon={userIcon} aria-hidden="true" />
-              </button>
-            ) : null}
-            {onlineTripmates.slice(0, 4).map((person) => (
-              <span
-                key={person.id}
-                style={{ "--person-color": person.color } as React.CSSProperties}
-                title={person.name}
-              >
-                {initials(person.name)}
-              </span>
-            ))}
-          </div>
-          <span className="sr-only" role="status">
-            {text("tripmatesOnline", { count: onlineTripmates.length })}
-          </span>
-          <PlannerHeaderActions
-            moreLabel={text("moreActions")}
-            actions={[
-              {
-                label: text("undo"),
-                icon: undoIcon,
-                shortcuts: "Control+Z Meta+Z",
-                disabled: !canUndo,
-                onClick: undo,
-              },
-              {
-                label: text("redo"),
-                icon: redoIcon,
-                shortcuts: "Control+Y Control+Shift+Z Meta+Shift+Z",
-                disabled: !canRedo,
-                onClick: redo,
-              },
-              {
-                label: text("alternatives"),
-                icon: branchIcon,
-                onClick: () => alternatives.actions.open({ kind: "list" }),
-              },
-              {
-                label: text("tripmates"),
-                icon: usersIcon,
-                disabled: !tripmates.canManage,
-                onClick: tripmates.manage,
-              },
-              {
-                label: text("tripSettings"),
-                icon: settingsIcon,
-                onClick: dialogs.openSettings,
-              },
-              {
-                label: text("deleteTrip"),
-                icon: trashIcon,
-                danger: true,
-                onClick: dialogs.openDelete,
-              },
-            ]}
-          />
-          {signedIn ? <WebAccountLinks access="signed-in" returnTo={`/trips/${tripId}`} /> : null}
-          <button type="button" className="secondary-button" onClick={dialogs.share}>
-            <Icon icon={shareIcon} />
-            {text("share")}
-          </button>
-        </div>
-      </header>
+  const stacked = useMediaQuery("(max-width: 48rem)", {});
 
-      <div className="planner-tabs">
-        {alternatives.showSelected ? <ChoiceNotice show={alternatives.showSelected} /> : null}
-        <DateTabs navigation={navigation} session={session} />
-      </div>
-    </>
-  );
-}
-
-function DateTabs({
-  navigation,
-  session,
-}: {
-  navigation: PlannerNavigation;
-  session: Pick<PlannerSession, "trip" | "settings">;
-}) {
-  const { cursor, navigationDay, jumpToDay, jumpToInbox } = navigation;
-  const { day: activeDay, inboxActive } = useSyncExternalStore(
-    cursor.subscribe,
-    cursor.getSnapshot,
-    cursor.getSnapshot,
-  );
-  const currentDay = navigationDay ?? activeDay;
-  const { snapshot, text } = session.trip;
-  const { uiLanguage } = session.settings;
-  const weekdays = useMemo(() => {
-    const format = new Intl.DateTimeFormat(uiLanguage, { weekday: "short", timeZone: "UTC" });
-    return snapshot.days.map(({ date }) => format.format(new Date(`${date}T00:00:00Z`)));
-  }, [snapshot.days, uiLanguage]);
-  return (
-    <nav className="date-tabs" aria-label={text("tripDates")}>
-      {snapshot.days.map((day, index) => (
-        <button
-          key={day.id}
-          type="button"
-          data-day-tab
-          className={!inboxActive && day.id === currentDay ? "active" : ""}
-          aria-current={!inboxActive && day.id === currentDay ? "date" : undefined}
-          onClick={() => jumpToDay(day.id)}
+  const tabs = (
+    <div className="planner-tabs" key="tabs">
+      <div className="planner-view-tools">
+        <fieldset
+          className="content-tabs"
+          aria-label={`${text("itinerary")} / ${text("calendar")} / ${text("expenses")}`}
         >
-          <span>{weekdays[index]}</span>
-          <strong>{day.date.slice(-2)}</strong>
-        </button>
-      ))}
+          <legend className="sr-only">{text("plannerView")}</legend>
+          {contentTabs.map(([content, icon]) => (
+            <button
+              key={content}
+              type="button"
+              aria-label={text(content)}
+              title={text(content)}
+              aria-pressed={view !== "map" && plannerContent === content}
+              onClick={() => changePlannerContent(content)}
+            >
+              <Icon icon={icon} />
+            </button>
+          ))}
+        </fieldset>
+        <span className="planner-view-separator" aria-hidden="true" />
+        <fieldset className="view-tabs">
+          <legend className="sr-only">{text("plannerView")}</legend>
+          <button
+            type="button"
+            aria-label={text("map")}
+            title={text("map")}
+            aria-pressed={view !== "list"}
+            disabled={view === "map"}
+            onClick={() => setView((current) => (current === "split" ? "list" : "split"))}
+          >
+            <Icon icon={mapIcon} />
+          </button>
+        </fieldset>
+      </div>
+      <DateTabs navigation={navigation} session={session} />
+    </div>
+  );
+  const actions = (
+    <div className="planner-header-actions" ref={measureActions} key="actions">
+      <span className={`sync-state state-${syncState}`}>
+        <i aria-hidden="true" />
+        <span className="sync-state-label">
+          {syncState === "synced"
+            ? text("connected")
+            : syncState === "connecting"
+              ? text("connecting")
+              : text("offline")}
+        </span>
+      </span>
+      <div className="presence-stack">
+        {tripmates.guest ? (
+          <button
+            type="button"
+            className="guest-presence"
+            aria-label={text("tripmateGuest")}
+            title={text("tripmateGuest")}
+            aria-haspopup="dialog"
+            onClick={tripmates.join}
+          >
+            <Icon icon={userIcon} aria-hidden="true" />
+          </button>
+        ) : null}
+        {onlineTripmates.slice(0, 4).map((person) => (
+          <span
+            key={person.id}
+            style={{ "--person-color": person.color } as React.CSSProperties}
+            title={person.name}
+          >
+            {initials(person.name)}
+          </span>
+        ))}
+      </div>
+      <span className="sr-only" role="status">
+        {text("tripmatesOnline", { count: onlineTripmates.length })}
+      </span>
+      <PlannerHeaderActions
+        moreLabel={text("moreActions")}
+        actions={[
+          {
+            label: text("undo"),
+            icon: undoIcon,
+            shortcuts: "Control+Z Meta+Z",
+            disabled: !canUndo,
+            onClick: undo,
+          },
+          {
+            label: text("redo"),
+            icon: redoIcon,
+            shortcuts: "Control+Y Control+Shift+Z Meta+Shift+Z",
+            disabled: !canRedo,
+            onClick: redo,
+          },
+          {
+            label: text("alternatives"),
+            icon: branchIcon,
+            onClick: () => alternatives.actions.open({ kind: "list" }),
+          },
+          {
+            label: text("tripmates"),
+            icon: usersIcon,
+            disabled: !tripmates.canManage,
+            onClick: tripmates.manage,
+          },
+          {
+            label: text("tripSettings"),
+            icon: settingsIcon,
+            onClick: dialogs.openSettings,
+          },
+          {
+            label: text("deleteTrip"),
+            icon: trashIcon,
+            danger: true,
+            onClick: dialogs.openDelete,
+          },
+        ]}
+      />
+      {signedIn ? <WebAccountLinks access="signed-in" returnTo={`/trips/${tripId}`} /> : null}
       <button
         type="button"
-        className={`places-tab${inboxActive ? " active" : ""}`}
-        aria-label={text("placesToVisit")}
-        aria-controls="places-to-visit"
-        title={text("placesToVisit")}
-        aria-current={inboxActive ? "true" : undefined}
-        onClick={jumpToInbox}
+        className="icon-button planner-share-button"
+        aria-label={text("share")}
+        onClick={dialogs.share}
       >
-        <Icon icon={mapPinIcon} />
+        <Icon icon={shareIcon} />
       </button>
-    </nav>
+    </div>
+  );
+
+  return (
+    <header className="planner-header">
+      <div className="planner-header-title">
+        <Brand compact />
+        <TitleField
+          label={text("tripTitle")}
+          value={titleDraft ?? title}
+          maxLength={200}
+          onFocus={() => {
+            if (titleDraft !== null) return;
+            titleEdit.current = { initial: title, cancelled: false };
+            setTitleDraft(title);
+          }}
+          onChange={(event) => setTitleDraft(event.target.value)}
+          onBlur={() => {
+            if (pausedRef.current) return;
+            if (
+              titleDraft !== null &&
+              !titleEdit.current.cancelled &&
+              titleDraft.trim() !== titleEdit.current.initial
+            ) {
+              setTripField(document, "title", titleDraft.trim());
+            }
+            setTitleDraft(null);
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Enter" || event.key === "Escape") {
+              event.preventDefault();
+              titleEdit.current.cancelled = event.key === "Escape";
+              event.currentTarget.blur();
+            }
+          }}
+        />
+      </div>
+      {stacked ? actions : tabs}
+      {stacked ? tabs : actions}
+      {alternatives.showSelected ? <ChoiceNotice show={alternatives.showSelected} /> : null}
+    </header>
   );
 }
 

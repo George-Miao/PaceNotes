@@ -4,18 +4,6 @@
       position: relative;
       z-index: 20;
     }
-    .planner-header-title {
-      grid-column: 1;
-      grid-row: 1;
-    }
-    .planner-header .planner-view-tools {
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .planner-header-actions {
-      grid-column: 3;
-      grid-row: 1;
-    }
     .planner-header .presence-stack span:nth-child(n + 2) {
       display: none;
     }
@@ -122,62 +110,35 @@
       grid-template-columns: repeat(2, 1fr);
     }
 
-    .planner {
-      grid-template-rows: auto auto minmax(0, 1fr);
-    }
     .planner-header {
+      --nav-slots: 9;
+      --nav-gap: var(--space-2);
+      --nav-space: calc(2 * (var(--space-2) + var(--separator-width)));
+      --nav-slot: calc((100vw - var(--nav-space)) / var(--nav-slots));
       grid-template-columns: minmax(0, 1fr) auto;
-      row-gap: var(--space-1);
-      padding-block: var(--space-1);
     }
-    .planner-header-actions {
-      grid-column: 2;
-      grid-row: 1;
+    @media (min-width: 22.5rem) {
+      .planner-header {
+        --nav-slots: 10;
+      }
     }
-    .planner-header .planner-view-tools {
-      grid-column: 1 / -1;
-      grid-row: 2;
-      width: 100%;
-      min-width: 0;
-      justify-self: stretch;
+    @media (min-width: 25.5rem) {
+      .planner-header {
+        --nav-slots: 11;
+      }
     }
-    .planner-header .planner-view-tools .content-tabs {
-      flex: 3 1 0;
+    @media (min-width: 30.5rem) {
+      .planner-header {
+        --nav-slots: 13;
+      }
     }
-    .planner-header .planner-view-tools .view-tabs {
-      flex: 1 1 0;
-    }
-    .planner-header .planner-view-separator {
-      margin-inline: 0;
-    }
-    .planner-view-tools button[aria-pressed="true"]::after {
-      bottom: calc(-1 * var(--space-1));
-    }
-    .planner-header .secondary-button {
-      font-size: 0;
-    }
-    .planner-header .secondary-button svg {
-      margin: 0;
+    @media (min-width: 36rem) {
+      .planner-header {
+        --nav-slots: 16;
+      }
     }
     .planner-tabs {
-      padding: var(--space-2);
-    }
-    .content-tabs button,
-    .view-tabs button {
-      display: flex;
-      width: auto;
-      min-width: 0;
-      flex: 1 1 0;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 0.125rem;
-      padding-inline: 0.125rem;
-      font-size: 0.6875rem;
-      white-space: nowrap;
-    }
-    .view-tabs .map-view-label {
-      display: inline;
+      grid-area: 2 / 1 / auto / -1;
     }
     .planner-body,
     .view-map,

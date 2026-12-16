@@ -130,6 +130,8 @@ export const de: Messages = {
   deleteTrip: "Reise löschen",
   share: "Teilen",
   tripDates: "Reisedaten",
+  showEarlierDates: "Frühere Tage anzeigen",
+  showLaterDates: "Spätere Tage anzeigen",
   placesToVisit: "Orte zum Besuchen",
   plannerView: "Planeransicht",
   moreActions: "Weitere Aktionen",

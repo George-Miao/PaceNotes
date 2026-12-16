@@ -127,6 +127,8 @@ export const ja: Messages = {
   deleteTrip: "旅行を削除",
   share: "共有",
   tripDates: "旅行日程",
+  showEarlierDates: "前の日付を表示",
+  showLaterDates: "次の日付を表示",
   placesToVisit: "行きたい場所",
   plannerView: "プランナー表示",
   moreActions: "その他の操作",

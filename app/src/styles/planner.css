@@ -5,17 +5,19 @@
     display: grid;
     height: 100dvh;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     overflow: hidden;
     background: var(--surface);
   }
   .planner-header {
+    --nav-slot: 2.625rem;
+    --nav-gap: clamp(var(--space-6), 10vw - 6rem, 3rem);
+    --separator-width: calc(2 * var(--space-1) + var(--line));
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    min-height: 3.25rem;
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
     align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2) var(--nav-gap);
+    padding: var(--space-2);
     border-bottom: var(--line) solid var(--border);
     background: var(--raised);
   }
@@ -23,15 +25,16 @@
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: var(--space-2);
+  }
+  .planner-header-title input:not(:focus) {
+    text-overflow: ellipsis;
   }
   .planner-header-actions {
     display: flex;
-    min-width: 0;
-    flex-wrap: nowrap;
+    grid-column: -2;
+    justify-self: end;
     align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-1);
+    gap: 0.125rem;
   }
   .planner-header-inline-actions {
     display: flex;
@@ -39,9 +42,22 @@
     align-items: center;
     gap: var(--space-1);
   }
-  .planner-header .brand {
-    margin-right: var(--space-2);
+  .planner-header .brand,
+  .planner-header .planner-share-button {
     flex: none;
+    width: var(--nav-slot);
+    justify-content: center;
+  }
+  .planner-header .brand-mark {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .planner-header-more-trigger svg,
+  .planner-share-button svg,
+  .planner-view-tools svg,
+  .places-tab svg {
+    width: 1.125rem;
+    height: 1.125rem;
   }
   .sync-state {
     display: inline-flex;
@@ -108,131 +124,132 @@
   }
 
   .planner-tabs {
-    padding: var(--space-2) var(--space-3);
-    border-bottom: var(--line) solid var(--border);
-    background: var(--surface);
+    display: grid;
+    grid-area: 1 / 2;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .planner-header > :not(.planner-header-title, .planner-tabs, .planner-header-actions) {
+    grid-column: 1 / -1;
   }
   .planner-view-tools {
     display: flex;
     align-items: center;
-    gap: 0.125rem;
   }
-  .planner-header .planner-view-tools {
-    justify-self: center;
-    align-self: center;
-  }
-  .planner-view-separator {
-    width: 1px;
+  .planner-view-separator,
+  .planner-view-tools::after {
     height: 1.5rem;
-    flex: 0 0 1px;
-    margin-inline: 0.25rem;
-    background: var(--border);
+    flex: none;
+    margin-inline: var(--space-1);
+    border-inline-start: var(--line) solid var(--border);
   }
-  .date-tabs,
+  .planner-view-tools::after {
+    content: "";
+  }
   .content-tabs,
   .view-tabs {
     display: flex;
     min-width: 0;
-    gap: 0.125rem;
     margin: 0;
   }
-  .planner-view-tools .content-tabs,
-  .planner-view-tools .view-tabs {
-    align-self: stretch;
-  }
-  .content-tabs legend,
-  .view-tabs legend {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  .date-strip {
+    --arrow-width: max(24px, var(--nav-slot) / 2);
+    position: relative;
+    min-width: 0;
   }
   .date-tabs {
+    display: flex;
     overflow-x: auto;
-    padding: 0.125rem;
-    border: var(--line) solid var(--border);
-    border-radius: var(--radius-m);
-    background: var(--muted-surface);
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--arrow-width);
+    scrollbar-width: none;
+  }
+  .date-strip .date-scroll {
+    position: absolute;
+    z-index: 1;
+    inset-block: 0;
+    width: var(--arrow-width);
+    border: 0;
+    border-radius: 0;
+    background: var(--raised);
+    color: var(--muted);
+    transition:
+      opacity 100ms ease-out,
+      visibility 100ms;
+  }
+  .date-scroll[inert] {
+    visibility: hidden;
+    opacity: 0;
+  }
+  .date-scroll::after {
+    position: absolute;
+    inset-block: 0;
+    width: var(--space-3);
+    background: linear-gradient(to right, var(--raised), transparent);
+    pointer-events: none;
+    content: "";
+  }
+  .date-scroll:first-child {
+    left: 0;
+  }
+  .date-scroll:first-child::after {
+    left: 100%;
+  }
+  .date-scroll:last-child {
+    right: 0;
+  }
+  .date-scroll:last-child::after {
+    right: 100%;
+    transform: scaleX(-1);
+  }
+  @media (width > 48rem) {
+    .date-strip {
+      /* Match the wider side, keep a gap on both sides, then fit whole dates. */
+      --side: calc(max(10rem, var(--actions-width, 22rem)) + var(--nav-gap) + var(--space-2));
+      --tools: calc(4 * var(--nav-slot) + 2 * var(--separator-width));
+      --available: calc(100vw - 2 * var(--side) - var(--tools));
+      max-width: max(4 * var(--nav-slot), round(down, var(--available), var(--nav-slot)));
+    }
   }
   .date-tabs button,
-  .content-tabs button,
-  .view-tabs button {
-    flex: 1 0 4.5rem;
-    min-height: 2.25rem;
-    padding: 0.125rem var(--space-2);
+  .planner-view-tools button {
+    display: grid;
+    flex: none;
+    width: calc(var(--nav-slot) - var(--space-1));
+    min-height: 2.5rem;
+    margin-inline: calc(var(--space-1) / 2);
+    padding: 0;
+    place-items: center;
     border: 0;
-    border-radius: var(--radius-s);
+    border-radius: var(--radius-m);
     color: var(--muted);
     background: transparent;
   }
   .date-tabs button {
-    display: grid;
-    gap: 0.0625rem;
-  }
-  .date-tabs button.places-tab {
-    flex-basis: 2.5rem;
-    place-items: center;
+    align-content: center;
+    gap: 0.125rem;
+    line-height: 1;
+    scroll-margin-inline: calc(var(--space-1) / 2);
   }
   .date-tabs button span {
-    font-size: 0.5625rem;
-    font-weight: 680;
-    text-transform: uppercase;
+    font-size: 0.625rem;
+    font-weight: 550;
   }
   .date-tabs button strong {
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
   }
-  .date-tabs button:hover:not(.active) {
+  .date-tabs button:focus-visible {
+    outline-offset: -2px;
+  }
+  .date-tabs button:hover:not(.active),
+  .planner-view-tools button:hover:not(:disabled, [aria-pressed="true"]) {
     color: var(--ink);
     background: var(--hover-surface);
   }
-  .planner-view-tools button:hover:not(:disabled) {
-    color: var(--accent-ink);
-  }
-  .date-tabs button.active {
-    position: relative;
-    z-index: 1;
-    color: var(--ink);
-    background: var(--raised);
-    box-shadow: var(--shadow);
-  }
-  .planner-view-tools button {
-    position: relative;
-    border-radius: 0;
-  }
+  .date-tabs button.active,
   .planner-view-tools button[aria-pressed="true"] {
     color: var(--accent-ink);
-    border-radius: var(--radius-s) var(--radius-s) 0 0;
     background: var(--accent-soft);
-  }
-  .planner-view-tools button[aria-pressed="true"]::after {
-    position: absolute;
-    right: var(--space-2);
-    bottom: calc(-1 * var(--space-2));
-    left: var(--space-2);
-    height: 2px;
-    background: var(--accent);
-    content: "";
-  }
-  .content-tabs button {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: 0.6875rem;
-    font-weight: 700;
-  }
-  .view-tabs button {
-    display: grid;
-    flex: none;
-    /* Firefox needs an explicit width to size the fieldset around the buttons. */
-    width: 2.5rem;
-    place-items: center;
-  }
-  .map-view-label {
-    display: none;
   }
 
   .planner-body {
@@ -305,15 +322,6 @@
     cursor: grabbing;
   }
   .panel-resizer svg {
-    width: 1.125rem;
-    height: 1.125rem;
-  }
-  .content-tabs button svg {
-    width: 1rem;
-    height: 1rem;
-  }
-  .view-tabs button svg,
-  .date-tabs button.places-tab svg {
     width: 1.125rem;
     height: 1.125rem;
   }

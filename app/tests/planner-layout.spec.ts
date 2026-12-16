@@ -48,7 +48,7 @@ test("icon buttons show their accessible labels on hover", async ({ page, tripId
   await expect(tooltip).toHaveCount(0);
 });
 
-test("navbar centers view controls and keeps each view mode available", async ({ page }) => {
+test("navbar keeps each view mode available", async ({ page }) => {
   const id = await createEmptyTrip();
   try {
     await page.goto(`/trips/${id}`);
@@ -61,17 +61,6 @@ test("navbar centers view controls and keeps each view mode available", async ({
     const itinerary = page.getByRole("region", { name: "Itinerary", exact: true });
     const mapPanel = page.locator(".map-panel");
     await expect(controls.getByRole("button")).toHaveCount(1);
-    await expect
-      .poll(() =>
-        page.locator(".planner-header").evaluate((header) => {
-          const group = header.querySelector(".planner-view-tools");
-          if (!group) return Number.POSITIVE_INFINITY;
-          const headerBox = header.getBoundingClientRect();
-          const groupBox = group.getBoundingClientRect();
-          return Math.abs((groupBox.left + groupBox.right - headerBox.left - headerBox.right) / 2);
-        }),
-      )
-      .toBeLessThan(1);
     await expect(map).toHaveAttribute("aria-pressed", "true");
     await map.click();
     await expect(mapPanel).toBeHidden();
@@ -136,16 +125,15 @@ test("planner header keeps controls compact with larger text", async ({ page }, 
           if (!element) throw new Error(`Missing header control: ${selector}`);
           return element.getBoundingClientRect();
         };
-        const tools = bounds(".planner-view-tools");
         const actions = bounds(".planner-header-actions");
         const status = bounds(".sync-state");
         const dot = bounds(".sync-state i");
-        const share = bounds(".planner-header-actions .secondary-button");
+        const share = bounds(".planner-share-button");
         const selected = bounds('.planner-view-tools [aria-pressed="true"]');
         return {
           shareOnFirstRow: share.top - actions.top <= 8,
-          tabsAreCompact: selected.height <= size * 2.4,
-          controlsDoNotOverlap: tools.right <= status.left,
+          tabsAreCompact: selected.height <= size * 2.5,
+          controlsDoNotOverlap: bounds(".date-tabs").right <= actions.left,
           statusDotCentered: Math.abs(dot.top + dot.bottom - status.top - status.bottom) <= 2,
         };
       }, fontSize);
@@ -163,7 +151,7 @@ test("planner header keeps controls compact with larger text", async ({ page }, 
 });
 
 test("narrow planner controls keep titles and actions readable", async ({ page }) => {
-  const id = await createEmptyTrip();
+  const id = await createEmptyTrip([], "2027-04-18");
   try {
     await page.goto(`/trips/${id}`);
     const tripmate = page.getByRole("dialog", { name: "Who are you on this trip?" });
@@ -186,34 +174,47 @@ test("narrow planner controls keep titles and actions readable", async ({ page }
       });
       expect(layout.height).toBeLessThanOrEqual(100);
       expect(layout.rowDifference).toBeLessThanOrEqual(12);
-      const navigation = await page.locator(".planner-header").evaluate((header) => {
-        const group = header.querySelector(".planner-view-tools");
-        const buttons = [...(group?.querySelectorAll("button") ?? [])];
-        if (!group || buttons.length !== 4) throw new Error("Missing planner view tabs");
-        const headerBox = header.getBoundingClientRect();
-        const groupBox = group.getBoundingClientRect();
-        const padding = getComputedStyle(header);
-        const left = headerBox.left + Number.parseFloat(padding.paddingLeft);
-        const right = headerBox.right - Number.parseFloat(padding.paddingRight);
-        const first = buttons[0]?.getBoundingClientRect();
-        const last = buttons.at(-1)?.getBoundingClientRect();
+      const share = page.getByRole("button", { name: "Share", exact: true });
+      const offset = await share.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const icon = button.querySelector("svg")?.getBoundingClientRect();
+        if (!icon) throw new Error("Missing share icon");
+        return Math.abs(icon.left + icon.width / 2 - box.left - box.width / 2);
+      });
+      expect(offset).toBeLessThan(1);
+      const tools = page.locator(".planner-view-tools");
+      const dates = page.locator(".date-tabs");
+      const navigation = await tools.boundingBox();
+      const strip = await dates.boundingBox();
+      if (!navigation || !strip) throw new Error("Missing mobile navigation");
+      expect(navigation.x + navigation.width).toBeLessThanOrEqual(strip.x);
+      const center = navigation.y + navigation.height / 2;
+      expect(Math.abs(center - strip.y - strip.height / 2)).toBeLessThan(1);
+      expect(strip.x + strip.width).toBeLessThanOrEqual(width);
+      const alignment = await page.locator(".planner-header").evaluate((header) => {
+        const center = (el: Element | null) => {
+          if (!el) throw new Error("Missing header control");
+          const box = el.getBoundingClientRect();
+          return box.left + box.width / 2;
+        };
+        const brand = center(header.querySelector(".brand-mark"));
         return {
-          fillsRow:
-            Math.abs(groupBox.left - left) <= 1 &&
-            Math.abs(groupBox.right - right) <= 1 &&
-            first !== undefined &&
-            last !== undefined &&
-            Math.abs(first.left - left) <= 1 &&
-            Math.abs(last.right - right) <= 1,
-          labelsVisible: buttons.every(
-            (button) =>
-              Number.parseFloat(getComputedStyle(button).fontSize) > 0 &&
-              button.textContent?.trim() !== "" &&
-              button.scrollWidth <= button.clientWidth + 1,
-          ),
+          left: brand - center(header.querySelector(".content-tabs button")),
+          right:
+            header.clientWidth - center(header.querySelector(".planner-share-button svg")) - brand,
         };
       });
-      expect(navigation).toEqual({ fillsRow: true, labelsVisible: true });
+      expect(Math.abs(alignment.left)).toBeLessThan(1);
+      expect(Math.abs(alignment.right)).toBeLessThan(1);
+      await expect(tools.getByRole("button")).toHaveCount(4);
+      await expect(tools.locator("button svg")).toHaveCount(4);
+      await expect(tools.locator("button")).toHaveText(["", "", "", ""], { useInnerText: true });
+      const divider = await tools.locator(".planner-view-separator").boundingBox();
+      const views = await tools.locator(".content-tabs").boundingBox();
+      const map = await tools.locator(".view-tabs").boundingBox();
+      if (!divider || !views || !map) throw new Error("Missing map toggle or divider");
+      expect(divider.x).toBeGreaterThanOrEqual(views.x + views.width);
+      expect(divider.x + divider.width).toBeLessThanOrEqual(map.x);
       const dayLayout = await page
         .locator(".day-heading")
         .first()
@@ -234,6 +235,11 @@ test("narrow planner controls keep titles and actions readable", async ({ page }
       expect(dayLayout.actionsInside).toBe(true);
     }
 
+    const dates = page.locator(".date-tabs");
+    const inbox = dates.locator(".places-tab");
+    await inbox.scrollIntoViewIfNeeded();
+    await expect(inbox).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".planner-view-tools")).toBeInViewport({ ratio: 1 });
     const more = page.getByRole("button", { name: "More actions" });
     await expect(more).toBeVisible();
     await more.click();
@@ -257,68 +263,288 @@ test("narrow planner controls keep titles and actions readable", async ({ page }
   }
 });
 
-test("planner keeps tabs in the header when right actions collapse", async ({ page }) => {
+test("Tab follows the visible planner rows in both directions", async ({ page }) => {
+  const id = await createEmptyTrip();
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Keyboard traveler");
+    const header = page.locator(".planner-header");
+    const title = header.getByRole("textbox", { name: "Trip title" });
+    const button = (name: string) => header.getByRole("button", { name, exact: true });
+    const dates = header.locator("[data-day-tab]");
+    const navigation = [
+      button("Itinerary"),
+      button("Calendar"),
+      button("Expenses"),
+      button("Map"),
+      dates.nth(0),
+      dates.nth(1),
+      dates.nth(2),
+      button("Places to visit"),
+    ];
+    for (const width of [1440, 390, 960]) {
+      await page.setViewportSize({ width, height: 720 });
+      const actions =
+        width > 1152
+          ? [
+              button("Alternatives"),
+              button("Tripmates"),
+              button("Trip settings"),
+              button("Delete trip"),
+              button("Share"),
+            ]
+          : [button("More actions"), button("Share")];
+      await expect(button("More actions")).toBeVisible({ visible: width <= 1152 });
+      const order = width > 768 ? [...navigation, ...actions] : [...actions, ...navigation];
+      await title.focus();
+      for (const control of order) {
+        await page.keyboard.press("Tab");
+        await expect(control).toBeFocused();
+      }
+      for (const control of [title, ...order.slice(0, -1)].reverse()) {
+        await page.keyboard.press("Shift+Tab");
+        await expect(control).toBeFocused();
+      }
+    }
+  } finally {
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("the date strip accumulates wheel ticks and leaves zoom and horizontal gestures alone", async ({
+  page,
+}) => {
+  const id = await createEmptyTrip([], "2027-05-09");
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Wheel navigator");
+    const dates = page.locator(".date-tabs");
+    const offset = () => dates.evaluate((rail) => rail.scrollLeft);
+    await dates.evaluate((rail) => {
+      for (let tick = 0; tick < 3; tick++) {
+        rail.dispatchEvent(
+          new WheelEvent("wheel", { deltaY: 60, bubbles: true, cancelable: true }),
+        );
+      }
+    });
+    await expect.poll(offset).toBeCloseTo(180, 0);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const result = await dates.evaluate((rail) => {
+      const wheel = (options: WheelEventInit) =>
+        rail.dispatchEvent(
+          new WheelEvent("wheel", { deltaY: -60, bubbles: true, cancelable: true, ...options }),
+        );
+      const native = [wheel({ ctrlKey: true }), wheel({ shiftKey: true }), wheel({ deltaX: 40 })];
+      wheel({});
+      return { native, left: rail.scrollLeft };
+    });
+    expect(result.native).toEqual([true, true, true]);
+    expect(result.left).toBeCloseTo(120, 0);
+  } finally {
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("a long trip scrolls dates between fixed controls and indicates hidden dates", async ({
+  page,
+}) => {
+  const id = await createEmptyTrip([], "2027-05-09");
+  try {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Date navigator");
+    const header = page.locator(".planner-header");
+    const earlier = header.getByRole("button", { name: "Show earlier dates" });
+    const later = header.getByRole("button", { name: "Show later dates" });
+    const dates = header.locator(".date-tabs");
+    const first = dates.locator("[data-day-tab]").first();
+    const inbox = dates.locator(".places-tab");
+    const views = header.locator(".planner-view-tools");
+    await expect(later).toBeVisible();
+    await expect(earlier).toBeHidden();
+    const controls = await views.boundingBox();
+    const checkEdge = async (edge: "left" | "right") => {
+      const strip = await header.locator(".date-strip").boundingBox();
+      const rail = await dates.boundingBox();
+      if (!strip || !rail) throw new Error("Missing date controls");
+      const inset =
+        edge === "left" ? rail.x - strip.x : strip.x + strip.width - rail.x - rail.width;
+      expect(Math.abs(inset)).toBeLessThan(1);
+      await expect(edge === "left" ? first : inbox).toBeInViewport({ ratio: 1 });
+    };
+    const checkSpacing = async () => {
+      const layout = await header.evaluate((bar) => {
+        const dates = bar.querySelector(".date-tabs")?.getBoundingClientRect();
+        if (!dates) throw new Error("Missing date strip");
+        const buttons = [...bar.querySelectorAll(".date-scroll")];
+        const [left, right] = buttons.map((arrow) => arrow.getBoundingClientRect());
+        if (!left || !right) throw new Error("Missing scroll controls");
+        const map = bar.querySelector(".view-tabs")?.getBoundingClientRect();
+        const views = bar.querySelector(".content-tabs")?.getBoundingClientRect();
+        if (!map || !views) throw new Error("Missing view controls");
+        const spacing = (selector: string) => {
+          const steps: number[] = [];
+          let previous: number | undefined;
+          for (const button of bar.querySelectorAll(selector)) {
+            const box = button.getBoundingClientRect();
+            const center = box.left + box.width / 2;
+            if (previous !== undefined) steps.push(center - previous);
+            previous = center;
+          }
+          return steps;
+        };
+        const steps = [...spacing(".content-tabs button"), ...spacing(".date-tabs button")];
+        const slot = Math.min(...steps);
+        return {
+          leftInset: left.left - dates.left,
+          rightInset: dates.right - right.right,
+          opaque: buttons.every(
+            (button) =>
+              getComputedStyle(button).backgroundColor === getComputedStyle(bar).backgroundColor,
+          ),
+          compact:
+            Math.min(left.width, right.width) >= 24 && Math.max(left.width, right.width) < slot,
+          variation: Math.max(...steps) - slot,
+          leftGap: map.left - views.right,
+          rightGap: left.left - map.right,
+        };
+      });
+      expect(Math.abs(layout.leftInset)).toBeLessThan(1);
+      expect(Math.abs(layout.rightInset)).toBeLessThan(1);
+      expect(layout.opaque).toBe(true);
+      expect(layout.compact).toBe(true);
+      expect(layout.variation).toBeLessThan(1);
+      expect(layout.leftGap).toBeGreaterThan(0);
+      expect(Math.abs(layout.leftGap - layout.rightGap)).toBeLessThan(1);
+    };
+    const gaps = await header.evaluate((bar) => {
+      const bounds = (selector: string) => {
+        const el = bar.querySelector(selector);
+        if (!el) throw new Error(`Missing ${selector}`);
+        return el.getBoundingClientRect();
+      };
+      const middle = bounds(".planner-tabs");
+      return [
+        middle.left - bounds(".planner-header-title").right,
+        bounds(".planner-header-actions").left - middle.right,
+      ];
+    });
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(48);
+    await dates.hover();
+    await page.mouse.wheel(0, 240);
+    await expect(first).not.toBeInViewport();
+    await page.mouse.wheel(0, -1000);
+    await expect(earlier).toBeHidden();
+    await expect(first).toBeInViewport({ ratio: 1 });
+    await page.keyboard.down("Shift");
+    await page.mouse.wheel(0, 240);
+    await page.keyboard.up("Shift");
+    await expect(earlier).toBeVisible();
+    await expect(later).toBeVisible();
+    const offset = await dates.evaluate((rail) => rail.scrollLeft);
+    await dates.evaluate((rail) => rail.scrollBy({ left: 7 }));
+    await checkSpacing();
+    expect(await dates.evaluate((rail) => rail.scrollLeft)).toBeCloseTo(offset + 7, 0);
+    await expect(first).not.toBeInViewport();
+    await expect(first).toHaveAttribute("aria-current", "date");
+    await earlier.press("Enter");
+    await expect(first).toBeInViewport({ ratio: 1 });
+    await expect(earlier).toBeHidden();
+    await expect(first).toBeFocused();
+    await dates.hover();
+    await page.mouse.wheel(3000, 0);
+    await expect(inbox).toBeInViewport({ ratio: 1 });
+    await expect(later).toBeHidden();
+    await expect(earlier).toBeVisible();
+    // Set an exact CSS pixel offset independent of the emulated device's wheel scale.
+    await dates.evaluate((rail) => rail.scrollBy({ left: -7 }));
+    await expect(later).toBeVisible();
+    const remaining = await dates.evaluate(
+      (rail) => rail.scrollWidth - rail.clientWidth - rail.scrollLeft,
+    );
+    expect(remaining).toBeCloseTo(7, 0);
+    await page.mouse.wheel(100, 0);
+    await expect(later).toBeHidden();
+    await earlier.press("Enter");
+    await expect(later).toBeVisible();
+    await later.press("Enter");
+    await expect(later).toBeHidden();
+    await expect(inbox).toBeFocused();
+    await expect(inbox).toBeInViewport({ ratio: 1 });
+    await expect(first).toHaveAttribute("aria-current", "date");
+    expect(await views.boundingBox()).toEqual(controls);
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await first.focus();
+      await expect(earlier).toBeHidden();
+      await checkEdge("left");
+      await later.click();
+      await expect(earlier).toBeVisible();
+      await expect(later).toBeVisible();
+      await checkSpacing();
+      await inbox.focus();
+      await expect(later).toBeHidden();
+      await checkEdge("right");
+    }
+    await page.setViewportSize({ width: 2560, height: 800 });
+    await expect(earlier).toBeHidden();
+    await expect(later).toBeHidden();
+    await checkEdge("left");
+    await checkEdge("right");
+  } finally {
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("planner keeps view icons beside dates when right actions collapse", async ({ page }) => {
   const id = await createEmptyTrip();
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Header editor");
     const header = page.locator(".planner-header");
     const more = header.getByRole("button", { name: "More actions" });
-    for (const width of [1280, 1100, 900, 800]) {
+    for (const width of [1280, 1153, 1100, 900, 800, 490, 390, 320]) {
       await page.setViewportSize({ width, height: 800 });
+      await expect(more).toBeVisible({ visible: width <= 1152 });
       const layout = await header.evaluate((element) => {
-        const title = element.querySelector(".planner-header-title")?.getBoundingClientRect();
-        const tabs = element.querySelector(".planner-view-tools")?.getBoundingClientRect();
-        const actions = element.querySelector(".planner-header-actions")?.getBoundingClientRect();
-        if (!title || !tabs || !actions) throw new Error("Missing planner header controls");
-        const bounds = element.getBoundingClientRect();
+        const box = (selector: string) => {
+          const control = element.querySelector(selector);
+          if (!control) throw new Error(`Missing header control: ${selector}`);
+          return control.getBoundingClientRect();
+        };
+        const views = box(".planner-view-tools");
+        const dates = box(".date-strip");
+        const title = box(".planner-header-title");
+        const actions = box(".planner-header-actions");
+        const header = element.getBoundingClientRect();
         return {
-          titleRight: title.right,
-          titleCenter: title.top + title.height / 2,
-          tabsLeft: tabs.left,
-          tabsRight: tabs.right,
-          tabsCenter: tabs.top + tabs.height / 2,
-          tabsMidpoint: (tabs.left + tabs.right) / 2,
-          actionsLeft: actions.left,
-          actionsRight: actions.right,
-          actionsCenter: actions.top + actions.height / 2,
-          headerMidpoint: (bounds.left + bounds.right) / 2,
-          headerRight: bounds.right,
+          centered: Math.abs(views.left + dates.right - header.left - header.right) < 2,
+          aligned: Math.abs(views.top + views.bottom - dates.top - dates.bottom) < 2,
+          viewsBeforeDates: views.right <= dates.left,
+          actionsFit: title.right <= actions.left && actions.right <= header.right,
+          betweenControls: views.left >= title.right && dates.right <= actions.left,
+          belowControls: views.top >= Math.max(actions.bottom, title.bottom),
         };
       });
-      expect(Math.abs(layout.titleCenter - layout.tabsCenter)).toBeLessThan(3);
-      expect(Math.abs(layout.tabsCenter - layout.actionsCenter)).toBeLessThan(3);
-      expect(Math.abs(layout.tabsMidpoint - layout.headerMidpoint)).toBeLessThan(1);
-      expect(layout.titleRight).toBeLessThanOrEqual(layout.tabsLeft + 1);
-      expect(layout.tabsRight).toBeLessThanOrEqual(layout.actionsLeft + 1);
-      expect(layout.actionsRight).toBeLessThanOrEqual(layout.headerRight + 1);
+      expect(layout).toEqual({
+        centered: true,
+        aligned: true,
+        viewsBeforeDates: true,
+        actionsFit: true,
+        betweenControls: width > 768,
+        belowControls: width <= 768,
+      });
+      for (const name of ["Itinerary", "Calendar", "Expenses", "Map"]) {
+        const button = header.getByRole("button", { name, exact: true });
+        await expect(button.locator("svg")).toBeVisible();
+        await expect(button).toHaveText("");
+      }
       if (width <= 1152) {
-        await expect(more).toBeVisible();
         await more.click();
         await expect(page.getByRole("menuitem", { name: "Trip settings" })).toBeVisible();
         await page.keyboard.press("Escape");
-      } else {
-        await expect(more).toBeHidden();
       }
-    }
-    for (const width of [490, 390, 320]) {
-      await page.setViewportSize({ width, height: 800 });
-      await expect(more).toBeVisible();
-      const layout = await header.evaluate((element) => {
-        const tabs = element.querySelector(".planner-view-tools")?.getBoundingClientRect();
-        const title = element.querySelector(".planner-header-title")?.getBoundingClientRect();
-        if (!tabs || !title) throw new Error("Missing planner tabs");
-        return {
-          tabsTop: tabs.top,
-          titleBottom: title.bottom,
-          tabsBottom: tabs.bottom,
-          headerBottom: element.getBoundingClientRect().bottom,
-        };
-      });
-      expect(layout.tabsTop).toBeGreaterThanOrEqual(layout.titleBottom);
-      expect(layout.tabsBottom).toBeLessThanOrEqual(layout.headerBottom + 1);
-      for (const name of ["Itinerary", "Calendar", "Expenses", "Map"])
-        await expect(header.getByRole("button", { name, exact: true })).toBeVisible();
     }
   } finally {
     await db.delete(trips).where(eq(trips.id, id));

@@ -122,6 +122,8 @@ export const en = {
   deleteTrip: "Delete trip",
   share: "Share",
   tripDates: "Trip dates",
+  showEarlierDates: "Show earlier dates",
+  showLaterDates: "Show later dates",
   placesToVisit: "Places to visit",
   plannerView: "Planner view",
   moreActions: "More actions",

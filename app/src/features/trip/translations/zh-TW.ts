@@ -123,6 +123,8 @@ export const zhTW: Messages = {
   deleteTrip: "刪除行程",
   share: "分享",
   tripDates: "行程日期",
+  showEarlierDates: "顯示更早的日期",
+  showLaterDates: "顯示更晚的日期",
   placesToVisit: "想去的地點",
   plannerView: "規劃檢視",
   moreActions: "更多操作",

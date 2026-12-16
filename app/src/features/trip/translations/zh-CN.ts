@@ -123,6 +123,8 @@ export const zhCN: Messages = {
   deleteTrip: "删除行程",
   share: "分享",
   tripDates: "行程日期",
+  showEarlierDates: "显示更早的日期",
+  showLaterDates: "显示更晚的日期",
   placesToVisit: "想去的地点",
   plannerView: "规划视图",
   moreActions: "更多操作",
