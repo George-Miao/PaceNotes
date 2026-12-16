@@ -146,9 +146,8 @@ async function computeMotisRoute(
     } else {
       distanceMeters += leg.distance;
     }
-    const legPath = decodePolyline(leg.legGeometry.points, leg.legGeometry.precision);
-    if (legPath.length !== leg.legGeometry.length) throw new Error("Invalid MOTIS geometry length");
-    appendPath(path, legPath);
+    const { points, precision, length } = leg.legGeometry;
+    appendPath(path, decodePolyline(points, precision, length));
   }
 
   return {
@@ -203,23 +202,44 @@ function distanceBetween(first: RoutePathPoint, second: RoutePathPoint): number 
   return 6_371_000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
 }
 
-export function decodePolyline(encoded: string, precision: number): RoutePathPoint[] {
+export function decodePolyline(
+  encoded: string,
+  precision: number,
+  expectedLength?: number,
+): RoutePathPoint[] {
   const factor = 10 ** precision;
   const path: RoutePathPoint[] = [];
   let latitude = 0;
   let longitude = 0;
   let index = 0;
 
-  while (index < encoded.length) {
-    const latitudeResult = decodeValue(encoded, index);
-    index = latitudeResult.index;
-    latitude += latitudeResult.value;
-    const longitudeResult = decodeValue(encoded, index);
-    index = longitudeResult.index;
-    longitude += longitudeResult.value;
-    path.push({ lat: latitude / factor, lng: longitude / factor, altitude: 0 });
+  function delta() {
+    // A longitude delta can span 360 degrees. At precision 10 its signed
+    // encoding needs 43 bits, so shifting a JS integer would discard data.
+    let value = 0;
+    for (let scale = 1; index < encoded.length && scale <= 2 ** 40; scale *= 32) {
+      const digit = encoded.charCodeAt(index++) - 63;
+      if (digit < 0 || digit > 63) break;
+      value += (digit & 31) * scale;
+      if (digit < 32) return value % 2 === 0 ? value / 2 : -(value + 1) / 2;
+    }
+    throw new Error("Invalid encoded polyline");
   }
 
+  while (index < encoded.length) {
+    if (path.length >= (expectedLength ?? maximumPolylinePoints)) {
+      throw new Error("Invalid MOTIS geometry length");
+    }
+    latitude += delta();
+    longitude += delta();
+    if (Math.abs(latitude) > 90 * factor || Math.abs(longitude) > 180 * factor) {
+      throw new Error("Invalid MOTIS coordinates");
+    }
+    path.push({ lat: latitude / factor, lng: longitude / factor, altitude: 0 });
+  }
+  if (expectedLength !== undefined && path.length !== expectedLength) {
+    throw new Error("Invalid MOTIS geometry length");
+  }
   return path;
 }
 
@@ -252,18 +272,4 @@ async function readBoundedJson(response: Response): Promise<unknown> {
     offset += chunk.byteLength;
   }
   return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-function decodeValue(encoded: string, start: number): { value: number; index: number } {
-  let result = 0;
-  let shift = 0;
-  let index = start;
-  while (index < encoded.length) {
-    const value = encoded.charCodeAt(index) - 63;
-    index += 1;
-    result |= (value & 0x1f) << shift;
-    if (value < 0x20) return { value: result & 1 ? ~(result >> 1) : result >> 1, index };
-    shift += 5;
-  }
-  throw new Error("Invalid encoded polyline");
 }
