@@ -188,6 +188,7 @@ class StationMatcher:
         stations: Iterable[tuple[str, LineKey, list[Point]]],
     ) -> None:
         self._graphs = graphs
+        self._matches: dict[Stop, dict[LineKey, Point]] = {}
         self._by_name: dict[str, list[tuple[LineKey, Point]]] = {}
         self._all: list[tuple[LineKey, Point]] = []
         for name, key, points in stations:
@@ -196,9 +197,11 @@ class StationMatcher:
             self._all.extend(values)
 
     def match(self, stop: Stop) -> dict[LineKey, Point]:
-        named = self._by_name.get(normalize_name(stop.name), ())
-        matches = self._match_candidates(stop.point, named)
-        return matches or self._match_candidates(stop.point, self._all)
+        if stop not in self._matches:
+            named = self._by_name.get(normalize_name(stop.name), ())
+            matches = self._match_candidates(stop.point, named)
+            self._matches[stop] = matches or self._match_candidates(stop.point, self._all)
+        return self._matches[stop]
 
     def _match_candidates(
         self, stop: Point, candidates: Iterable[tuple[LineKey, Point]]
@@ -249,14 +252,13 @@ def match_sequence(
     matcher: StationMatcher,
 ) -> Optional[list[Point]]:
     route: list[Point] = []
-    matches: dict[str, dict[LineKey, Point]] = {}
     for start_id, end_id in zip(sequence, sequence[1:]):
         start_stop = stops.get(start_id)
         end_stop = stops.get(end_id)
         if start_stop is None or end_stop is None:
             return None
-        start_matches = matches.setdefault(start_id, matcher.match(start_stop))
-        end_matches = matches.setdefault(end_id, matcher.match(end_stop))
+        start_matches = matcher.match(start_stop)
+        end_matches = matcher.match(end_stop)
         valid = [
             result
             for key in start_matches.keys() & end_matches.keys()
