@@ -11,18 +11,6 @@ PaceNotes supports two access modes:
 
 ![PaceNotes showing a day in Tokyo with six stops and their routes on the map](assets/pacenotes-trip.webp)
 
-## Compare routes for the same trip
-
-Open a day's add menu and select **Alternative**. For example, select the train and the morning visit for your first option. Keep the afternoon stops outside the alternative if everyone meets there. Add another option for a later train, or start with an empty option to skip the visit. You can include items from different days. Add a nested alternative if a decision applies to only one option.
-
-- Select a different option to see its itinerary, calendar, and map. This does not change what other people see.
-- Open **Compare routes** to see one column per option. Each column uses the saved selections for nested alternatives. Open **Compare routes** on a nested alternative to compare its options separately.
-- Scroll sideways through the calendar. A stop at the same time on every route spans the columns. Its name and time stay in view as you scroll. Point to a column to highlight its route on the map. Use the eye to hide or show that route without changing the itinerary.
-- Change a linked item's time or position to adjust only the displayed option. Its details, including booking information, are shared. Make a separate copy for a different booking.
-- Use the check mark to select the route that opens with the trip link. In **Compare routes**, the check mark selects all options in that column, including nested options. People who already have the trip open can stay on their route or switch to yours.
-- Expenses stay in one ledger. Switching routes does not change an expense date or add a second charge.
-- If you enable **Public itinerary**, anyone with the link can see all options and their notes, not just the selected route.
-
 ## Start locally
 
 1. Install Nix with flakes and direnv.
