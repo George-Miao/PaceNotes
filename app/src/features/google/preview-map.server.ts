@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { dayColor } from "../trip/day-colors";
 import { googleCache } from "./cache.server";
+import { readImage } from "./image.server";
 import { googleServerKey } from "./key.server";
 import { type MapLeg, type MapPlan, previewMapSize } from "./preview-plan.server";
 
@@ -193,10 +194,10 @@ async function loadMap(
       await response.body?.cancel();
       return null;
     }
-    const png = Buffer.from(await response.arrayBuffer());
+    const png = await readImage(response);
     if (
+      !png ||
       png.length < 24 ||
-      png.length > 2 * 1024 * 1024 ||
       !png.subarray(0, pngHeader.length).equals(pngHeader) ||
       !png.subarray(-pngEnd.length).equals(pngEnd) ||
       png.readUInt32BE(16) !== previewMapSize.width ||
