@@ -1,3 +1,9 @@
+/* Only the grid and its handle need a new width on every drag frame. */
+@property --panel-width {
+  syntax: "*";
+  inherits: false;
+}
+
 @layer modules {
   .planner {
     --panel-width: 44%;
@@ -255,6 +261,7 @@
   }
 
   .planner-body {
+    --panel-width: inherit;
     position: relative;
     display: grid;
     min-height: 0;
@@ -295,6 +302,7 @@
     padding: 0;
   }
   .panel-resizer {
+    --panel-width: inherit;
     position: absolute;
     z-index: 4;
     top: 50%;
