@@ -94,6 +94,7 @@ export async function readRouteLegs(
   signal: AbortSignal,
   tripId?: string,
 ): Promise<RouteLeg[]> {
+  if (signal.aborted) return pairs.map((pair) => emptyLeg(pair, "unavailable"));
   const now = Date.now();
   const batch: Batch = { controller: new AbortController(), readers: 0 };
   const subscriptions = new Set<Batch>();
@@ -308,6 +309,7 @@ export function emptyLeg(pair: RoutePair, state: "updating" | "unavailable"): Ro
 
 export async function readMotisLegs(pairs: readonly RoutePair[], signal: AbortSignal) {
   const results = new Map<string, MotisRouteResult>();
+  if (signal.aborted) return results;
   let routes: MotisRouteBatch["routes"] = [];
 
   async function sendBatch() {
