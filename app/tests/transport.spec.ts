@@ -89,6 +89,8 @@ test("transport endpoints connect to adjacent itinerary places", async ({ page }
     await expect(unit("After one-sided transport").locator(".transport-leg")).toBeVisible();
 
     if (testInfo.project.name !== "mobile") {
+      // Keep the last drop target outside the sheet's auto-scroll zone.
+      await page.setViewportSize({ width: 1280, height: 960 });
       const train = unit("Train");
       const trainEntry = train.locator(".itinerary-entry");
       const trainLeg = train.locator(".transport-leg");
@@ -255,11 +257,9 @@ test("transport endpoints connect to adjacent itinerary places", async ({ page }
           ];
         })
         .toEqual([0, 0]);
-      const farTarget = await unit("After one-sided transport")
-        .locator(".itinerary-entry")
-        .boundingBox();
+      const farTarget = await unit("Unlocated transport").locator(".itinerary-entry").boundingBox();
       if (!farTarget) throw new Error("Missing far drop target");
-      await page.mouse.move(farTarget.x + 20, farTarget.y + farTarget.height / 2, { steps: 12 });
+      await page.mouse.move(farTarget.x + 20, farTarget.y + farTarget.height - 8, { steps: 12 });
       await expect(list).toHaveAttribute("data-drop-preview", "");
       await list.evaluate((element, itemId) => {
         const tops: number[] = [];
@@ -275,6 +275,7 @@ test("transport endpoints connect to adjacent itinerary places", async ({ page }
       }, transport.id);
       await page.mouse.up();
       await expect(page.locator(".itinerary-entry.is-dragging")).toHaveCount(0);
+      await expect(units.last().locator(".entry-select")).toHaveText("Train");
       await expect(train.locator(".transport-leg")).toHaveCount(0);
       await expect(list).toHaveAttribute("data-drop-tops", /.+/);
       const dropTops = await list.evaluate((element) => {
