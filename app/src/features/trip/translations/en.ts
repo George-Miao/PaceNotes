@@ -364,7 +364,7 @@ export const en = {
   choosePlaceSaving: "Choose a place before saving.",
   chooseStartSaving: "Choose a start time before saving.",
   chooseArrival: "Choose an arrival time.",
-  provider: "Provider",
+  provider: "Booking source",
   confirmation: "Confirmation",
   arrivalDate: "Arrival date",
   departureDate: "Departure date",

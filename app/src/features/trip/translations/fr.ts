@@ -378,7 +378,7 @@ export const fr: Messages = {
   choosePlaceSaving: "Choisissez un lieu avant l'enregistrement.",
   chooseStartSaving: "Choisissez une heure de début avant l'enregistrement.",
   chooseArrival: "Choisissez une heure d'arrivée.",
-  provider: "Fournisseur",
+  provider: "Réservé via",
   confirmation: "Confirmation",
   arrivalDate: "Date d'arrivée",
   departureDate: "Date de départ",

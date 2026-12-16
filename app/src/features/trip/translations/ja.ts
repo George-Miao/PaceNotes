@@ -369,7 +369,7 @@ export const ja: Messages = {
   choosePlaceSaving: "保存する前に場所を選択してください。",
   chooseStartSaving: "保存する前に開始時刻を選択してください。",
   chooseArrival: "到着時刻を選択してください。",
-  provider: "提供元",
+  provider: "予約先",
   confirmation: "確認番号",
   arrivalDate: "到着日",
   departureDate: "出発日",

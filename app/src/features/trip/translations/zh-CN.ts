@@ -358,7 +358,7 @@ export const zhCN: Messages = {
   choosePlaceSaving: "保存前请选择地点。",
   chooseStartSaving: "保存前请选择开始时间。",
   chooseArrival: "请选择到达时间。",
-  provider: "服务商",
+  provider: "预订渠道",
   confirmation: "确认号",
   arrivalDate: "到达日期",
   departureDate: "离开日期",

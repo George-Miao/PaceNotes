@@ -358,7 +358,7 @@ export const zhTW: Messages = {
   choosePlaceSaving: "儲存前請選擇地點。",
   chooseStartSaving: "儲存前請選擇開始時間。",
   chooseArrival: "請選擇抵達時間。",
-  provider: "服務商",
+  provider: "預訂管道",
   confirmation: "確認號碼",
   arrivalDate: "抵達日期",
   departureDate: "離開日期",

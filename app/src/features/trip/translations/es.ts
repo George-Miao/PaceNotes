@@ -374,7 +374,7 @@ export const es: Messages = {
   choosePlaceSaving: "Elige un lugar antes de guardar.",
   chooseStartSaving: "Elige una hora de inicio antes de guardar.",
   chooseArrival: "Elige una hora de llegada.",
-  provider: "Proveedor",
+  provider: "Canal de reserva",
   confirmation: "Confirmación",
   arrivalDate: "Fecha de llegada",
   departureDate: "Fecha de salida",

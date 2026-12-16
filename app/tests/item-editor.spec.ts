@@ -101,14 +101,14 @@ test("lodging booking details are shared across the stay and control its confirm
     await expect(badges).toHaveCount(2);
     await entries.first().locator(".entry-select").click();
     await expect(editor.getByLabel("Confirmation")).toHaveValue("A17");
-    await editor.getByLabel("Provider").fill("Hotel direct");
+    await editor.getByLabel("Booking source").fill("Hotel direct");
     await editor.getByLabel("Confirmation").clear();
     await expect(badges).toHaveCount(0);
     await editor.getByRole("button", { name: "Close editor" }).click();
     await expect(editor).toHaveCount(0);
 
     await entries.last().locator(".entry-select").click();
-    await expect(editor.getByLabel("Provider")).toHaveValue("Hotel direct");
+    await expect(editor.getByLabel("Booking source")).toHaveValue("Hotel direct");
     await expect(editor.getByLabel("Confirmation")).toHaveValue("");
     await editor.getByLabel("Confirmation").fill("B24");
     await expect(badges).toHaveCount(2);

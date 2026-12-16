@@ -67,12 +67,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-3);
   }
-  .field-group legend {
-    padding: 0;
-    color: var(--muted);
-    font-size: 0.6875rem;
-    font-weight: 680;
-  }
   .markdown-preview {
     min-height: 8rem;
     padding: var(--space-3);

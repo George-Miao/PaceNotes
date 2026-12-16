@@ -88,8 +88,7 @@ export function ReservationFields({
   const text = useTripText();
   const reservation = value ?? { provider: "", confirmation: "" };
   return (
-    <fieldset className="field-group field-wide">
-      <legend>{text("reservation")}</legend>
+    <fieldset className="field-group field-wide" aria-label={text("reservation")}>
       <label className="field">
         <span>{text("provider")}</span>
         <input

@@ -128,7 +128,7 @@ test("settings save moves an excluded reservation to the inbox and changes curre
     await page.locator(".inbox-section .entry-select").click();
     const editor = page.locator(".item-editor");
     await expect(editor.getByLabel("Start time")).toHaveValue("18:00");
-    await expect(editor.getByLabel("Provider")).toHaveValue("Restaurant");
+    await expect(editor.getByLabel("Booking source")).toHaveValue("Restaurant");
     await expect(editor.getByLabel("Confirmation")).toHaveValue("Table 7");
   } finally {
     await db.delete(trips).where(eq(trips.id, id));
