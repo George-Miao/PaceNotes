@@ -126,8 +126,10 @@ function staticMap(paths: Path[], language: string, key: string) {
   params.append("style", "feature:water|element:geometry|color:0xb7e5fa");
   const markers = new Map<string, Set<string>>();
   let longest = 0;
+  let totalPoints = 0;
   for (const { day, points } of paths) {
     longest = Math.max(longest, points.length);
+    totalPoints += points.length;
     const color = dayColor(day).background.slice(1);
     const pins = markers.get(color) ?? new Set<string>();
     for (const point of [points[0], points.at(-1)]) {
@@ -140,6 +142,8 @@ function staticMap(paths: Path[], language: string, key: string) {
   }
   // Reduce detail only if necessary. Keep every routed leg separate and both endpoints.
   for (let stride = 1; stride <= longest; stride *= 2) {
+    // Each sampled point needs at least one character per coordinate, even before escaping.
+    if (2 * totalPoints > maximumUrl * stride) continue;
     params.delete("path");
     for (const { day, points } of paths) {
       const color = dayColor(day).background.slice(1);
