@@ -3,7 +3,7 @@ import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
 import type { MapStop, MapTransport, RouteLegPlan } from "~/features/routing/route-legs";
 import { useRouteLegs } from "~/features/routing/use-route-legs";
-import { dayColor } from "~/features/trip/day-colors";
+import { dayColor, inboxColor } from "~/features/trip/day-colors";
 import { type DayPlan, routeEntries } from "~/features/trip/day-plan";
 import { createTripText } from "~/features/trip/language";
 import {
@@ -188,7 +188,7 @@ function buildMapStops(
       stopIndex = 0;
     }
     stopIndex += 1;
-    const palette = dayColor(Math.max(0, dayIds.indexOf(item.dayId ?? "")));
+    const palette = item.dayId === null ? inboxColor : dayColor(dayIds.indexOf(item.dayId));
     stops.push({
       id,
       placeId: place.placeId,

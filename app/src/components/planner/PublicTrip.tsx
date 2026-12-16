@@ -29,7 +29,7 @@ import {
 } from "~/features/trip/language";
 import { effectiveTripLanguage, type ItineraryItem } from "~/features/trip/model";
 import { getPublicItinerary } from "~/features/trip/trip.functions";
-import { DayLabel } from "./DayLabel";
+import { DayLabel, InboxLabel } from "./DayLabel";
 import styles from "./PublicTrip.module.css";
 import { placeReferences, usePlannerRoutes } from "./planner-routes";
 
@@ -290,7 +290,9 @@ function Itinerary({
         {days.map(daySection)}
         {inbox.length ? (
           <section>
-            <h2>{text("placesToVisit")}</h2>
+            <h2>
+              <InboxLabel />
+            </h2>
             <ol>{inbox.map((item) => entry(item, item.id, item.startTime))}</ol>
           </section>
         ) : null}

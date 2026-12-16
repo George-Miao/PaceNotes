@@ -298,6 +298,11 @@ test("Places to visit can jump into view and drag an item into a day", async ({
     const panel = page.locator(".planner-panel");
     const inbox = page.locator(".inbox-section");
     const inboxTab = page.getByRole("button", { name: "Places to visit", exact: true });
+    const candidatePin = page.locator('.map-number-marker[aria-label*="Visit later"]');
+    const dayPin = page.locator('.map-number-marker[aria-label*="Existing stop"]');
+    await expect(candidatePin).toHaveCSS("background-color", /^rgb\((\d+), \1, \1\)$/);
+    const dayColor = await dayPin.evaluate((pin) => getComputedStyle(pin).backgroundColor);
+    await expect(candidatePin).not.toHaveCSS("background-color", dayColor);
     await inboxTab.click();
     await expect(inbox).toBeInViewport();
     await expect(inboxTab).toHaveAttribute("aria-current", "true");
@@ -324,6 +329,7 @@ test("Places to visit can jump into view and drag an item into a day", async ({
 
     await expect(source).toHaveCount(0);
     await expect(destination.locator(".entry-select")).toHaveCount(2);
+    await expect(candidatePin).toHaveCSS("background-color", dayColor);
     await expect.poll(readCandidateTravelMode).toBe("WALKING");
     await page.reload();
     await expect(page.locator(".day-section").last().locator(".entry-select")).toHaveCount(2);

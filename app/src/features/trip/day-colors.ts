@@ -1,3 +1,5 @@
+export const inboxColor = { background: "#666666", text: "#ffffff" };
+
 const alternativeColors = new Map<string, string>();
 const dayColors = Array.from({ length: 30 }, (_, index) => {
   const hue = (201 + index * 137.508) % 360;
