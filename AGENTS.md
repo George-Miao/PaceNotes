@@ -75,6 +75,8 @@ Load the matching doc before changing its area:
 - Keep dependencies exact and minimal; prefer native browser capabilities before adding a package.
 - Respect compressed JavaScript size budgets (enforced by `pnpm --dir app build`): initial application shell below 150 KiB, planner route below 250 KiB before the lazy map chunk, and lazy map chunk below 50 KiB with the map kept behind its lazy boundary.
 - Add tests only for new observable contracts or plausible regressions. Run browser collaboration checks against real PostgreSQL and Hocuspocus rather than mocking the live data path, and keep external Google test services out of normal CI.
+- Add documentation only when the user asks for it or a behavior change makes existing documentation factually incorrect.
+- After every change, check the local dev server. If none is running, start one and create a mock trip with enough detail to demonstrate the change. Otherwise, reuse the running server and verify that the mock trip shows the change correctly.
 - Use Conventional Commits with a subject line only (omit commit bodies and co-author lines).
 
 ## Development commands
