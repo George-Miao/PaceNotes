@@ -6,10 +6,10 @@ import { getSession } from "../auth/session.server";
 import { isCover } from "../media/jpeg.server";
 import { googleQueue, reserveGoogleRequest } from "./budget.server";
 import { googleCache } from "./cache.server";
+import { readImage } from "./image.server";
 import { googleServerKey } from "./key.server";
 
 const day = 86_400_000;
-const maxBytes = 2 * 1024 * 1024;
 const queue = googleQueue();
 const headers = {
   "Cache-Control": "private, no-store",
@@ -91,25 +91,12 @@ async function loadPhoto(key: string, grant: Grant, signal: AbortSignal): Promis
   // Never forward the server credential or follow redirects to the image host.
   const image = await fetch(photoUri, { redirect: "error", signal });
   const type = image.headers.get("content-type")?.split(";")[0];
-  if (
-    !image.ok ||
-    !image.body ||
-    !type ||
-    !["image/jpeg", "image/webp", "image/png"].includes(type) ||
-    Number(image.headers.get("content-length")) > maxBytes
-  ) {
+  if (!image.ok || !type || !["image/jpeg", "image/webp", "image/png"].includes(type)) {
     await image.body?.cancel();
     return null;
   }
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of image.body) {
-    size += chunk.length;
-    if (size > maxBytes) return null;
-    chunks.push(chunk);
-  }
-  const bytes = Buffer.concat(chunks, size);
-  return validImage(bytes, type) ? { type, bytes } : null;
+  const bytes = await readImage(image);
+  return bytes && validImage(bytes, type) ? { type, bytes } : null;
 }
 
 async function allowed(request: Request, tripId: string) {

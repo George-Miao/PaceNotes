@@ -1,3 +1,4 @@
+import { crc32 } from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
 import { decodePolyline } from "../routing/motis.server";
 import { placement } from "../trip/alternatives";
@@ -194,6 +195,53 @@ it("does not retain partial or invalid map responses, but saves successful legs 
   expect(await previewMap("retry", plan)).toEqual(png);
   expect(routes).toHaveBeenCalledTimes(3);
   expect(maps).toHaveBeenCalledTimes(4);
+});
+
+const mapLimit = 2 * 1024 * 1024;
+
+it.each([
+  { length: mapLimit + 1, pulls: 0 },
+  { length: undefined, pulls: 2 },
+  { length: 1, pulls: 2 },
+])("cancels oversized maps before caching (length: $length)", async ({ length, pulls }) => {
+  const id = `oversize-${length}`;
+  const { maps } = stubMaps(id);
+  const headers = new Headers({ "Content-Type": "image/png" });
+  if (length !== undefined) headers.set("Content-Length", String(length));
+  const cancel = vi.fn();
+  let reads = 0;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        reads++;
+        if (reads === 1) controller.enqueue(png);
+        else if (reads === 2) controller.enqueue(new Uint8Array(mapLimit - png.length + 1));
+        else controller.close();
+      },
+      cancel,
+    },
+    { highWaterMark: 0 },
+  );
+  maps.mockReturnValueOnce(new Response(body, { headers }));
+  expect(await previewMap(id, plan)).toBeNull();
+  expect(reads).toBe(pulls);
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(await previewMap(id, plan)).toEqual(png);
+  expect(await previewMap(id, plan)).toEqual(png);
+  expect(maps).toHaveBeenCalledTimes(2);
+});
+
+it("accepts a map exactly at the 2 MiB limit", async () => {
+  const { maps } = stubMaps("map-limit-key");
+  // Insert a PNG text chunk before IEND to reach the limit without changing the pixels.
+  const text = Buffer.alloc(mapLimit - png.length, 0x20);
+  text.writeUInt32BE(text.length - 12);
+  text.write("tEXtComment\0", 4);
+  text.writeUInt32BE(crc32(text.subarray(4, -4)), text.length - 4);
+  const image = Buffer.concat([png.subarray(0, -12), text, png.subarray(-12)]);
+  const headers = { "Content-Type": "image/png", "Content-Length": String(image.length) };
+  maps.mockReturnValueOnce(new Response(image, { headers }));
+  expect((await previewMap("map-limit", plan))?.equals(image)).toBe(true);
 });
 
 it("limits repeated failed attempts and refreshes expired maps and routes", async () => {
