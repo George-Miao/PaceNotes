@@ -32,10 +32,10 @@ export function writePlan(
   document: Y.Doc,
   before: TripSnapshot,
   after: TripSnapshot,
-  added?: TripOption,
+  edit?: { added?: TripOption | undefined; movedId?: string | undefined },
 ) {
   if (after.choices !== before.choices) {
-    freezeAttachments(document, before, added);
+    freezeAttachments(document, before, edit?.added);
     writeChoices(document, after.choices ?? [], before.choices);
   }
   if (after.items !== before.items) {
@@ -43,7 +43,7 @@ export function writePlan(
       if (item !== before.items[id]) saveItem(document, item);
     }
   }
-  if (after.order !== before.order) writeOrder(document, after.order);
+  if (after.order !== before.order) writeOrder(document, after.order, edit?.movedId);
 }
 
 export function validatePlacements(snapshot: TripSnapshot, option: TripOption, itemId?: string) {
@@ -77,7 +77,7 @@ export function applyAlternativeChange(document: Y.Doc, change: AlternativeChang
         change.kind === "assign" ? (change.newId ?? change.itemId) : undefined,
       );
   }
-  document.transact(() => writePlan(document, before, after, added), "alternative");
+  document.transact(() => writePlan(document, before, after, { added }), "alternative");
 }
 
 export function editableRoute(document: Y.Doc, displayed?: OptionSelection, optionId?: string) {
