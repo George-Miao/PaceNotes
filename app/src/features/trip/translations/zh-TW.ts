@@ -304,7 +304,7 @@ export const zhTW: Messages = {
   metricUnits: "公制",
   imperialUnits: "英制",
   defaultTransport: "預設交通方式",
-  calendarDayStart: "行事曆日開始時間",
+  calendarDayStart: "行事曆起始時間",
   saveSettings: "儲存設定",
   discardTripSettings: "放棄未儲存的旅行設定嗎？",
   date: "日期",

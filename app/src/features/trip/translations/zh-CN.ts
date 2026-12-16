@@ -304,7 +304,7 @@ export const zhCN: Messages = {
   metricUnits: "公制",
   imperialUnits: "英制",
   defaultTransport: "默认交通方式",
-  calendarDayStart: "日历日开始时间",
+  calendarDayStart: "日历起始时间",
   saveSettings: "保存设置",
   discardTripSettings: "放弃未保存的旅行设置吗？",
   date: "日期",
