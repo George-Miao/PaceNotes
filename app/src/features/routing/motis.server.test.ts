@@ -10,7 +10,7 @@ const routeRequest: MotisRouteBatch["routes"][number] = {
 };
 const batch: MotisRouteBatch = { routes: [routeRequest] };
 
-function validPlan() {
+function validPlan(legGeometry = { points: "_}rtE_e~vXowHowHowHowH", precision: 5, length: 3 }) {
   return Response.json({
     itineraries: [
       {
@@ -22,11 +22,7 @@ function validPlan() {
             endTime: "2027-04-10T00:15:00Z",
             duration: 900,
             distance: 12_300,
-            legGeometry: {
-              points: "_}rtE_e~vXowHowHowHowH",
-              precision: 5,
-              length: 3,
-            },
+            legGeometry,
           },
         ],
       },
@@ -167,41 +163,49 @@ describe("MOTIS route adapter", () => {
     expect(route.geometryQuality).toBe("approximate");
   });
 
-  it("falls back when MOTIS returns invalid geometry metadata", async () => {
-    process.env.MOTIS_URL = "http://motis.test:8080";
+  it.each([
+    ["too few points", "_p~iF~ps|U_ulLnnqC_mqNvxq`@", 5, 4],
+    ["too many points", "????", 5, 1],
+    ["truncated longitude", "?_", 5, 1],
+    ["invalid character", ">?", 5, 1],
+    ["overlong delta", "_________??", 10, 1],
+    ["invalid latitude", "uD?", 0, 1],
+    ["invalid longitude", "?iJ", 0, 1],
+  ] as const)("falls back only for the route with %s", async (_, points, precision, length) => {
+    vi.stubEnv("MOTIS_URL", "http://motis.test:8080");
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        Response.json({
-          itineraries: [
-            {
-              duration: 900,
-              legs: [
-                {
-                  mode: "RAIL",
-                  startTime: "2027-04-10T00:00:00Z",
-                  endTime: "2027-04-10T00:15:00Z",
-                  duration: 900,
-                  legGeometry: {
-                    points: "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
-                    precision: 5,
-                    length: 4,
-                  },
-                },
-              ],
-            },
-          ],
-        }),
-      ),
+      vi
+        .fn(async () => validPlan())
+        .mockResolvedValueOnce(validPlan({ points, precision, length })),
     );
 
-    expect(await computeMotisRoutes(batch)).toEqual({
-      routes: [{ id: "tokyo", state: "fallback" }],
+    const { routes } = await computeMotisRoutes({
+      routes: [routeRequest, { ...routeRequest, id: "next" }],
     });
+    expect(routes).toMatchObject([
+      { id: "tokyo", state: "fallback" },
+      { id: "next", state: "ready" },
+    ]);
   });
 });
 
 describe("MOTIS encoded geometry", () => {
+  it("preserves large longitude deltas across the date line", () => {
+    expect(decodePolyline("m_t||Sar`yhrAL~qi`r}D", 7)).toEqual([
+      { lat: 35.1234567, lng: 139.7654321, altitude: 0 },
+      { lat: 35.123456, lng: -179.9999999, altitude: 0 },
+    ]);
+  });
+
+  it("retains all ten decimals and the full width of a signed delta", () => {
+    expect(decodePolyline("}~rwdkks@__gpjwwgB|~fpjwwgB~~navoppE__swdkks@__gpjwwgB", 10)).toEqual([
+      { lat: 89.9999999999, lng: 180, altitude: 0 },
+      { lat: -90, lng: -180, altitude: 0 },
+      { lat: 0, lng: 0, altitude: 0 },
+    ]);
+  });
+
   it("decodes the response precision into provider-neutral map points", () => {
     expect(decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@", 5)).toEqual([
       { lat: 38.5, lng: -120.2, altitude: 0 },
