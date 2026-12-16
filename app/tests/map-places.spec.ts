@@ -176,6 +176,50 @@ test("map search stays on the map and the itinerary starts below the date tabs",
     await itinerary.click();
     await expect(page.locator(".planner-body")).toHaveClass(/view-split/);
     await expect(itinerary).toHaveAttribute("aria-pressed", "true");
+
+    await search.click();
+    const picker = mapPanel.locator("gmp-place-autocomplete");
+    await picker.evaluate((element) => {
+      // Google draws predictions below the input without increasing the host's height.
+      const root = element.attachShadow({ mode: "open" });
+      const input = document.createElement("input");
+      input.style.height = "48px";
+      const popup = document.createElement("div");
+      popup.style.height = "0";
+      const predictions = document.createElement("div");
+      predictions.part.add("prediction-list");
+      for (let i = 1; i <= 5; i++) {
+        const result = document.createElement("button");
+        result.textContent = `Museum ${i}`;
+        result.style.cssText = "display: block; height: 52px";
+        result.onclick = () => {
+          element.dispatchEvent(
+            Object.assign(new Event("gmp-select"), {
+              placePrediction: {
+                toPlace: () => ({
+                  id: `museum-${i}`,
+                  displayName: result.textContent,
+                  location: { lat: () => 36, lng: () => 140 },
+                  fetchFields: async () => {},
+                }),
+              },
+            }),
+          );
+        };
+        predictions.append(result);
+      }
+      popup.append(predictions);
+      root.append(input, popup);
+    });
+    const results = picker.getByRole("button");
+    await expect(results.first()).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 490, height: 470 });
+    await results.last().scrollIntoViewIfNeeded();
+    await expect(results.last()).toBeInViewport({ ratio: 1 });
+    await expect(picker.locator("input")).toBeInViewport({ ratio: 1 });
+    await results.last().click();
+    await expect(picker).toHaveCount(0);
+    await expect(page.locator(".itinerary-entry")).toContainText("Museum 5");
   } finally {
     try {
       await page.goto("/");

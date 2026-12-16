@@ -331,19 +331,39 @@
     width: min(26rem, calc(100% - 2 * var(--space-3)));
     height: calc(100% - 2 * var(--space-3));
     grid-template-rows: auto minmax(0, 1fr);
+    row-gap: var(--space-2);
     justify-items: end;
     pointer-events: none;
   }
-  .map-search-tools > * {
+  .map-search-tools > button,
+  .map-global-search .place-search {
     pointer-events: auto;
   }
   .map-global-search {
+    container-type: size;
     width: 100%;
-    max-height: 100%;
-    align-self: start;
     overflow: auto;
-    margin-top: var(--space-2);
-    box-shadow: var(--shadow);
+  }
+  .map-global-search .google-place-picker::part(prediction-list) {
+    /* Reserve the search heading and input; scroll only the suggestions. */
+    max-height: max(4rem, 100cqh - 8rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .map-global-search .google-place-picker::part(prediction-item-selected) {
+    /* Arrow keys change the active prediction without moving DOM focus. */
+    position: sticky;
+    z-index: 1;
+    inset-block: 0;
+  }
+  @container (height < 16rem) {
+    .map-global-search .place-search .section-heading,
+    .map-global-search .place-picker .field-label {
+      display: none;
+    }
+    .map-global-search .google-place-picker::part(prediction-list) {
+      max-height: max(4rem, 100cqh - 4.5rem);
+    }
   }
   .view-map .planner-panel {
     display: none;

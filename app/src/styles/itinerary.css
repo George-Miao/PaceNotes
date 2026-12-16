@@ -84,6 +84,7 @@
   }
   .map-global-search .place-search {
     margin-bottom: 0;
+    box-shadow: var(--shadow);
   }
   .google-place-details {
     display: block;
