@@ -14,6 +14,10 @@ The itinerary, calendar, and Google Maps export use the route on your screen. On
 
 **Compare routes** includes the choices inside each option and keeps unrelated choices fixed. Its map uses a different color for each route. Routes that follow the same path share a line. If a travel time is unavailable, treat it as unknown, not zero. Switching routes does not move fixed appointments to resolve a conflict.
 
+**Open this day in Google Maps** sends the day's places in order, skipping entries without a location. You need at least two distinct places. If the route has gaps or mixes travel modes, Google Maps chooses the mode.
+
+Up to 11 stops open in one link. For longer days, choose a numbered section. Each starts where the previous one ends. [Google Maps in mobile browsers](https://developers.google.com/maps/documentation/urls/get-started#directions-action) may skip intermediate stops on routes with more than five stops.
+
 ## Setup and operation
 
 Google supplies all routes by default. To try MOTIS first for public transport when both places have the Google country code `JP`, set `MOTIS_URL` on the server. If MOTIS is unavailable, finds no route, or returns invalid data, PaceNotes falls back to Google.

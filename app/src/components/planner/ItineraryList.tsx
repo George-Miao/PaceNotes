@@ -473,7 +473,7 @@ function TransportLeg(
     );
   }
   const { leg, onTravelMode, distanceUnit, motionStyle } = props;
-  const routeUrl = googleMapsRouteUrl([leg.from, leg.to], leg.mode);
+  const routeUrl = googleMapsRouteUrl(leg.from, leg.to, leg.mode);
   const duration =
     leg.durationMinutes === null
       ? text("routeUnavailable")
@@ -494,17 +494,15 @@ function TransportLeg(
             ]
               .filter(Boolean)
               .join(" - ")}`}
-        {routeUrl ? (
-          <a
-            className="icon-button leg-export"
-            href={routeUrl}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={text("openLegGoogleMaps")}
-          >
-            <Icon icon={routeIcon} />
-          </a>
-        ) : null}
+        <a
+          className="icon-button leg-export"
+          href={routeUrl}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={text("openLegGoogleMaps")}
+        >
+          <Icon icon={routeIcon} />
+        </a>
       </span>
       <Suspense fallback={<i className="leg-mode-placeholder" aria-hidden="true" />}>
         <TravelModeDropdown

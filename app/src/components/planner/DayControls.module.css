@@ -27,7 +27,9 @@
     display: grid;
     min-width: 10rem;
     margin: 0;
-    overflow: hidden;
+    max-height: var(--available-height);
+    max-width: min(24rem, var(--available-width));
+    overflow-y: auto;
     padding: var(--space-1);
     border: var(--line) solid var(--border-strong);
     border-radius: var(--radius-s);
@@ -35,7 +37,7 @@
     box-shadow: var(--shadow-panel);
   }
 
-  .menu button {
+  .menu :is(button, a) {
     display: flex;
     min-height: 2rem;
     align-items: center;
@@ -51,8 +53,14 @@
     text-align: left;
   }
 
-  .menu button:hover,
-  .menu button[data-highlighted] {
+  .menu a {
+    padding-block: var(--space-2);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .menu :is(button, a):hover,
+  .menu [data-highlighted] {
     background: var(--muted-surface);
   }
 

@@ -88,6 +88,15 @@ test("transport endpoints connect to adjacent itinerary places", async ({ page }
     await expect(unit("Arriving train").locator(".transport-leg")).toHaveCount(0);
     await expect(unit("After one-sided transport").locator(".transport-leg")).toBeVisible();
 
+    const dayLink = page.getByRole("link", { name: "Open this day in Google Maps" });
+    await expect(dayLink).toHaveAttribute("href", /destination_place_id=after-one-sided-transport/);
+    const { searchParams } = new URL((await dayLink.getAttribute("href")) ?? "");
+    expect(searchParams.get("origin_place_id")).toBe("before-transport");
+    expect(searchParams.get("waypoint_place_ids")).toBe(
+      "transport-from|transport-to|after-transport|second-transport-from|between-transports|second-transport-to",
+    );
+    expect(searchParams.has("travelmode")).toBe(false);
+
     if (testInfo.project.name !== "mobile") {
       // Keep the last drop target outside the sheet's auto-scroll zone.
       await page.setViewportSize({ width: 1280, height: 960 });

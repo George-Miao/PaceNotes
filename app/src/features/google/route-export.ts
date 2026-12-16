@@ -1,64 +1,66 @@
-import type { MapStop, RouteLeg } from "~/features/routing/route-legs";
+import type { MapStop, RoutePoint } from "~/features/routing/model";
 import type { TravelMode } from "~/features/trip/model";
 
-export type DayRouteExportReason =
-  | "not-enough-places"
-  | "open-gap"
-  | "mixed-modes"
-  | "routes-unavailable";
+// Google Maps accepts nine waypoints between the origin and destination.
+const maxLegsPerLink = 10;
 
-export type DayRouteExport =
-  | { url: string; reason: null }
-  | { url: null; reason: DayRouteExportReason };
+export function googleMapsDayLinks(stops: readonly MapStop[]) {
+  const links: { url: string; from: string; to: string }[] = [];
+  let origin = stops[0];
+  if (!origin) return links;
 
-type RoutePoint = Pick<MapStop, "placeId" | "latitude" | "longitude">;
+  // Merge adjacent visits to the same place, but keep later returns (e.g. to a hotel).
+  const points = stops.filter((stop, index) => stop.placeId !== stops[index - 1]?.placeId);
+  const mode = points[1]?.travelMode;
+  const singleMode = points.every(
+    (stop, index) => index === 0 || (!stop.breakBefore && stop.travelMode === mode),
+  );
+  let start = 0;
+  while (start < points.length - 1) {
+    const end = Math.min(start + maxLegsPerLink, points.length - 1);
+    const destination = points[end];
+    if (!destination) break;
+    links.push({
+      url: googleMapsRouteUrl(
+        origin,
+        destination,
+        singleMode ? mode : undefined,
+        points.slice(start + 1, end),
+      ),
+      from: origin.label,
+      to: destination.label,
+    });
+    origin = destination;
+    start = end;
+  }
+  return links;
+}
 
-export function googleMapsRouteUrl(stops: readonly RoutePoint[], mode: TravelMode): string | null {
-  const origin = stops[0];
-  const destination = stops.at(-1);
-  if (!origin || !destination || stops.length < 2) return null;
-
+export function googleMapsRouteUrl(
+  origin: RoutePoint,
+  destination: RoutePoint,
+  mode?: TravelMode,
+  waypoints?: readonly RoutePoint[],
+): string {
   const parameters = new URLSearchParams({
     api: "1",
     origin: coordinates(origin),
     origin_place_id: origin.placeId,
     destination: coordinates(destination),
     destination_place_id: destination.placeId,
-    travelmode: mode.toLowerCase(),
   });
-  const waypoints = stops.slice(1, -1);
-  if (waypoints.length > 0) {
+  if (mode) parameters.set("travelmode", mode.toLowerCase());
+  if (waypoints?.length) {
     parameters.set("waypoints", waypoints.map(coordinates).join("|"));
     parameters.set("waypoint_place_ids", waypoints.map((stop) => stop.placeId).join("|"));
   }
-  return `https://www.google.com/maps/dir/?${parameters.toString()}`;
-}
+  const base = "https://www.google.com/maps/dir/?";
+  const url = base + parameters.toString();
+  if (url.length <= 2048) return url;
 
-export function buildDayRouteExport(
-  stops: readonly MapStop[],
-  legs: readonly RouteLeg[],
-): DayRouteExport {
-  if (stops.length < 2) return { url: null, reason: "not-enough-places" };
-  if (stops.slice(1).some((stop, index) => stop.placeId === stops[index]?.placeId)) {
-    return { url: null, reason: "open-gap" };
-  }
-  if (stops.slice(1).some((stop) => stop.breakBefore)) return { url: null, reason: "open-gap" };
-  const routeLegs = stops.slice(1).map((stop, index) => {
-    const from = stops[index];
-    return from ? legs.find((leg) => leg.fromId === from.id && leg.toId === stop.id) : undefined;
-  });
-  if (routeLegs.some((leg) => !leg)) return { url: null, reason: "open-gap" };
-  const availableLegs = routeLegs.filter((leg): leg is RouteLeg => Boolean(leg));
-  if (availableLegs.some((leg) => leg.state !== "ready" && leg.state !== "stale")) {
-    return { url: null, reason: "routes-unavailable" };
-  }
-  const mode = availableLegs[0]?.mode;
-  if (!mode) return { url: null, reason: "routes-unavailable" };
-  if (availableLegs.some((leg) => leg.mode !== mode)) {
-    return { url: null, reason: "mixed-modes" };
-  }
-  const url = googleMapsRouteUrl(stops, mode);
-  return url ? { url, reason: null } : { url: null, reason: "not-enough-places" };
+  // Long place IDs can exceed Maps' URL limit. Keep all waypoint coordinates.
+  parameters.delete("waypoint_place_ids");
+  return base + parameters.toString();
 }
 
 function coordinates(point: RoutePoint): string {

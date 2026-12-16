@@ -3,19 +3,17 @@ import calendarIcon from "@iconify-icons/lucide/calendar";
 import calendarDeleteIcon from "@iconify-icons/lucide/calendar-x-2";
 import eyeIcon from "@iconify-icons/lucide/eye";
 import plusIcon from "@iconify-icons/lucide/plus";
-import routeIcon from "@iconify-icons/lucide/route";
 import triangleAlertIcon from "@iconify-icons/lucide/triangle-alert";
 import { lazy, useMemo, useState } from "react";
 import { selectorsForDay } from "~/components/alternatives/useAlternatives";
 import { addTripDay, deleteTripDay, updateTripItem } from "~/features/collaboration/document";
-import { buildDayRouteExport, type DayRouteExportReason } from "~/features/google/route-export";
-import type { MapStop, RouteLeg } from "~/features/routing/route-legs";
+import type { RouteLeg } from "~/features/routing/route-legs";
 import { rangeImpact } from "~/features/trip/alternatives";
-import { createTripText, useUiLanguage } from "~/features/trip/language";
-import type { TravelMode, TripItem, TripLanguage } from "~/features/trip/model";
+import { useUiLanguage } from "~/features/trip/language";
+import type { TravelMode, TripItem } from "~/features/trip/model";
 import type { PlannerCreation } from "./creation";
-import { DayAddControl } from "./DayAddControl";
-import { DayLabel } from "./DayLabel";
+import { DayAddControl, DayRouteControl } from "./DayControls";
+import { DayLabel, InboxLabel } from "./DayLabel";
 import type { PlannerEditor } from "./editor";
 import { ItineraryDay } from "./ItineraryDay";
 import type { PlannerAlternatives } from "./usePlannerAlternatives";
@@ -26,7 +24,6 @@ import type { PlannerNavigation } from "./usePlannerView";
 
 const noWarnings = new Map<string, string[]>();
 const emptyLegs: RouteLeg[] = [];
-const emptyStops: MapStop[] = [];
 
 // Calendar and expense links do not need the itinerary drag and drop runtime.
 const ItineraryDragArea = lazy(() =>
@@ -152,10 +149,7 @@ export function PlannerItinerary({
           const itemCount =
             plan.items.length + new Set([...plan.start, ...plan.end].map((item) => item.id)).size;
           const dayLegs = routeLegs.get(plan.day.id) ?? emptyLegs;
-          const dayRoute = buildDayRouteExport(
-            routeData.exportStops.get(plan.day.id) ?? emptyStops,
-            dayLegs,
-          );
+          const dayStops = routeData.exportStops.get(plan.day.id);
           return (
             <ItineraryDay
               key={plan.day.id}
@@ -196,34 +190,12 @@ export function PlannerItinerary({
                         className="icon-button day-map-focus"
                         aria-label={text("showDayRouteOnMap", { date: dateLabel })}
                         title={text("showDayRouteOnMap", { date: dateLabel })}
-                        disabled={(routeData.exportStops.get(plan.day.id)?.length ?? 0) === 0}
+                        disabled={!dayStops?.length}
                         onClick={() => focusDayRoute(plan.day.id)}
                       >
                         <Icon icon={eyeIcon} />
                       </button>
-                      {dayRoute.url ? (
-                        <a
-                          className="icon-button day-route-export"
-                          href={dayRoute.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={text("openDayGoogleMaps")}
-                        >
-                          <Icon icon={routeIcon} />
-                        </a>
-                      ) : (
-                        <button
-                          type="button"
-                          className="icon-button day-route-export"
-                          aria-disabled="true"
-                          aria-label={dayRouteDisabledText(
-                            uiLanguage,
-                            dayRoute.reason ?? "routes-unavailable",
-                          )}
-                        >
-                          <Icon icon={routeIcon} />
-                        </button>
-                      )}
+                      <DayRouteControl stops={dayStops} />
                       {dayIndex === 0 ? (
                         <button
                           type="button"
@@ -384,7 +356,7 @@ export function PlannerItinerary({
           onClick={() => setInboxOpen((value) => !value)}
           aria-expanded={inboxOpen}
         >
-          <span>{text("placesToVisit")}</span>
+          <InboxLabel />
           <b>{inboxItems.length}</b>
         </button>
         {inboxOpen ? (
@@ -403,12 +375,4 @@ export function PlannerItinerary({
       </section>
     </ItineraryDragArea>
   );
-}
-
-function dayRouteDisabledText(language: TripLanguage, reason: DayRouteExportReason): string {
-  const text = createTripText(language);
-  if (reason === "not-enough-places") return text("dayRouteFewPlaces");
-  if (reason === "open-gap") return text("dayRouteGap");
-  if (reason === "mixed-modes") return text("dayRouteMixedModes");
-  return text("dayRouteUnavailable");
 }
