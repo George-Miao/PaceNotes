@@ -44,6 +44,27 @@ describe("calendar layout", () => {
     expect(day?.segments.find((segment) => segment.item.id === "untimed")?.provisional).toBe(true);
   });
 
+  it("keeps the 08:00 default for flexible stops when the planning day starts earlier", () => {
+    const flexible = place("flexible", firstDay, null, 120);
+
+    const [day] = buildCalendarLayout(days, [flexible], new Map(), 7);
+
+    expect(day?.segments).toMatchObject([{ startMinute: 60, endMinute: 180, provisional: true }]);
+  });
+
+  it("starts flexible stops at a late day boundary without moving explicit morning times", () => {
+    const flexible = place("flexible", firstDay, null, 120);
+    const timed = place("timed", firstDay, "08:00");
+
+    const [day] = buildCalendarLayout(days, [flexible, timed], new Map(), 9);
+
+    expect(day?.segments).toMatchObject([
+      { item: { id: flexible.id }, startMinute: 0, endMinute: 120, provisional: true },
+      { item: { id: timed.id }, startMinute: 1380, endMinute: 1440, provisional: false },
+    ]);
+    expect(day?.overflow).toEqual([]);
+  });
+
   it("places a flexible transport after the prior ordered item", () => {
     const fixed = place("fixed", firstDay, "15:10");
     const flexible = itemForCreate("transport", firstDay, {

@@ -93,6 +93,8 @@ export function buildCalendarLayout<T extends ItineraryItem = TripItem>(
   const overflowByDay = dayLists<T>(days);
   const notesByDay = buildNoteGroups(days, orderedItems);
   const staysByDay = buildCalendarStays(days, orderedItems, calendarStartHour);
+  // The 08:00 default is a floor, not a scheduled time that rolls into the next morning.
+  const flexibleStartMinute = Math.max(0, 8 - calendarStartHour) * 60;
 
   for (const item of orderedItems) {
     if (!item.dayId || item.type === "note" || item.type === "lodging") continue;
@@ -124,7 +126,7 @@ export function buildCalendarLayout<T extends ItineraryItem = TripItem>(
     const start = firstOpenMinute(
       daySegments,
       Math.max(
-        calendarMinuteForTime("08:00", calendarStartHour),
+        flexibleStartMinute,
         orderedFloor,
         lodgingFloor,
         incomingRouteArrivalMinute(item, index, dayIndex, segmentsByDay, staysByDay, legsByDay),
