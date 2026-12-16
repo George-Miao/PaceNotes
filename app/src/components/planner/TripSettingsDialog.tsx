@@ -217,7 +217,7 @@ export function TripSettingsDialog({
             </span>
           ) : null}
         </label>
-        <div className="settings-language-row">
+        <div className={styles.preferences}>
           <div className="field">
             <span>{text("uiLanguage")}</span>
             <Dropdown
@@ -252,53 +252,53 @@ export function TripSettingsDialog({
               onChange={(value) => edit("tripLanguage", value ? (value as TripLanguage) : null)}
             />
           </div>
-        </div>
-        <div className="field">
-          <span>{text("distanceUnits")}</span>
-          <Dropdown
-            label={text("distanceUnits")}
-            value={draft.distanceUnit}
-            options={distanceUnits.map((unit) => ({
-              value: unit,
-              label: text(unit === "metric" ? "metricUnits" : "imperialUnits"),
-            }))}
-            onChange={(value) => edit("distanceUnit", value as DistanceUnit)}
-          />
-        </div>
-        <div className="field">
-          <span>{text("defaultTransport")}</span>
-          <Dropdown
-            label={text("defaultTransport")}
-            value={draft.defaultTravelMode}
-            options={travelModes.map((mode) => ({
-              value: mode,
-              label: travelModeLabel(language, mode),
-              icon: <Icon icon={iconForTravelMode(mode)} />,
-            }))}
-            onChange={(value) => edit("defaultTravelMode", value as TravelMode)}
-          />
-        </div>
-        <div className="field">
-          <span>{text("calendarDayStart")}</span>
-          <Dropdown
-            label={text("calendarDayStart")}
-            value={String(draft.calendarStartHour)}
-            options={calendarStartHourOptions.map((hour) => ({
-              value: String(hour),
-              label: `${String(hour).padStart(2, "0")}:00`,
-            }))}
-            onChange={(value) => edit("calendarStartHour", Number(value) as CalendarStartHour)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="trip-currency">{text("tripCurrency")}</label>
-          <CurrencyDropdown
-            id="trip-currency"
-            label={text("tripCurrency")}
-            value={nextCurrency}
-            placeholder={text("settingsChooseCurrency")}
-            onChange={(value) => edit("currency", value)}
-          />
+          <div className="field">
+            <span>{text("distanceUnits")}</span>
+            <Dropdown
+              label={text("distanceUnits")}
+              value={draft.distanceUnit}
+              options={distanceUnits.map((unit) => ({
+                value: unit,
+                label: text(unit === "metric" ? "metricUnits" : "imperialUnits"),
+              }))}
+              onChange={(value) => edit("distanceUnit", value as DistanceUnit)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="trip-currency">{text("tripCurrency")}</label>
+            <CurrencyDropdown
+              id="trip-currency"
+              label={text("tripCurrency")}
+              value={nextCurrency}
+              placeholder={text("settingsChooseCurrency")}
+              onChange={(value) => edit("currency", value)}
+            />
+          </div>
+          <div className="field">
+            <span>{text("defaultTransport")}</span>
+            <Dropdown
+              label={text("defaultTransport")}
+              value={draft.defaultTravelMode}
+              options={travelModes.map((mode) => ({
+                value: mode,
+                label: travelModeLabel(language, mode),
+                icon: <Icon icon={iconForTravelMode(mode)} />,
+              }))}
+              onChange={(value) => edit("defaultTravelMode", value as TravelMode)}
+            />
+          </div>
+          <div className="field">
+            <span>{text("calendarDayStart")}</span>
+            <Dropdown
+              label={text("calendarDayStart")}
+              value={String(draft.calendarStartHour)}
+              options={calendarStartHourOptions.map((hour) => ({
+                value: String(hour),
+                label: `${String(hour).padStart(2, "0")}:00`,
+              }))}
+              onChange={(value) => edit("calendarStartHour", Number(value) as CalendarStartHour)}
+            />
+          </div>
         </div>
         {publicViewTripId ? (
           <PublicItinerarySetting
