@@ -76,6 +76,14 @@ test("navbar centers view controls and keeps each view mode available", async ({
     await map.click();
     await expect(mapPanel).toBeHidden();
     await expect(itinerary).toBeVisible();
+    await expect(page.getByRole("button", { name: "Hide itinerary", exact: true })).toBeHidden();
+    await expect(itinerary).toHaveCSS("border-top-width", "0px");
+    await expect(map).toHaveAttribute("aria-pressed", "false");
+
+    const expenses = page.getByRole("button", { name: "Expenses", exact: true });
+    await expenses.click();
+    await expect(page.getByRole("heading", { name: "Expenses", exact: true })).toBeVisible();
+    await expect(mapPanel).toBeHidden();
     await expect(map).toHaveAttribute("aria-pressed", "false");
 
     await map.focus();

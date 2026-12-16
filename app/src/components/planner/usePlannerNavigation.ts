@@ -200,8 +200,7 @@ export function usePlannerNavigation({
         serial: (request?.serial ?? 0) + 1,
       }));
     }
-    if (view === "map" || (content === "expenses" && plannerContent !== "expenses"))
-      setView("split");
+    if (view === "map") setView("split");
     setPlannerContent(content);
     if (plannerContent !== "itinerary" && content === "itinerary" && selectedDay) {
       pendingJump.current = selectedDay;

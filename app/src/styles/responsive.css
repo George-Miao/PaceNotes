@@ -210,6 +210,7 @@
     .view-list .planner-panel {
       position: relative;
       height: 100%;
+      border-top: 0;
       border-radius: 0;
       box-shadow: none;
     }
@@ -226,14 +227,17 @@
     .has-item-editor.view-split .map-panel {
       height: max(0px, calc(100% - var(--sheet-height)));
     }
-    .mobile-sheet-handle {
+    .view-split {
+      --sheet-handle-height: 1.5rem;
+    }
+    .view-split .mobile-sheet-handle {
       position: absolute;
       z-index: 13;
       top: 0;
       left: 0;
       display: grid;
       width: 100%;
-      height: 1.5rem;
+      height: var(--sheet-handle-height);
       place-items: center;
       padding: 0;
       border: 0;
@@ -241,14 +245,14 @@
       cursor: ns-resize;
       touch-action: none;
     }
-    .mobile-sheet-handle span {
+    .view-split .mobile-sheet-handle span {
       width: 2.5rem;
       height: 0.2rem;
       border-radius: 999px;
       background: var(--border-strong);
     }
-    .planner-days {
-      padding-top: 1.5rem;
+    .view-split .planner-days {
+      padding-top: var(--sheet-handle-height);
     }
     @media (max-width: 30rem) {
       .day-heading {
