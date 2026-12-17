@@ -10,10 +10,17 @@ import type { LayerState } from "./Layer";
 import styles from "./Layer.module.css";
 import { useRestaurantMarkers } from "./useRestaurantMarkers";
 
-export default function LayerTools({ runtime, gohan, pins, filters, setFilters }: LayerState) {
+export default function LayerTools({
+  runtime,
+  details,
+  gohan,
+  pins,
+  filters,
+  setFilters,
+}: LayerState) {
   const text = useTripText();
   const { loading, error, refresh, catalog, connectable } = gohan;
-  const count = useRestaurantMarkers(runtime, pins, gohan.open);
+  const count = useRestaurantMarkers(runtime, pins, gohan.open, details);
   const message = error ? failureText(error, text) : null;
   const status = loading
     ? text("gohanBrowseLoading")

@@ -116,7 +116,10 @@ export async function mockGoogle(page: Page, cluster = false) {
       listeners = new Map<string, Set<(event?: MockMapEvent) => void>>();
       center: MockCenter;
       zoom: number;
-      constructor(host: HTMLElement, options: { center?: MockCenter; zoom?: number } = {}) {
+      constructor(
+        readonly host: HTMLElement,
+        options: { center?: MockCenter; zoom?: number } = {},
+      ) {
         const scope = globalThis as typeof globalThis & {
           __pacenotesMap?: MockMap;
           __pacenotesMapConstructions?: number;
@@ -177,6 +180,9 @@ export async function mockGoogle(page: Page, cluster = false) {
       }
       getCenter() {
         return { lat: () => this.center.lat, lng: () => this.center.lng };
+      }
+      getDiv() {
+        return this.host;
       }
       getBounds() {
         return {
@@ -326,7 +332,15 @@ export async function mockGoogle(page: Page, cluster = false) {
         return this.map;
       }
       getProjection() {
-        return null;
+        if (!(this.map instanceof MockMap)) return null;
+        const { clientWidth, clientHeight } = this.map.getDiv();
+        return {
+          // The fixture's bounds span the whole world.
+          fromLatLngToContainerPixel: ({ lat, lng }: MockCenter) => ({
+            x: ((lng + 180) / 360) * clientWidth,
+            y: ((90 - lat) / 180) * clientHeight,
+          }),
+        };
       }
       setMap(map: unknown) {
         if (this.map && !map) this.onRemove?.();

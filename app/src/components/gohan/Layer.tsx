@@ -12,13 +12,18 @@ const LayerTools = lazy(() => import("./LayerTools"));
 
 export type LayerState = {
   runtime: MapRuntime;
+  details: HTMLElement | null;
   gohan: GohanState;
   pins: RestaurantPins | null;
   filters: RestaurantFilter;
   setFilters: (filters: RestaurantFilter) => void;
 };
 
-export function useGohanLayer(runtime: MapRuntime | null, stops: MapStop[]): LayerState | null {
+export function useGohanLayer(
+  runtime: MapRuntime | null,
+  stops: MapStop[],
+  details: HTMLElement | null,
+): LayerState | null {
   const gohan = useGohan();
   const [filters, setFilters] = useState<RestaurantFilter>({});
   const catalog = gohan?.layerEnabled && runtime ? gohan.catalog : null;
@@ -37,7 +42,7 @@ export function useGohanLayer(runtime: MapRuntime | null, stops: MapStop[]): Lay
   );
   if (!runtime || !gohan) return null;
 
-  return { runtime, gohan, pins, filters, setFilters };
+  return { runtime, details, gohan, pins, filters, setFilters };
 }
 
 export function GohanLayer(layer: LayerState) {

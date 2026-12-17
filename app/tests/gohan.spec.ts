@@ -202,9 +202,42 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     await expect(layer).not.toBeChecked();
     await layer.check();
     await save.click();
+    const inView = (count: number) =>
+      expect(filters).toHaveAccessibleDescription(
+        count ? en.gohanLayerCount.replace("{count}", String(count)) : en.gohanLayerEmpty,
+      );
+    await inView(5);
+    await page.setViewportSize({ width: 412, height: 840 });
+    const handle = page.locator(".mobile-sheet-handle");
+    await expect(handle).toBeVisible();
+    const canvas = await page.locator(".map-canvas").boundingBox();
+    const grip = await handle.boundingBox();
+    if (!canvas || !grip) throw new Error("Missing map or sheet");
+    const dragTo = async (latitude: number) => {
+      const y = canvas.y + ((90 - latitude) / 180) * canvas.height;
+      await page.mouse.move(200, y);
+    };
+    await page.mouse.move(200, grip.y + grip.height / 2);
+    await page.mouse.down();
+    // The cafe is merged into a stop south of the other four restaurants.
+    await dragTo(37);
+    await inView(4);
+    await dragTo(42);
+    await inView(0);
+    await page.mouse.up();
+    await handle.press("Enter");
+    await inView(5);
+    await page.getByRole("button", { name: "Map location: Cafe" }).click();
+    await expect(details.getByRole("heading", { name: "港の喫茶店" })).toBeVisible();
+    await inView(0);
+    await details.getByRole("button", { name: en.closePlaceDetails }).click();
+    await inView(5);
+    await page.setViewportSize({ width: 1550, height: 1000 });
+    await page.getByRole("button", { name: en.showItinerary }).click();
     await filters.click();
     const query = page.getByRole("searchbox", { name: en.gohanBrowseQuery });
     await query.fill("煮干し");
+    await inView(1);
     await expect(page.getByRole("button", { name: /^Stop 1: Breakfast$/ })).toBeVisible();
     await query.clear();
     await page.keyboard.press("Escape");

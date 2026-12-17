@@ -103,7 +103,8 @@ export function TripMap({
     map.fitBounds(bounds, 56);
   });
 
-  const layer = useGohanLayer(comparing ? null : runtime, stops);
+  const [details, setDetails] = useState<HTMLDivElement | null>(null);
+  const layer = useGohanLayer(comparing ? null : runtime, stops, details);
   useMapMarkers({
     runtime,
     layer,
@@ -130,7 +131,6 @@ export function TripMap({
     camera.current.focused = true;
   }, [runtime, destination, camera]);
 
-  const [details, setDetails] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!runtime || !selectedId || (stacked && !details)) return;
     const transport = transports.find((item) => item.id === selectedId);

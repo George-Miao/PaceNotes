@@ -6,6 +6,7 @@ import { useTripText } from "~/features/trip/language";
 import styles from "./Layer.module.css";
 import { restaurantIcon, restaurantLabel } from "./marker";
 import type { RestaurantPins } from "./restaurant-pins";
+import { watchRestaurantViewport } from "./restaurant-viewport";
 
 type VisiblePin = {
   marker: google.maps.marker.AdvancedMarkerElement;
@@ -16,6 +17,7 @@ export function useRestaurantMarkers(
   runtime: MapRuntime,
   pins: RestaurantPins | null,
   open: (restaurant: Restaurant) => void,
+  details: HTMLElement | null,
 ) {
   const text = useTripText();
   const select = useEffectEvent(open);
@@ -71,11 +73,7 @@ export function useRestaurantMarkers(
         visible.delete(restaurant);
         changed = true;
       }
-      let merged = 0;
       if (bounds && pins) {
-        for (const stop of pins.badges.keys()) {
-          if (bounds.contains({ lat: stop.latitude, lng: stop.longitude })) merged++;
-        }
         for (const restaurant of pins.discoveries) {
           if (visible.has(restaurant)) continue;
           const { lat, lng } = restaurant;
@@ -105,12 +103,29 @@ export function useRestaurantMarkers(
         }
       }
       if (changed) clusterer.render();
-      setCount(visible.size + merged);
     };
     update();
+    if (!pins) {
+      setCount(0);
+      return;
+    }
     const listener = map.addListener("idle", update);
-    return () => listener.remove();
-  }, [runtime, pins, text]);
+    // Moving a sheet changes the count, not the markers or their clusters.
+    const unwatch = watchRestaurantViewport(map, clusterer, details, (inView) => {
+      let total = 0;
+      for (const { lat, lng } of visible.keys()) {
+        if (inView(lat, lng)) total++;
+      }
+      for (const stop of pins.badges.keys()) {
+        if (inView(stop.latitude, stop.longitude)) total++;
+      }
+      setCount(total);
+    });
+    return () => {
+      listener.remove();
+      unwatch();
+    };
+  }, [runtime, pins, details, text]);
 
   return count;
 }
