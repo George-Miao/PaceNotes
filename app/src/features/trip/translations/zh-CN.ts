@@ -257,7 +257,6 @@ export const zhCN: Messages = {
   alternativeSchedule: "日程：{option}",
   alternativeFailure: "无法应用此更改。请检查选项后重试。",
   alternativeDayOnly: "仅限“{option}”",
-  alternativeAll: "所有选项",
   alternativeReservationTime: "改为预订前，请为所有关联选项设置时间。",
   alternativeLimit: "此行程已有 500 个项目。请先删除一个项目再创建副本。",
   alternativeManage: "管理选项",

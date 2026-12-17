@@ -259,7 +259,6 @@ export const en = {
   alternativeSchedule: "Schedule: {option}",
   alternativeFailure: "Could not apply this change. Check the options and try again.",
   alternativeDayOnly: "Only in {option}",
-  alternativeAll: "All options",
   alternativeReservationTime:
     "Set a time in each linked option before you make this a reservation.",
   alternativeLimit: "This trip already has 500 items. Remove an item before you make a copy.",

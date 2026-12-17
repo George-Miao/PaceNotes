@@ -257,7 +257,6 @@ export const zhTW: Messages = {
   alternativeSchedule: "時程：{option}",
   alternativeFailure: "無法套用這項變更。請檢查選項後再試一次。",
   alternativeDayOnly: "僅限「{option}」",
-  alternativeAll: "所有選項",
   alternativeReservationTime: "改為預訂前，請為所有關聯選項設定時間。",
   alternativeLimit: "此行程已有 500 個項目。請先刪除一個項目再建立副本。",
   alternativeManage: "管理選項",

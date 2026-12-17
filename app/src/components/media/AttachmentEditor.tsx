@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
-import uploadIcon from "@iconify-icons/lucide/upload";
+import paperclipIcon from "@iconify-icons/lucide/paperclip";
 import { useRef, useState } from "react";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
@@ -10,6 +10,7 @@ import { updateEntryMedia } from "~/features/media/media.functions";
 import { type EntryMedia, maxAttachments } from "~/features/media/model";
 import { useTripText } from "~/features/trip/language";
 import { EntryAttachments } from "./EntryAttachments";
+import styles from "./EntryAttachments.module.css";
 
 type Failure = "mediaFailed" | "mediaTooLarge" | "mediaLimit" | "mediaStorageFull";
 
@@ -60,36 +61,33 @@ export function AttachmentEditor({ itemId }: { itemId: string }) {
   }
 
   return (
-    <section className="field" aria-label={text("mediaAttachments")}>
-      <div className="field-line">
-        <span>{text("mediaAttachments")}</span>
-        {uploadsEnabled && (
-          <>
-            <input
-              type="file"
-              multiple
-              hidden
-              ref={input}
-              aria-label={text("mediaUploadFile")}
-              onChange={(event) => {
-                const files = Array.from(event.currentTarget.files ?? []);
-                event.currentTarget.value = "";
-                if (files.length) void upload(files);
-              }}
-            />
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => input.current?.click()}
-              disabled={operation !== null || full}
-            >
-              <Icon icon={uploadIcon} aria-hidden="true" />
-              {text(operation === "upload" ? "mediaBusy" : "mediaUploadFile")}
-            </button>
-          </>
-        )}
-      </div>
+    <section className={styles.attachments} aria-label={text("mediaAttachments")}>
       <EntryAttachments itemId={itemId} onDelete={setPending} disabled={operation !== null} />
+      {uploadsEnabled && (
+        <>
+          <input
+            type="file"
+            multiple
+            hidden
+            ref={input}
+            aria-label={text("mediaUploadFile")}
+            onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+              if (files.length) void upload(files);
+            }}
+          />
+          <button
+            type="button"
+            className={`text-button ${styles.upload}`}
+            onClick={() => input.current?.click()}
+            disabled={operation !== null || full}
+          >
+            <Icon icon={paperclipIcon} aria-hidden="true" />
+            {text(operation === "upload" ? "mediaBusy" : "mediaUploadFile")}
+          </button>
+        </>
+      )}
       {error || full ? (
         <p className="field-error" role="alert">
           {text(error ?? "mediaLimit")}

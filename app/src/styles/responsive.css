@@ -238,13 +238,6 @@
     .transport-leg {
       grid-template-columns: 1.5rem minmax(0, 1fr) auto;
     }
-    .editor-grid,
-    .field-group {
-      grid-template-columns: 1fr;
-    }
-    .field-wide {
-      grid-column: auto;
-    }
     .update-toast {
       right: var(--space-2);
       bottom: var(--space-2);

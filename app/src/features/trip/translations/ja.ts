@@ -265,7 +265,6 @@ export const ja: Messages = {
   alternativeSchedule: "スケジュール：{option}",
   alternativeFailure: "変更を適用できませんでした。選択肢を確認して再度お試しください。",
   alternativeDayOnly: "「{option}」のみ",
-  alternativeAll: "すべての選択肢",
   alternativeReservationTime:
     "予約に変更する前に、リンクされたすべての選択肢で時刻を設定してください。",
   alternativeLimit:

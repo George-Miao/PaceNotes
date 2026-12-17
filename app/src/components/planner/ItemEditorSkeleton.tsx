@@ -28,34 +28,24 @@ export function ItemEditorSkeleton({ item }: { item: TripItem }) {
         {isTransport ? (
           <>
             <FieldSkeleton wide />
-            <FieldSkeleton />
-            <FieldSkeleton />
+            <FieldSkeleton wide />
+            <FieldSkeleton wide />
           </>
         ) : null}
-        {isTransport ? (
-          <>
+        {item.type !== "note" ? (
+          <div className={isLodging ? "field-group field-wide" : "field-group"}>
             <FieldSkeleton />
             <FieldSkeleton />
-          </>
-        ) : !isLodging ? (
-          <>
-            <FieldSkeleton />
-            <FieldSkeleton />
-          </>
+          </div>
         ) : null}
-        {isLodging ? (
-          <div className={`${styles.stayFields} field-wide`}>
+        <FieldSkeleton />
+        {item.type === "reservation" || isLodging ? (
+          <div className="field-group field-wide">
             <FieldSkeleton />
             <FieldSkeleton />
           </div>
         ) : null}
         <FieldSkeleton wide tall />
-        {item.type === "reservation" || isLodging ? (
-          <>
-            <FieldSkeleton />
-            <FieldSkeleton />
-          </>
-        ) : null}
       </div>
     </aside>
   );

@@ -95,6 +95,11 @@
 
 @media (max-width: 480px) {
   .control .currency {
-    width: 5.5rem;
+    width: 6.5rem;
+  }
+
+  .currency > button {
+    padding-inline: var(--space-1);
+    gap: var(--space-1);
   }
 }

@@ -273,7 +273,6 @@ export const de: Messages = {
   alternativeFailure:
     "Die Änderung konnte nicht übernommen werden. Prüfen Sie die Optionen und versuchen Sie es erneut.",
   alternativeDayOnly: "Nur in {option}",
-  alternativeAll: "Alle Optionen",
   alternativeReservationTime:
     "Lege in jeder verknüpften Option eine Uhrzeit fest, bevor du den Ort in eine Reservierung änderst.",
   alternativeLimit:

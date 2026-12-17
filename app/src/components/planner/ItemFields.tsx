@@ -12,7 +12,6 @@ import {
   transportModes,
 } from "~/features/trip/model";
 import { EditorPlaceField } from "./EditorPlaceField";
-import styles from "./ItemEditor.module.css";
 import { iconForTransportMode } from "./item-icon";
 
 const transportPrimaryTypes = {
@@ -123,7 +122,7 @@ export function LodgingFields({
   const text = useTripText();
   const lodging = value ?? lodgingForDates(days[0]?.date ?? "", days.at(-1)?.date ?? "");
   return (
-    <div className={`${styles.stayFields} field-wide`}>
+    <div className="field-group field-wide">
       {editDate && lodging.leaveTimes[editDate] ? (
         <label className="field field-wide">
           <span>{text("leaveAt")}</span>

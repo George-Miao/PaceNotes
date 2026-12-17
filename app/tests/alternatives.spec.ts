@@ -54,6 +54,13 @@ test("alternatives keep schedule edits local to the option and preserve another 
     await firstDay.getByRole("button", { name: "Station visit", exact: true }).click();
     const editor = page.locator(".item-editor");
     await expect(editor).toContainText("Details are shared across options.");
+    const scope = editor.getByRole("button", { name: "Schedule: Late" });
+    await scope.click();
+    const actions = page.getByRole("menu", { name: "Schedule: Late" });
+    await expect(actions.getByRole("menuitem", { name: "Remove from this option" })).toBeVisible();
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await actions.getByRole("menuitem", { name: "Delete everywhere" }).click();
+    await expect(editor.getByLabel("Start time")).toHaveValue("08:00");
     await editor.getByLabel("Start time").fill("09:30");
     await editor.locator("textarea").fill("Meet at the gate");
     await expect(firstDay.locator(".itinerary-entry time")).toHaveText("09:30");
@@ -356,6 +363,11 @@ test("alternatives compare nested routes and export only the displayed stops", a
     const exported = section.getByRole("link", { name: "Open this day in Google Maps" });
     await expect(exported).toHaveAttribute("href", /museum/);
     await expect(section.getByText("Station lunch")).toHaveCount(0);
+    await section.getByRole("button", { name: "Station", exact: true }).click();
+    const editor = section.locator(".item-editor");
+    await expect(editor).toBeVisible();
+    await expect(editor).not.toContainText("All options");
+    await editor.getByRole("button", { name: "Close editor" }).click();
     await section.getByRole("button", { name: "Outbound: Early" }).click();
     await page.getByRole("menuitem", { name: "Direct", exact: true }).click();
     await expect(section.getByRole("button", { name: "Meal: Eat here" })).toBeVisible();

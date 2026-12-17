@@ -1,5 +1,4 @@
-import { lazy, Suspense } from "react";
-import scopeStyles from "~/components/alternatives/EntryScope.module.css";
+import { type ComponentProps, Suspense, use, useDeferredValue } from "react";
 import { noChoices } from "~/components/alternatives/useAlternatives";
 import { readTripDocument, updateTripItem } from "~/features/collaboration/document";
 import { itemTitle } from "~/features/google/item-title";
@@ -12,11 +11,34 @@ import type { PlannerData } from "./usePlannerData";
 import type { PlannerTrip } from "./usePlannerSession";
 import type { PlannerSelection } from "./usePlannerView";
 
-// Editing UI loads only after selecting an item.
-const ItemEditor = lazy(async () => {
-  const module = await import("./ItemEditor");
-  return { default: module.ItemEditor };
-});
+type EditorModule = typeof import("./ItemEditor");
+let loaded: EditorModule | undefined;
+let loading: Promise<EditorModule> | undefined;
+
+function loadEditor() {
+  loading ??= import("./ItemEditor").then((module) => {
+    loaded = module;
+    return module;
+  });
+  return loading;
+}
+
+function prepareEditor() {
+  if (loading) return;
+  // A failed hover preload must not block a later click.
+  void loadEditor().catch(() => {
+    loading = undefined;
+  });
+}
+
+function ItemEditor(props: ComponentProps<EditorModule["ItemEditor"]>) {
+  // Keep the skeleton visible during a cold import without delaying reveal
+  // for Suspense. Once warm, render the final layout on the first frame.
+  const ready = useDeferredValue(true, !!loaded);
+  if (!ready) return <ItemEditorSkeleton item={props.item} />;
+  const { ItemEditor: Form } = loaded ?? use(loadEditor());
+  return <Form {...props} />;
+}
 
 export function plannerEditor(
   trip: PlannerTrip,
@@ -52,36 +74,14 @@ export function plannerEditor(
           <Suspense fallback={<ItemEditorSkeleton item={selected} />}>
             <ItemEditor
               scope={
-                choices.length ? (
-                  <div className={scopeStyles.scope}>
-                    <strong>
-                      {selectedOption
-                        ? text("alternativeSchedule", { option: selectedOption.name })
-                        : text("alternativeAll")}
-                    </strong>
-                    {selectedOwner ? (
-                      <>
-                        {optionOwners(choices, selected.id).length > 1 ? (
-                          <span>{text("alternativeShared")}</span>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="ghost-button"
-                          onClick={() => removeItem(selected)}
-                        >
-                          {text("alternativeRemove")}
-                        </button>
-                        <button
-                          type="button"
-                          className={`ghost-button ${scopeStyles.delete}`}
-                          onClick={() => deleteEverywhere(selected)}
-                        >
-                          {text("alternativeDelete")}
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
-                ) : null
+                selectedOption
+                  ? {
+                      option: selectedOption.name,
+                      shared: optionOwners(choices, selected.id).length > 1,
+                      onRemove: () => removeItem(selected),
+                      onDelete: () => deleteEverywhere(selected),
+                    }
+                  : null
               }
               item={selected}
               days={snapshot.days}

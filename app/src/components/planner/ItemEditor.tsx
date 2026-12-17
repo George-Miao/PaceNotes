@@ -1,13 +1,15 @@
 import { Icon } from "@iconify/react";
 import calendarCheckIcon from "@iconify-icons/lucide/calendar-check-2";
+import externalLinkIcon from "@iconify-icons/lucide/external-link";
 import pencilIcon from "@iconify-icons/lucide/pencil";
+import unlinkIcon from "@iconify-icons/lucide/unlink";
 import xIcon from "@iconify-icons/lucide/x";
-import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useId, useMemo, useRef } from "react";
+import { EntryScope } from "~/components/alternatives/EntryScope";
 import { ExpenseCostControl } from "~/components/expenses/CostControl";
 import { AttachmentEditor } from "~/components/media/AttachmentEditor";
 import { EntryPhoto } from "~/components/media/EntryPhoto";
 import { Dropdown } from "~/components/ui/Dropdown";
-import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
 import type { GooglePlaceView } from "~/features/google/google";
 import { useGooglePlaceViews } from "~/features/google/use-place-views";
 import { useTripLanguage, useTripText } from "~/features/trip/language";
@@ -15,13 +17,8 @@ import type { TripDay, TripItem } from "~/features/trip/model";
 import { EditorPlaceField } from "./EditorPlaceField";
 import styles from "./ItemEditor.module.css";
 import { LodgingFields, ReservationFields, TransportFields } from "./ItemFields";
+import { NotesField } from "./NotesField";
 import { useItemDraft } from "./useItemDraft";
-
-const markdownIcon = {
-  width: 24,
-  height: 24,
-  body: '<path fill="currentColor" d="M22.27 19.385H1.73A1.73 1.73 0 0 1 0 17.655V6.345a1.73 1.73 0 0 1 1.73-1.73h20.54A1.73 1.73 0 0 1 24 6.345v11.308a1.73 1.73 0 0 1-1.73 1.731zM5.769 15.923v-4.5l2.308 2.885l2.307-2.885v4.5h2.308V8.078h-2.308l-2.307 2.885l-2.308-2.885H3.46v7.847zM21.232 12h-2.309V8.077h-2.307V12h-2.308l3.461 4.039z"/>',
-} as const;
 
 export function ItemEditor({
   item,
@@ -45,7 +42,7 @@ export function ItemEditor({
   lodgingDate: string | null;
   defaultTitle: string;
   costControl: ComponentProps<typeof ExpenseCostControl>;
-  scope: ReactNode;
+  scope: ComponentProps<typeof EntryScope> | null;
   places: ReadonlyMap<string, GooglePlaceView>;
   onSave: (patch: Partial<TripItem>) => void;
   closing: boolean;
@@ -73,7 +70,8 @@ export function ItemEditor({
     missingTransportArrival,
   } = errors;
   const { timeChoice } = draft;
-  const [preview, setPreview] = useState(false);
+  const timed = draft.type !== "lodging" && draft.type !== "note";
+  const titleId = useId();
   const titleInput = useRef<HTMLInputElement>(null);
   const titleBlur = useRef<number | null>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -83,7 +81,10 @@ export function ItemEditor({
     place && !places.has(place.placeId) ? [place.placeId] : [],
   );
   const { places: localPlaces, error: placeError } = useGooglePlaceViews(draftIds, language);
-  const editorPlaces = useMemo(() => new Map([...places, ...localPlaces]), [places, localPlaces]);
+  const editorPlaces = useMemo(
+    () => (localPlaces.size ? new Map([...places, ...localPlaces]) : places),
+    [places, localPlaces],
+  );
   const title =
     draft.title ||
     (draft.place && editorPlaces.get(draft.place.placeId)?.displayName) ||
@@ -128,7 +129,7 @@ export function ItemEditor({
   return (
     <aside
       className="item-editor-content"
-      aria-labelledby="item-editor-title"
+      aria-labelledby={titleId}
       onFocusCapture={onActivate}
       onKeyDown={(event) => {
         if (
@@ -148,103 +149,128 @@ export function ItemEditor({
         close();
       }}
     >
-      <EntryPhoto
-        item={draft}
-        places={editorPlaces}
-        expanded
-        loadingPlace={!!draft.place && !editorPlaces.has(draft.place.placeId) && !placeError}
-      />
-      <div className="section-heading">
-        <div className={styles.title}>
-          <div className={styles.label}>
-            {titleDraft === null ? (
-              <button type="button" className={styles.titleTrigger} onClick={startTitleEdit}>
-                <h2 id="item-editor-title" className={styles.text}>
-                  {title}
-                </h2>
-              </button>
-            ) : (
-              <input
-                ref={titleInput}
-                id="item-editor-title"
-                className={styles.input}
-                aria-label={text("itineraryLabel")}
-                aria-invalid={!optionalTitle && !titleDraft.trim()}
-                maxLength={300}
-                value={titleDraft}
-                onChange={(event) => {
-                  setTitleDraft(event.target.value);
-                }}
-                onBlur={() => {
-                  titleBlur.current = window.setTimeout(() => {
-                    titleBlur.current = null;
-                    finishTitle(false);
-                  }, 0);
-                }}
-                onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return;
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    if (optionalTitle || titleDraft.trim()) finishTitle(true);
-                  } else if (event.key === "Escape") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    finishTitle(true);
-                  }
-                }}
+      <div className={styles.header}>
+        <div className="section-heading">
+          <div className={styles.title}>
+            <div className={styles.label}>
+              {titleDraft === null ? (
+                <button type="button" className={styles.titleTrigger} onClick={startTitleEdit}>
+                  <h2 id={titleId} className={styles.text}>
+                    {title}
+                  </h2>
+                </button>
+              ) : (
+                <input
+                  ref={titleInput}
+                  id={titleId}
+                  className={styles.input}
+                  aria-label={text("itineraryLabel")}
+                  aria-invalid={!optionalTitle && !titleDraft.trim()}
+                  maxLength={300}
+                  value={titleDraft}
+                  onChange={(event) => {
+                    setTitleDraft(event.target.value);
+                  }}
+                  onBlur={() => {
+                    titleBlur.current = window.setTimeout(() => {
+                      titleBlur.current = null;
+                      finishTitle(false);
+                    }, 0);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return;
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      if (optionalTitle || titleDraft.trim()) finishTitle(true);
+                    } else if (event.key === "Escape") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      finishTitle(true);
+                    }
+                  }}
+                />
+              )}
+              {titleDraft === null ? (
+                <button
+                  ref={titleButton}
+                  type="button"
+                  className={`${styles.headerAction} ${styles.titleEditAction} icon-button`}
+                  aria-label={text("editLabel", { title })}
+                  onClick={startTitleEdit}
+                >
+                  <Icon icon={pencilIcon} />
+                </button>
+              ) : null}
+            </div>
+            <EntryPhoto
+              item={draft}
+              places={editorPlaces}
+              expanded
+              loadingPlace={!!draft.place && !editorPlaces.has(draft.place.placeId) && !placeError}
+            />
+            {draft.place ? (
+              <EditorPlaceField
+                label={text("place")}
+                value={draft.place}
+                places={editorPlaces}
+                compact
+                onChange={(place) => setDraft({ ...draft, place })}
               />
-            )}
-            {titleDraft === null ? (
+            ) : null}
+            {draft.type === "place" && draft.dayId !== null ? (
               <button
-                ref={titleButton}
                 type="button"
-                className={`${styles.headerAction} ${styles.titleEditAction} icon-button`}
-                aria-label={text("editLabel", { title })}
-                onClick={startTitleEdit}
+                className={`${styles.headerAction} icon-button`}
+                aria-label={text("changeToReservation")}
+                onClick={() => {
+                  if (!confirm(text("changeToReservationConfirm"))) return;
+                  setDraft({
+                    ...draft,
+                    type: "reservation",
+                    reservation: { provider: "", confirmation: "" },
+                  });
+                }}
               >
-                <Icon icon={pencilIcon} />
+                <Icon icon={calendarCheckIcon} />
               </button>
             ) : null}
-          </div>
-          {draft.place ? (
-            <EditorPlaceField
-              label={text("place")}
-              value={draft.place}
-              places={editorPlaces}
-              compact
-              onChange={(place) => setDraft({ ...draft, place })}
-            />
-          ) : null}
-          {draft.type === "place" && draft.dayId !== null ? (
             <button
               type="button"
               className={`${styles.headerAction} icon-button`}
-              aria-label={text("changeToReservation")}
-              onClick={() => {
-                if (!confirm(text("changeToReservationConfirm"))) return;
-                setDraft({
-                  ...draft,
-                  type: "reservation",
-                  reservation: { provider: "", confirmation: "" },
-                });
-              }}
+              ref={closeButton}
+              aria-label={text("closeEditor")}
+              onClick={close}
             >
-              <Icon icon={calendarCheckIcon} />
+              <Icon icon={xIcon} />
             </button>
-          ) : null}
-          <button
-            type="button"
-            className={`${styles.headerAction} icon-button`}
-            ref={closeButton}
-            aria-label={text("closeEditor")}
-            onClick={close}
-          >
-            <Icon icon={xIcon} />
-          </button>
+          </div>
         </div>
+        {scope && <EntryScope {...scope} />}
+        {item.gohanUrl ? (
+          <div className={styles.gohan}>
+            <a
+              className="text-button"
+              href={item.gohanUrl}
+              title={item.gohanUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Icon icon={externalLinkIcon} />
+              {text("gohanBrowseOpen")}
+            </a>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={text("gohanVisitUnlink")}
+              title={text("gohanVisitUnlink")}
+              disabled={paused}
+              onClick={() => onSave({ gohanUrl: null })}
+            >
+              <Icon icon={unlinkIcon} />
+            </button>
+          </div>
+        ) : null}
       </div>
-      {scope}
-      <ExpenseCostControl {...costControl} />
       <div className="editor-grid">
         {(draft.type === "place" || draft.type === "reservation" || draft.type === "lodging") &&
         !draft.place ? (
@@ -262,64 +288,72 @@ export function ItemEditor({
             onChange={(transport) => setDraft({ ...draft, transport })}
           />
         ) : null}
-        {draft.type === "transport" ? (
-          <>
-            <label className="field">
-              <span>{text("departureTime")}</span>
-              <input
-                type="time"
-                value={draft.startTime ?? ""}
-                onChange={(event) => {
-                  const departureTime = event.target.value || null;
-                  setArrivalDraft(departureTime ? arrivalTime || departureTime : "");
-                  setDraft({ ...draft, startTime: departureTime, timeChoice: null });
-                }}
-              />
-            </label>
-            <label className="field">
-              <span>{text("arrivalTime")}</span>
-              <input
-                type="time"
-                required={draft.startTime !== null}
-                aria-invalid={missingTransportArrival}
-                disabled={draft.startTime === null}
-                value={arrivalTime}
-                onChange={(event) => {
-                  setArrivalDraft(event.target.value);
-                  if (timeChoice && issue?.time !== draft.startTime) {
-                    setDraft({ ...draft, timeChoice: null });
-                  }
-                }}
-              />
-            </label>
-          </>
-        ) : draft.type !== "lodging" && draft.type !== "note" ? (
-          <>
-            <label className="field">
-              <span>{text("startTime")}</span>
-              <input
-                type="time"
-                required={draft.type === "reservation"}
-                aria-invalid={missingReservationTime || invalidTime}
-                value={draft.startTime ?? ""}
-                onChange={(event) =>
-                  setDraft({ ...draft, startTime: event.target.value || null, timeChoice: null })
-                }
-              />
-            </label>
-            <label className="field">
-              <span>{text("durationMinutes")}</span>
-              <input
-                type="number"
-                min="0"
-                max="10080"
-                value={draft.durationMinutes}
-                onChange={(event) =>
-                  setDraft({ ...draft, durationMinutes: Number(event.target.value) })
-                }
-              />
-            </label>
-          </>
+        {timed ? (
+          <div className="field-group">
+            {draft.type === "transport" ? (
+              <>
+                <label className="field">
+                  <span>{text("departureTime")}</span>
+                  <input
+                    type="time"
+                    value={draft.startTime ?? ""}
+                    onChange={(event) => {
+                      const departureTime = event.target.value || null;
+                      setArrivalDraft(departureTime ? arrivalTime || departureTime : "");
+                      setDraft({ ...draft, startTime: departureTime, timeChoice: null });
+                    }}
+                  />
+                </label>
+                <label className="field">
+                  <span>{text("arrivalTime")}</span>
+                  <input
+                    type="time"
+                    required={draft.startTime !== null}
+                    aria-invalid={missingTransportArrival}
+                    disabled={draft.startTime === null}
+                    value={arrivalTime}
+                    onChange={(event) => {
+                      setArrivalDraft(event.target.value);
+                      if (timeChoice && issue?.time !== draft.startTime) {
+                        setDraft({ ...draft, timeChoice: null });
+                      }
+                    }}
+                  />
+                </label>
+              </>
+            ) : (
+              <>
+                <label className="field">
+                  <span>{text("startTime")}</span>
+                  <input
+                    type="time"
+                    required={draft.type === "reservation"}
+                    aria-invalid={missingReservationTime || invalidTime}
+                    value={draft.startTime ?? ""}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        startTime: event.target.value || null,
+                        timeChoice: null,
+                      })
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span>{text("durationMinutes")}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="10080"
+                    value={draft.durationMinutes}
+                    onChange={(event) =>
+                      setDraft({ ...draft, durationMinutes: Number(event.target.value) })
+                    }
+                  />
+                </label>
+              </>
+            )}
+          </div>
         ) : null}
         {draft.type === "lodging" ? (
           <LodgingFields
@@ -336,6 +370,7 @@ export function ItemEditor({
             }
           />
         ) : null}
+        <ExpenseCostControl {...costControl} />
         {issue?.offsets ? (
           <div className="field field-wide">
             <span>
@@ -360,46 +395,17 @@ export function ItemEditor({
             {text("missingTime", { date: issue.date, time: issue.time, zone: issue.timeZone })}
           </p>
         ) : null}
-        <div className="field field-wide">
-          <div className="field-line">
-            <span className={styles.notesLabel}>
-              {text("notes")}
-              <span
-                className={styles.markdownCue}
-                role="img"
-                aria-label={text("markdownSupported")}
-                title={text("markdownSupported")}
-              >
-                <Icon icon={markdownIcon} aria-hidden="true" />
-              </span>
-            </span>
-            {draft.type === "note" ? (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setPreview((value) => !value)}
-              >
-                {preview ? text("edit") : text("preview")}
-              </button>
-            ) : null}
-          </div>
-          {preview ? (
-            <MarkdownPreview source={draft.details} />
-          ) : (
-            <textarea
-              rows={6}
-              maxLength={10_000}
-              value={draft.details}
-              onChange={(event) => setDraft({ ...draft, details: event.target.value })}
-            />
-          )}
-        </div>
         {draft.type === "reservation" || draft.type === "lodging" ? (
           <ReservationFields
             value={draft.reservation}
             onChange={(reservation) => setDraft({ ...draft, reservation })}
           />
         ) : null}
+        <NotesField
+          value={draft.details}
+          rows={draft.type === "note" ? 6 : 3}
+          onChange={(details) => setDraft({ ...draft, details })}
+        />
         {invalidStay ? <p className="field-error field-wide">{text("stayAfterCheckin")}</p> : null}
         {outsideTrip ? <p className="field-error field-wide">{text("stayOverlap")}</p> : null}
         {missingPlace ? (

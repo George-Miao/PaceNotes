@@ -269,7 +269,6 @@ export const fr: Messages = {
   alternativeFailure:
     "Impossible d'appliquer cette modification. Vérifiez les options et réessayez.",
   alternativeDayOnly: "Uniquement dans {option}",
-  alternativeAll: "Toutes les options",
   alternativeReservationTime:
     "Définissez une heure dans chaque option liée avant de transformer ce lieu en réservation.",
   alternativeLimit:

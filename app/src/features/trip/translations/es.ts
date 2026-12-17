@@ -270,7 +270,6 @@ export const es: Messages = {
   alternativeSchedule: "Horario: {option}",
   alternativeFailure: "No se pudo aplicar el cambio. Revisa las opciones e inténtalo de nuevo.",
   alternativeDayOnly: "Solo en {option}",
-  alternativeAll: "Todas las opciones",
   alternativeReservationTime:
     "Fija una hora en cada opción vinculada antes de convertir el lugar en una reserva.",
   alternativeLimit: "Este viaje ya tiene 500 elementos. Elimina uno antes de crear una copia.",

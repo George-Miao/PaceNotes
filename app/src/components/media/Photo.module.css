@@ -19,13 +19,14 @@
 .editor {
   position: relative;
   display: grid;
-  grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  gap: var(--space-1);
+  flex: none;
 }
 
 .editor:has(> .cover) {
+  order: -1;
+  flex-basis: calc(100% + 2 * var(--space-3));
+  min-width: 0;
   margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
 }
 
@@ -48,9 +49,12 @@
 }
 
 .add {
-  justify-self: start;
-  max-width: 100%;
-  white-space: normal;
+  color: var(--muted);
+}
+
+.add:hover:enabled {
+  border-color: transparent;
+  background: var(--muted-surface);
 }
 
 .credit {

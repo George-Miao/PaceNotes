@@ -89,13 +89,12 @@ export function EntryPhoto({
       {canEdit && (
         <button
           type="button"
-          className={preview ? `icon-button ${styles.edit}` : `secondary-button ${styles.add}`}
-          aria-label={preview ? text("mediaEditImage") : undefined}
+          className={`icon-button ${preview ? styles.edit : styles.add}`}
+          aria-label={text(preview || !uploadsEnabled ? "mediaEditImage" : "mediaUploadImage")}
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
         >
           <Icon icon={preview ? pencilIcon : imagePlusIcon} aria-hidden="true" />
-          {!preview && text(uploadsEnabled ? "mediaUploadImage" : "mediaEditImage")}
         </button>
       )}
       {open && (

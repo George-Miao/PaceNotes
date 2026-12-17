@@ -538,7 +538,82 @@ test("auto placement includes the day's lodging destination", async ({ page }) =
   }
 });
 
-test("item editors expand inline after their entries", async ({ page }) => {
+test("notes show formatting until edited and keep the original Markdown", async ({ page }) => {
+  const day = "2027-04-10";
+  const details = "Meet **outside** [the station][map].\n\n[map]: https://example.org/";
+  const id = await createEmptyTrip([
+    itemForCreate("place", day, { title: "Station", place: { placeId: "station" }, details }),
+    itemForCreate("note", day, { title: "Meeting point", details }),
+  ]);
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Note editor");
+    const editor = page.locator(".item-editor");
+    for (const name of ["Station", "Meeting point"]) {
+      const select = page.getByRole("button", { name, exact: true });
+      const card = page.locator(".itinerary-entry").filter({ has: select });
+      await expect(card.locator("small strong")).toHaveText("outside");
+      await expect(card.locator("small")).toHaveText("Meet outside the station.");
+      await expect(card.getByRole("link")).toHaveCount(0);
+      await card.locator(".entry-select").click();
+      await expect(editor.getByRole("link", { name: "the station" })).toHaveAttribute(
+        "href",
+        "https://example.org/",
+      );
+      await expect(editor.locator("textarea")).toHaveCount(0);
+      await editor.getByRole("button", { name: "Edit", exact: true }).click();
+      const notes = editor.getByRole("textbox", { name: "Notes" });
+      await expect(notes).toHaveValue(details);
+      await notes.fill("Use the *west* exit.\n\n- [x] Booked");
+      await editor.getByRole("button", { name: "Preview" }).click();
+      await expect(editor.locator(".markdown-preview em")).toHaveText("west");
+      await expect(editor.locator(".markdown-preview input")).toBeChecked();
+      await editor.getByRole("button", { name: "Close editor" }).click();
+      await expect(editor).toHaveCount(0);
+      await expect(card.locator("small em")).toHaveText("west");
+    }
+  } finally {
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("note images are only requested on demand, without a referrer", async ({ page }) => {
+  const image = "https://example.org/entrance.svg";
+  const details = `![Entrance](${image}) [![Map](https://example.org/map.svg)](https://example.org/)`;
+  const id = await createEmptyTrip([
+    itemForCreate("note", "2027-04-10", { title: "Gate", details }),
+  ]);
+  try {
+    const requests: string[] = [];
+    await page.route("https://example.org/**", async (route) => {
+      requests.push(route.request().url());
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
+      });
+    });
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Image reader");
+    await expect(page.locator(".entry-copy small")).toHaveText("Entrance Map");
+    await page.locator(".entry-select").click();
+    const preview = page.locator(".item-editor .markdown-preview");
+    await expect(preview.getByRole("link", { name: "Map" })).toBeVisible();
+    const load = preview.getByRole("button", { name: "Load image" });
+    await expect(load).toBeVisible();
+    await expect(preview.locator("img")).toHaveCount(0);
+    expect(requests).toEqual([]);
+    const requested = page.waitForRequest(image);
+    await load.click();
+    expect((await requested).headers().referer).toBeUndefined();
+    await expect(preview.getByRole("img", { name: "Entrance" })).toBeVisible();
+    expect(requests).toEqual([image]);
+  } finally {
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("item editors expand inline and collapse with the list", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const id = await createEmptyTrip();
   try {
     await page.goto(`/trips/${id}`);

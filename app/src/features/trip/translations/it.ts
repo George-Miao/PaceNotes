@@ -269,7 +269,6 @@ export const it: Messages = {
   alternativeSchedule: "Programma: {option}",
   alternativeFailure: "Impossibile applicare la modifica. Controlla le opzioni e riprova.",
   alternativeDayOnly: "Solo in {option}",
-  alternativeAll: "Tutte le opzioni",
   alternativeReservationTime:
     "Imposta un orario in ogni opzione collegata prima di convertire il luogo in una prenotazione.",
   alternativeLimit:
