@@ -1,0 +1,32 @@
+.name {
+  width: min(13rem, 90%);
+  height: 1.25rem;
+}
+
+.action {
+  width: 2rem;
+  height: 2rem;
+}
+
+.short,
+.line,
+.excerpt {
+  height: 1rem;
+}
+
+.short {
+  width: min(6rem, 42%);
+}
+
+.excerpt {
+  width: 65%;
+}
+
+.control {
+  height: 2.25rem;
+}
+
+.submit {
+  width: 7rem;
+  height: 2rem;
+}

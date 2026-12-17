@@ -12,6 +12,7 @@ import {
 } from "~/features/gohan/model";
 import { loadPlacesLibrary } from "~/features/google/google";
 import { useTripLanguage, useTripText } from "~/features/trip/language";
+import { ListingSkeleton } from "./Loading";
 import styles from "./Panel.module.css";
 import { loadVenue, type Venue } from "./venue";
 
@@ -59,9 +60,7 @@ export function ListingForm({
     };
   }, [countryHint, language, placeId, venue]);
 
-  if (venue === null) {
-    return <span className="spinner" role="status" aria-label={text("loadingPlaceDetails")} />;
-  }
+  if (venue === null) return <ListingSkeleton />;
   if (venue === "unavailable") {
     return (
       <div className={styles.row}>

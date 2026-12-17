@@ -3,6 +3,7 @@ import { Icon } from "@iconify/react";
 import refreshIcon from "@iconify-icons/lucide/refresh-cw";
 import searchIcon from "@iconify-icons/lucide/search";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Skeleton } from "~/components/ui/Skeleton";
 import { type GohanState, restaurantForItem } from "~/features/gohan/context";
 import { failureText } from "~/features/gohan/messages";
 import { filterRestaurants, type RestaurantFilter } from "~/features/gohan/model";
@@ -88,7 +89,6 @@ function Restaurants({
   return (
     <div className={styles.browse} data-gohan-browse="">
       <div className={styles.actions}>
-        {loading && <span role="status">{text("gohanBrowseLoading")}</span>}
         {!loading && !catalog?.user && connectable && (
           <a href="/auth/gohan" target="_blank" rel="noreferrer">
             {text("gohanBrowseConnect")}
@@ -98,6 +98,7 @@ function Restaurants({
           type="button"
           className="icon-button"
           aria-label={text("gohanBrowseRefresh")}
+          aria-busy={loading}
           title={text("gohanBrowseRefresh")}
           disabled={loading}
           onClick={refresh}
@@ -109,6 +110,19 @@ function Restaurants({
         <p className="field-error" role="alert">
           {failureText(error, text)}
         </p>
+      )}
+      {loading && !results && (
+        <div className={styles.browse} role="status" aria-label={text("gohanBrowseLoading")}>
+          <Skeleton className={styles.query} />
+          <div className={styles.results}>
+            {[0, 1, 2].map((row) => (
+              <div key={row} className={styles.placeholder}>
+                <Skeleton className={styles.name} />
+                <Skeleton className={styles.meta} />
+              </div>
+            ))}
+          </div>
+        </div>
       )}
       {results && (
         <>

@@ -35,6 +35,26 @@
   overscroll-behavior: contain;
 }
 
+.query {
+  height: 2.25rem;
+}
+
+.placeholder {
+  display: grid;
+  padding: var(--space-2) var(--space-1);
+  gap: var(--space-1);
+}
+
+.name {
+  width: 55%;
+  height: 1rem;
+}
+
+.meta {
+  width: 75%;
+  height: 0.75rem;
+}
+
 .results button {
   min-height: 2.25rem;
   border: 0;

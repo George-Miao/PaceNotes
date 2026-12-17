@@ -8,6 +8,7 @@ import { failureText } from "~/features/gohan/messages";
 import type { GohanFailure, Restaurant, RestaurantDetail } from "~/features/gohan/model";
 import { useTripText, useUiLanguage } from "~/features/trip/language";
 import { type ListingDraft, ListingForm } from "./ListingForm";
+import { ReviewsSkeleton } from "./Loading";
 import styles from "./Panel.module.css";
 import { Reviews } from "./Reviews";
 import { type RestaurantEditor, useRestaurant } from "./useRestaurant";
@@ -194,9 +195,7 @@ function RestaurantView({
           </button>
         </div>
       ) : (
-        <p className={styles.muted} role="status">
-          {text("loadingPlaceDetails")}
-        </p>
+        <ReviewsSkeleton />
       )}
     </>
   );
