@@ -18,14 +18,9 @@ export async function prepareImage(file: File): Promise<Blob> {
   } finally {
     bitmap.close();
   }
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (result) => {
-        if (result?.type === "image/jpeg") resolve(result);
-        else reject(new Error("mediaInvalidImage"));
-      },
-      "image/jpeg",
-      0.88,
-    );
+  const image = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve, "image/jpeg", 0.88);
   });
+  if (image?.type !== "image/jpeg") throw new Error("mediaInvalidImage");
+  return image;
 }
