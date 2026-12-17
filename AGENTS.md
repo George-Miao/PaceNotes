@@ -62,6 +62,7 @@ Load the matching doc before changing its area:
 - Keep the desktop resizable itinerary/map split, the mobile draggable bottom sheet, and Map, List, and Split modes.
 - Format timed itinerary entries as time first, then type icon, title, optional status, and details. Render transport legs grey and borderless between bordered entry cards.
 - Use Iconify Lucide icons for actions and item types, and provide an accessible name on every icon-only control.
+- Keep UI text concise. Add explanations only when users need them to make a decision or complete a task.
 - Keep empty states to a centered icon and short text.
 - Translate every UI text key across all language files in `app/src/features/trip/translations/`. Use `useTripText()` or `createTripText()` for headings, labels, placeholders, messages, errors, tooltips, and accessible names in React, server-rendered HTML, and post-request updates.
 - Give the saved UI language priority over the browser language, including on account and consent pages, and keep it separate from the trip language.
@@ -77,6 +78,7 @@ Load the matching doc before changing its area:
 - Add tests only for new observable contracts or plausible regressions. Run browser collaboration checks against real PostgreSQL and Hocuspocus rather than mocking the live data path, and keep external Google test services out of normal CI.
 - Add documentation only when the user asks for it or a behavior change makes existing documentation factually incorrect.
 - After every change, check the local dev server. If none is running, start one and create a mock trip with enough detail to demonstrate the change. Otherwise, reuse the running server and verify that the mock trip shows the change correctly.
+- When debugging or checking the UI in a visible browser, keep it open and reuse the same window and tabs. Do not close and relaunch it between checks or when finished.
 - Use Conventional Commits with a subject line only (omit commit bodies and co-author lines).
 
 ## Development commands
