@@ -44,13 +44,17 @@ function csvCell(value: string | number | boolean | undefined): string {
 }
 
 export function exportExpensesCsv(snapshot: TripSnapshot): string {
-  const rows: CsvRow[] = [];
+  const lines = [csvColumns.map(csvCell).join(",")];
+  function appendRow(row: CsvRow) {
+    lines.push(csvColumns.map((key) => csvCell(row[key])).join(","));
+  }
+
   const friendName = (id: string): string => snapshot.friends[id]?.name ?? "";
   const sortedExpenses = Object.values(snapshot.expenses).sort(
     (a, b) => compareId(a.date ?? "\uffff", b.date ?? "\uffff") || compareId(a.id, b.id),
   );
   for (const expense of sortedExpenses) {
-    const common: CsvRow = {
+    const row: CsvRow = {
       record_type: "expense",
       expense_id: expense.id,
       date: expense.date ?? "",
@@ -70,39 +74,35 @@ export function exportExpensesCsv(snapshot: TripSnapshot): string {
       fx_stale: expense.conversion.stale,
     };
     if (expense.split.kind === "payer") {
-      rows.push({
-        ...common,
-        role: "payer",
-        tripmate_name: friendName(expense.payerId),
-        amount_minor: expense.amountMinor,
-        trip_amount_minor: expense.conversion.stale ? undefined : expense.conversion.amountMinor,
-      });
+      row.role = "payer";
+      row.tripmate_name = row.payer_name;
+      row.amount_minor = expense.amountMinor;
+      row.trip_amount_minor = expense.conversion.stale ? undefined : expense.conversion.amountMinor;
+      appendRow(row);
       continue;
     }
     const original = originalShares(expense);
     const converted = expense.conversion.stale ? null : convertedShares(expense, original);
+    row.role = "share";
+    row.share_weight_total = expense.amountMinor;
     for (const [id, originalShare] of Object.entries(original).sort(([a], [b]) =>
       compareId(a, b),
     )) {
-      rows.push({
-        ...common,
-        role: "share",
-        tripmate_name: friendName(id),
-        amount_minor: originalShare,
-        trip_amount_minor: converted?.[id],
-        share_weight: originalShare,
-        share_weight_total: expense.amountMinor,
-        share_specified:
-          expense.split.kind === "exact" ||
-          (expense.split.kind === "mixed" && id in expense.split.shares),
-      });
+      row.tripmate_name = friendName(id);
+      row.amount_minor = originalShare;
+      row.trip_amount_minor = converted?.[id];
+      row.share_weight = originalShare;
+      row.share_specified =
+        expense.split.kind === "exact" ||
+        (expense.split.kind === "mixed" && id in expense.split.shares);
+      appendRow(row);
     }
   }
   const sortedSettlements = Object.values(snapshot.settlements).sort(
     (a, b) => compareId(a.paidAt, b.paidAt) || compareId(a.id, b.id),
   );
   for (const settlement of sortedSettlements) {
-    rows.push({
+    appendRow({
       record_type: "settlement",
       settlement_id: settlement.id,
       date: dateOfPayment(settlement.paidAt, snapshot.timeZone),
@@ -124,8 +124,5 @@ export function exportExpensesCsv(snapshot: TripSnapshot): string {
       paid_at: settlement.paidAt,
     });
   }
-  return `${[
-    csvColumns.map(csvCell).join(","),
-    ...rows.map((row) => csvColumns.map((key) => csvCell(row[key])).join(",")),
-  ].join("\r\n")}\r\n`;
+  return `${lines.join("\r\n")}\r\n`;
 }

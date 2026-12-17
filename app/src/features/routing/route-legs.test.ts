@@ -68,6 +68,15 @@ describe("MOTIS leg batches", () => {
     const first = readRouteLegs([pair], "en", true, cache, closing.signal);
     const second = readRouteLegs([copy], "en", true, cache, signal);
     closing.abort();
+    const reverse = { ...pair, id: "reverse", from: to, to: from };
+    const skipped = readRouteLegs([copy, reverse], "en", true, cache, closing.signal);
+    expect(motis).toHaveBeenCalledTimes(1);
+    expect(await skipped).toMatchObject([
+      { fromId: "linked", toId: "copy", state: "unavailable" },
+      { fromId: "destination", toId: "origin", state: "unavailable" },
+    ]);
+    expect(await readMotisLegs(pairs, closing.signal)).toEqual(new Map());
+
     gate.resolve();
     await first;
     expect(await second).toMatchObject([

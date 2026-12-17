@@ -124,6 +124,26 @@ describe("alternative itineraries", () => {
     expect(readTripDocument(document).choices?.[0]?.options[0]?.placements).toEqual([]);
   });
 
+  it("merges moves of common entries while keeping the train in its own slot on each route", () => {
+    const local = routes();
+    for (const id of ["a", "b", "c", "d"]) {
+      addTripItem(local, itemForCreate("note", day, { id }));
+    }
+    const remote = copyOf(local);
+    const history = createTripUndoManager(local);
+    setTripOrder(local, ["b", "c", "a", "d", "train"], later);
+    setTripOrder(remote, ["train", "a", "c", "d", "b"]);
+    const remoteOnly = readTripDocument(remote);
+
+    Y.applyUpdate(local, Y.encodeStateAsUpdate(remote));
+    const merged = readTripDocument(local);
+    expect(projectTrip(merged).order).toEqual(["train", "c", "a", "d", "b"]);
+    expect(projectTrip(merged, later).order).toEqual(["c", "a", "d", "b", "train"]);
+
+    history.undo();
+    expect(readTripDocument(local)).toEqual(remoteOnly);
+  });
+
   it("does not lose an untimed placement when a linked place becomes a reservation", () => {
     const document = seedDocument();
     addTripItem(document, itemForCreate("place", day, { id: "train", place: destination }));

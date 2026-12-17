@@ -93,6 +93,8 @@ export function buildCalendarLayout<T extends ItineraryItem = TripItem>(
   const overflowByDay = dayLists<T>(days);
   const notesByDay = buildNoteGroups(days, orderedItems);
   const staysByDay = buildCalendarStays(days, orderedItems, calendarStartHour);
+  // The 08:00 default is a floor, not a scheduled time that rolls into the next morning.
+  const flexibleStartMinute = Math.max(0, 8 - calendarStartHour) * 60;
 
   for (const item of orderedItems) {
     if (!item.dayId || item.type === "note" || item.type === "lodging") continue;
@@ -124,7 +126,7 @@ export function buildCalendarLayout<T extends ItineraryItem = TripItem>(
     const start = firstOpenMinute(
       daySegments,
       Math.max(
-        calendarMinuteForTime("08:00", calendarStartHour),
+        flexibleStartMinute,
         orderedFloor,
         lodgingFloor,
         incomingRouteArrivalMinute(item, index, dayIndex, segmentsByDay, staysByDay, legsByDay),
@@ -139,7 +141,7 @@ export function buildCalendarLayout<T extends ItineraryItem = TripItem>(
   }
 
   for (const segments of segmentsByDay.values()) assignLanes(segments);
-  const routeGapsByDay = buildRouteGaps(days, segmentsByDay, staysByDay, legsByDay);
+  const routeGapsByDay = buildRouteGaps(days, dayIndex, segmentsByDay, staysByDay, legsByDay);
   return days.map((day) => ({
     day,
     segments: segmentsByDay.get(day.id) ?? [],
@@ -445,50 +447,62 @@ function buildNoteGroups<T extends ItineraryItem>(
 
 function buildRouteGaps<T extends ItineraryItem>(
   days: readonly TripDay[],
+  dayIndex: ReadonlyMap<string, number>,
   segmentsByDay: ReadonlyMap<string, readonly CalendarSegment<T>[]>,
   staysByDay: ReadonlyMap<string, readonly CalendarStay<T>[]>,
   legsByDay: ReadonlyMap<string, readonly RouteLeg[]>,
 ): Map<string, CalendarRouteGap[]> {
   const gaps = dayLists<CalendarRouteGap>(days);
-  const dayIndex = new Map(days.map((day, index) => [day.id, index]));
-  const segments = [...segmentsByDay.values()].flat();
+  let hasLegs = false;
+  for (const legs of legsByDay.values()) {
+    if (legs.length === 0) continue;
+    hasLegs = true;
+    break;
+  }
+  if (!hasLegs) return gaps;
+
   const absoluteStart = (segment: CalendarSegment<T>) =>
     (dayIndex.get(segment.dayId) ?? 0) * calendarDayMinutes + segment.startMinute;
   const absoluteEnd = (segment: CalendarSegment<T>) =>
     (dayIndex.get(segment.dayId) ?? 0) * calendarDayMinutes + segment.endMinute;
+  const sources = new Map<string, CalendarSegment<T>>();
+  const destinations = new Map<string, CalendarSegment<T>>();
+  for (const segments of segmentsByDay.values()) {
+    for (const segment of segments) {
+      if (segment.continuesBefore && segment.continuesAfter) continue;
+      const id = baseItemId(segment.item.id);
+      if (!segment.continuesAfter) {
+        const source = sources.get(id);
+        if (!source || absoluteEnd(segment) > absoluteEnd(source)) sources.set(id, segment);
+      }
+      if (!segment.continuesBefore) {
+        const destination = destinations.get(id);
+        if (!destination || absoluteStart(segment) < absoluteStart(destination)) {
+          destinations.set(id, segment);
+        }
+      }
+    }
+  }
+
   for (const [routeDayId, legs] of legsByDay) {
     for (const leg of legs) {
-      const sourceSegment = segments
-        .filter(
-          (segment) =>
-            baseItemId(segment.item.id) === baseItemId(leg.fromId) && !segment.continuesAfter,
-        )
-        .sort((left, right) => absoluteEnd(right) - absoluteEnd(left))[0];
-      const sourceStay = (staysByDay.get(routeDayId) ?? []).find(
-        (stay) => `${stay.item.id}:start` === leg.fromId,
-      );
+      const fromId = baseItemId(leg.fromId);
+      const sourceStay = staysByDay
+        .get(routeDayId)
+        ?.find((stay) => `${stay.item.id}:start` === leg.fromId);
       const source = sourceStay
         ? { dayId: sourceStay.dayId, endMinute: sourceStay.endMinute, lane: 0, laneCount: 1 }
-        : sourceSegment;
+        : sources.get(fromId);
       if (!source) continue;
-      const destination = segments
-        .filter(
-          (segment) =>
-            baseItemId(segment.item.id) === baseItemId(leg.toId) && !segment.continuesBefore,
-        )
-        .sort((left, right) => absoluteStart(left) - absoluteStart(right))[0];
-      if (
-        sourceStay &&
-        destination &&
-        absoluteStart(destination) <
-          (dayIndex.get(sourceStay.dayId) ?? 0) * calendarDayMinutes + sourceStay.endMinute
-      ) {
+      const toId = baseItemId(leg.toId);
+      const destination = destinations.get(toId);
+      const sourceIndex = dayIndex.get(source.dayId) ?? 0;
+      let cursor = sourceIndex * calendarDayMinutes + source.endMinute;
+      if (sourceStay && destination && absoluteStart(destination) < cursor) {
         sourceStay.conflict = true;
         continue;
       }
       if (leg.durationMinutes === null) continue;
-      const sourceIndex = dayIndex.get(source.dayId) ?? 0;
-      let cursor = sourceIndex * calendarDayMinutes + source.endMinute;
       let remaining = leg.durationMinutes;
       const conflict = Boolean(
         destination && cursor + leg.durationMinutes > absoluteStart(destination),
@@ -502,8 +516,8 @@ function buildRouteGaps<T extends ItineraryItem>(
         const used = Math.min(remaining, calendarDayMinutes - startMinute);
         gaps.get(day.id)?.push({
           key: `${leg.fromId}:${leg.toId}:${part}`,
-          fromId: baseItemId(leg.fromId),
-          toId: baseItemId(leg.toId),
+          fromId,
+          toId,
           dayId: day.id,
           startMinute,
           durationMinutes: used,

@@ -46,12 +46,12 @@ export function usePlannerSchedule(trip: PlannerTrip) {
     const next = snapshot.order.map((id) => (visibleIds.has(id) ? (changed[cursor++] ?? id) : id));
     const moved = changedItems[destination];
     if (!moved?.startTime || !moved.dayId) {
-      setTripOrder(document, next, displayed);
+      setTripOrder(document, next, displayed, moved?.id);
       return;
     }
     const startTime = timeForPosition(changedItems, destination, snapshot.calendarStartHour);
     if (startTime === moved.startTime) {
-      setTripOrder(document, next, displayed);
+      setTripOrder(document, next, displayed, moved.id);
       return;
     }
     schedule({ ...moved, startTime, timeChoice: null }, (resolved) => {

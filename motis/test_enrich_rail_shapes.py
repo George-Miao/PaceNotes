@@ -112,11 +112,12 @@ class EnrichRailShapesTest(unittest.TestCase):
             gtfs = root / "rail.gtfs.zip"
             mlit = root / "N02.zip"
             write_gtfs(gtfs, existing_shape=True)
-            write_mlit(mlit)
+            original = gtfs.read_bytes()
 
             stats = enrich_gtfs(gtfs, mlit)
 
             self.assertEqual(stats.candidate_trips, 0)
+            self.assertEqual(gtfs.read_bytes(), original)
             with zipfile.ZipFile(gtfs) as archive:
                 trips = read_rows(archive, "trips.txt")
                 shapes = read_rows(archive, "shapes.txt")
