@@ -22,6 +22,7 @@ import {
   itemsKey,
   metadataKey,
   orderedIds,
+  readItemFields,
   settlementsKey,
 } from "./document-records";
 import { detachedExpense, linkedExpense } from "./expense-attachments";
@@ -126,7 +127,7 @@ export function readPlan(document: Y.Doc, range: TripRange, media?: Record<strin
   const items: Record<string, TripItem> = Object.create(null);
   document.getMap<Y.Map<unknown>>(itemsKey).forEach((value, key) => {
     if (!(value instanceof Y.Map)) return;
-    const raw = value.toJSON();
+    const raw = readItemFields(value);
     const parsed = tripItemSchema.safeParse(raw);
     if (!parsed.success || parsed.data.id !== key) return;
     const item = parsed.data;
@@ -179,6 +180,7 @@ export function readPublicItinerary(document: Y.Doc): PublicItinerary {
       durationMinutes: item.durationMinutes,
       travelMode: item.travelMode,
       place: item.place ? { placeId: item.place.placeId } : null,
+      ...(item.gohanUrl ? { gohanUrl: item.gohanUrl } : {}),
       lodging: item.lodging && {
         startDate: item.lodging.startDate,
         endDate: item.lodging.endDate,

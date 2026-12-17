@@ -6,7 +6,9 @@ import {
   addTripItem,
   applyCalendarItemChange,
   applyCalendarItemChanges,
+  createTripUndoManager,
   deleteTripDay,
+  initializeTripDocument,
   moveTripItem,
   normalizeTripDocument,
   readPublicItinerary,
@@ -68,6 +70,68 @@ describe("collaboration document", () => {
     expect(wire).not.toContain("Alice");
     document.destroy();
   });
+
+  it("keeps the saved Gohan link with its place through edits, replacement and undo", () => {
+    const document = seedDocument();
+    const gohanUrl = "https://food.example/p/cafe";
+    addTripItem(document, itemForCreate("place", null, { id: "lunch", place: destination }));
+    updateTripItem(document, "lunch", { gohanUrl });
+    updateTripItem(document, "lunch", { place: { ...destination }, details: "Meet outside" });
+    const history = createTripUndoManager(document);
+    expect(readPublicItinerary(document).items[0]).toMatchObject({
+      gohanUrl,
+      details: "Meet outside",
+    });
+
+    updateTripItem(document, "lunch", { place: { placeId: "another" } });
+    expect(readTripDocument(document).items.lunch?.gohanUrl).toBeNull();
+    history.undo();
+    expect(readTripDocument(document).items.lunch).toMatchObject({ place: destination, gohanUrl });
+
+    const replacement = "https://new.example/p/another";
+    updateTripItem(document, "lunch", { place: { placeId: "another" }, gohanUrl: replacement });
+    expect(readTripDocument(document).items.lunch?.gohanUrl).toBe(replacement);
+    updateTripItem(document, "lunch", { gohanUrl: null });
+    expect(readPublicItinerary(document).items[0]).not.toHaveProperty("gohanUrl");
+    document.destroy();
+  });
+
+  it("seeds only the Gohan link and rejects invalid replacements without losing it", () => {
+    const source = seedDocument();
+    const snapshot = readTripDocument(source);
+    const gohanUrl = "https://food.example/p/cafe";
+    const item = {
+      ...itemForCreate("place", null, { id: "lunch", place: destination, gohanUrl }),
+      restaurant: { name: "Transient restaurant", wanted: true },
+    };
+    snapshot.items.lunch = item;
+    snapshot.order.push(item.id);
+    const document = new Y.Doc();
+    initializeTripDocument(document, snapshot);
+
+    expect(JSON.stringify(document.getMap("items").toJSON())).not.toContain("Transient restaurant");
+    expect(() => updateTripItem(document, item.id, { gohanUrl: "javascript:alert(1)" })).toThrow();
+    expect(readPublicItinerary(document).items[0]).toMatchObject({ gohanUrl, place: destination });
+    document.destroy();
+    source.destroy();
+  });
+
+  it("does not attach a concurrent Gohan link to a replacement place", () => {
+    const document = seedDocument();
+    addTripItem(document, itemForCreate("place", null, { id: "lunch", place: destination }));
+    const remote = copyOf(document);
+    updateTripItem(remote, "lunch", { gohanUrl: "https://food.example/p/cafe" });
+    updateTripItem(document, "lunch", { place: { placeId: "bakery" } });
+    Y.applyUpdate(document, Y.encodeStateAsUpdate(remote));
+    expect(readTripDocument(document).items.lunch).toMatchObject({
+      place: { placeId: "bakery" },
+      gohanUrl: null,
+    });
+    expect(readPublicItinerary(document).items[0]).not.toHaveProperty("gohanUrl");
+    remote.destroy();
+    document.destroy();
+  });
+
   it("uses default settings for documents without settings metadata", () => {
     expect(readTripDocument(new Y.Doc())).toMatchObject({
       destination: { placeId: "" },
@@ -126,6 +190,10 @@ describe("collaboration document", () => {
     });
 
     expect(transactions).toBe(1);
+    expect(readPublicItinerary(document)).toMatchObject({
+      calendarStartHour: 17,
+      distanceUnit: "imperial",
+    });
     expect(readTripDocument(document)).toMatchObject({
       startDate: "2027-01-02",
       endDate: "2027-01-04",

@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { z } from "zod";
+import type { TripItem } from "../trip/model";
 
 export const metadataKey = "metadata";
 export const orderKey = "order";
@@ -36,6 +37,22 @@ export function writeOrder(document: Y.Doc, ids: readonly string[]) {
   const remove = previous.length - start - tail;
   if (remove > 0) order.delete(start, remove);
   if (ids.length - tail > start) order.insert(start, ids.slice(start, ids.length - tail));
+}
+
+// A concurrent place change must not inherit a link saved for the previous place.
+// Bind both values in one Yjs field without making link edits overwrite the place.
+export function storedItem(item: TripItem) {
+  if (!item.gohanUrl) return item;
+  return { ...item, gohanUrl: { placeId: item.place?.placeId ?? null, url: item.gohanUrl } };
+}
+
+export function readItemFields(record: Y.Map<unknown>) {
+  const fields = record.toJSON();
+  const link = fields.gohanUrl;
+  if (link != null) {
+    fields.gohanUrl = link.placeId === (fields.place?.placeId ?? null) ? link.url : null;
+  }
+  return fields;
 }
 
 export function recordToMap(record: object): Y.Map<unknown> {

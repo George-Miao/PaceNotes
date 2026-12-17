@@ -101,6 +101,40 @@ describe("trip model", () => {
     expect(parsed.place).toEqual({ placeId: "place-2" });
   });
 
+  it("allows only direct Gohan restaurant links, with HTTP limited to loopback", () => {
+    for (const origin of [
+      "https://food.example",
+      "http://localhost:8080",
+      "http://127.0.0.1",
+      "http://[::1]",
+    ]) {
+      const gohanUrl = `${origin}/p/A-12_b`;
+      expect(itemForCreate("place", null, { place: destination, gohanUrl }).gohanUrl).toBe(
+        gohanUrl,
+      );
+    }
+
+    const item = itemForCreate("place", null, { place: destination });
+    for (const gohanUrl of [
+      "http://food.example/p/123",
+      "http://localhost.example/p/123",
+      "javascript:alert(1)",
+      "file://localhost/p/123",
+      "https://user:pass@food.example/p/123",
+      "https://@food.example/p/123",
+      "https://food.example/p/123?key=secret",
+      "https://food.example/p/123#",
+      "https://food.example/p/",
+      "https://food.example/p/a/b",
+      "https://food.example/p/a%2Fb",
+      "https://food.example/other/../p/123",
+      "https://food.example\\p\\123",
+      `https://food.example/p/${"a".repeat(129)}`,
+    ]) {
+      expect(tripItemSchema.safeParse({ ...item, gohanUrl }).success).toBe(false);
+    }
+  });
+
   it("rejects an empty title for an item without an automatic place label", () => {
     expect(() => itemForCreate("note", null, { title: "   " })).toThrow();
   });

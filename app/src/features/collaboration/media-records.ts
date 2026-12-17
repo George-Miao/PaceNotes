@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { type EntryMedia, entryMediaSchema, type MediaAction } from "../media/model";
 import { type TripItem, tripItemSchema } from "../trip/model";
-import { itemsKey, recordToMap } from "./document-records";
+import { itemsKey, readItemFields, recordToMap, storedItem } from "./document-records";
 
 export function parseEntryMedia(item: TripItem, value: unknown): EntryMedia | undefined {
   if (value === undefined) return;
@@ -22,7 +22,7 @@ function mediaRecord(media?: EntryMedia) {
 }
 
 export function itemRecord(item: TripItem, media?: EntryMedia) {
-  const record = recordToMap(item);
+  const record = recordToMap(storedItem(item));
   // Create the shared array with the item so concurrent first uploads merge.
   record.set("media", mediaRecord(parseEntryMedia(item, media)));
   return record;
@@ -31,7 +31,7 @@ export function itemRecord(item: TripItem, media?: EntryMedia) {
 function findEntry(document: Y.Doc, itemId: string) {
   const record = document.getMap(itemsKey).get(itemId);
   if (!(record instanceof Y.Map)) return;
-  const raw = record.toJSON();
+  const raw = readItemFields(record);
   const parsed = tripItemSchema.safeParse(raw);
   if (!parsed.success || parsed.data.id !== itemId) return;
   return { record, item: parsed.data, media: parseEntryMedia(parsed.data, raw.media) };

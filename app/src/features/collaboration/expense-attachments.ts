@@ -7,7 +7,7 @@ import {
   type TripOption,
 } from "../trip/alternatives";
 import { type TripSnapshot, tripDates, tripItemSchema } from "../trip/model";
-import { expensesKey, itemsKey } from "./document-records";
+import { expensesKey, itemsKey, readItemFields } from "./document-records";
 import { readExpense } from "./ledger-records";
 
 /** Resolve the date before quoting, using the same schedule as the document write. */
@@ -143,7 +143,7 @@ export function expenseCorrections(
     }
     const expense = parsed.data;
     const item = items.get(itemId);
-    const validItem = item instanceof Y.Map ? tripItemSchema.safeParse(item.toJSON()) : null;
+    const validItem = item instanceof Y.Map ? tripItemSchema.safeParse(readItemFields(item)) : null;
     if (!validItem?.success || occupied.has(itemId)) {
       corrections.push({ record, next: detachedExpense(expense) });
       continue;

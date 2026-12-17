@@ -14,7 +14,15 @@ import {
 import { type TripItem, type TripSnapshot, tripItemSchema, validateItemTimes } from "../trip/model";
 import { writeChoices } from "./choice-records";
 import { readTripDocument } from "./document-projection";
-import { choicesKey, itemsKey, metadataKey, writeFields, writeOrder } from "./document-records";
+import {
+  choicesKey,
+  itemsKey,
+  metadataKey,
+  readItemFields,
+  storedItem,
+  writeFields,
+  writeOrder,
+} from "./document-records";
 import { freezeAttachments, syncExpenseDateForItem } from "./expense-attachments";
 import { itemRecord } from "./media-records";
 
@@ -24,7 +32,7 @@ export function saveItem(document: Y.Doc, next: TripItem) {
   if (record?.get("dayId") !== next.dayId) {
     syncExpenseDateForItem(document, next.id, next.dayId);
   }
-  if (record) writeFields(record, next);
+  if (record) writeFields(record, storedItem(next));
   else items.set(next.id, itemRecord(next));
 }
 
@@ -92,7 +100,7 @@ export function editableRoute(document: Y.Doc, displayed?: OptionSelection, opti
     const record = items.get(id);
     if (!record) return;
     if (before) visible ??= projectTrip(before, target);
-    const current = visible ? visible.items[id] : tripItemSchema.parse(record.toJSON());
+    const current = visible ? visible.items[id] : tripItemSchema.parse(readItemFields(record));
     if (!current) throw new RangeError("This entry is not on the displayed route");
     const managed = current.dayId !== null && before?.items[id]?.dayId === null;
     const next = checkedChange(document, current, patch, managed);
@@ -132,6 +140,13 @@ function checkedChange(
     timeChoice:
       patch.timeChoice !== undefined ? patch.timeChoice : changedTime ? null : current.timeChoice,
   });
+  if (
+    next.gohanUrl &&
+    next.gohanUrl === current.gohanUrl &&
+    next.place?.placeId !== current.place?.placeId
+  ) {
+    next.gohanUrl = null;
+  }
   if (managed && next.dayId === null && next.type === current.type) return next;
   if (current.type !== "reservation" || current.dayId || next.dayId || !next.startTime) {
     requireReservationSchedule(next);

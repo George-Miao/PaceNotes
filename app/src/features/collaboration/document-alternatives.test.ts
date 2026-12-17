@@ -157,6 +157,40 @@ describe("alternative itineraries", () => {
     });
   });
 
+  it("shares a Gohan link across schedules but lets a separate copy unlink independently", () => {
+    const document = routes();
+    addTripItem(
+      document,
+      itemForCreate("place", day, { id: "lunch", place: destination }),
+      undefined,
+      later,
+      "late",
+    );
+    applyAlternativeChange(document, { kind: "assign", itemId: "lunch", optionId: "early" });
+    const gohanUrl = "https://food.example/p/lunch";
+    updateTripItem(document, "lunch", { gohanUrl, startTime: "13:00" }, later);
+    expect(projectTrip(readTripDocument(document)).items.lunch).toMatchObject({
+      gohanUrl,
+      startTime: null,
+    });
+    applyAlternativeChange(document, {
+      kind: "assign",
+      itemId: "lunch",
+      fromOptionId: "late",
+      optionId: "late",
+      newId: "copy",
+    });
+    expect(projectTrip(readTripDocument(document), later).items.copy).toMatchObject({
+      gohanUrl,
+      startTime: "13:00",
+    });
+    updateTripItem(document, "copy", { gohanUrl: null }, later);
+    const snapshot = readTripDocument(document);
+    expect(snapshot.items.copy?.gohanUrl).toBeNull();
+    expect(snapshot.items.lunch?.gohanUrl).toBe(gohanUrl);
+    document.destroy();
+  });
+
   it("counts hidden items when checking the independent copy limit", () => {
     const source = routes();
     applyAlternativeChange(source, { kind: "remove", optionId: "early", itemId: "train" });
@@ -207,6 +241,7 @@ describe("alternative itineraries", () => {
         id: "dinner",
         startTime: "20:00",
         place: destination,
+        gohanUrl: "https://food.example/p/dinner",
         reservation: { provider: "PRIVATE-merchant", confirmation: "PRIVATE-booking" },
       }),
       undefined,
@@ -243,7 +278,7 @@ describe("alternative itineraries", () => {
     expect(projectItems(view.items, view.choices ?? []).map((item) => item.id)).toEqual(["train"]);
     expect(
       projectItems(view.items, view.choices ?? [], later).find((item) => item.id === "dinner"),
-    ).toMatchObject({ dayId: day, startTime: "20:00" });
+    ).toMatchObject({ dayId: day, startTime: "20:00", gohanUrl: "https://food.example/p/dinner" });
     expect(JSON.stringify(view)).not.toContain("PRIVATE-");
     expect(JSON.stringify(view)).not.toContain(financeIds.alice);
   });

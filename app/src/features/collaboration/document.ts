@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import { cleanChoices, tripChoiceSchema } from "../trip/alternatives";
-import type { TripSnapshot } from "../trip/model";
+import { type TripSnapshot, tripItemSchema } from "../trip/model";
 import { firstPlacementDates, writeChoices } from "./choice-records";
 import { readTripDocument } from "./document-projection";
 import {
@@ -174,6 +174,11 @@ export function initializeTripDocument(document: Y.Doc, snapshot: TripSnapshot):
   for (const choice of choices) {
     for (const option of choice.options) validatePlacements(snapshot, option);
   }
+  const entries = Object.entries(snapshot.items);
+  for (const entry of entries) {
+    entry[1] = tripItemSchema.parse(entry[1]);
+    if (managed?.has(entry[0])) entry[1].dayId = null;
+  }
   document.transact(() => {
     const metadata = document.getMap<unknown>(metadataKey);
     metadata.set("id", snapshot.id);
@@ -193,9 +198,8 @@ export function initializeTripDocument(document: Y.Doc, snapshot: TripSnapshot):
     writeOrder(document, snapshot.order);
 
     const items = document.getMap<Y.Map<unknown>>(itemsKey);
-    for (const [id, item] of Object.entries(snapshot.items)) {
-      const details = managed?.has(id) ? { ...item, dayId: null } : item;
-      items.set(id, itemRecord(details, snapshot.media?.[id]));
+    for (const [id, item] of entries) {
+      items.set(id, itemRecord(item, snapshot.media?.[id]));
     }
     writeChoices(document, choices);
     const friends = document.getMap<Y.Map<unknown>>(friendsKey);

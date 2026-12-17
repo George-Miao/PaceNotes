@@ -66,6 +66,7 @@ export type TripItem = {
   startTime: string | null;
   durationMinutes: number;
   place: PlaceReference | null;
+  gohanUrl?: string | null;
   reservation: Reservation | null;
   lodging: Lodging | null;
   transport: Transport | null;
@@ -85,6 +86,7 @@ export type ItineraryItem = Pick<
   | "timeChoice"
   | "durationMinutes"
   | "place"
+  | "gohanUrl"
   | "lodging"
   | "transport"
   | "travelMode"
@@ -188,6 +190,19 @@ export const placeReferenceSchema = z.object({
   placeId: z.string().min(1).max(255),
 });
 
+export const gohanUrlSchema = z
+  .string()
+  .max(2048)
+  .refine((value) => {
+    // Check the literal path before URL parsing can normalize slashes or dot segments.
+    if (!/^https?:\/\/[A-Za-z0-9.:[\]_-]+\/p\/[A-Za-z0-9_-]{1,128}$/.test(value)) return false;
+    const url = URL.parse(value);
+    return (
+      url !== null &&
+      (url.protocol === "https:" || /^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname))
+    );
+  }, "Enter a Gohan restaurant URL");
+
 export const newTripSchema = z
   .object({
     title: z.string().trim().max(200).default(""),
@@ -225,6 +240,7 @@ export const tripItemSchema = z
     startTime: localTime,
     durationMinutes: z.number().int().min(0).max(10_080),
     place: placeReferenceSchema.nullable(),
+    gohanUrl: gohanUrlSchema.nullable().exactOptional(),
     reservation: z
       .object({
         provider: z.string().max(200),
@@ -352,6 +368,7 @@ export function itemForCreate(
     timeChoice: partial.timeChoice ?? null,
     durationMinutes: partial.durationMinutes ?? (type === "note" ? 0 : 60),
     place: partial.place ?? null,
+    ...(partial.gohanUrl !== undefined ? { gohanUrl: partial.gohanUrl } : {}),
     reservation: partial.reservation ?? null,
     lodging: partial.lodging ?? null,
     transport:
