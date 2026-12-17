@@ -1,11 +1,14 @@
 import { z } from "zod";
 import appPackage from "../../../package.json" with { type: "json" };
+import { hasGohanAccess } from "../gohan/connection.server";
 import { type ExternalAccess, externalAccess } from "./access.server";
 import {
   ExternalError,
   type ExternalMethod,
   externalMethods,
   externalResults,
+  isGohanMethod,
+  requiresTrip,
   tripIdSchema,
 } from "./contract";
 import {
@@ -62,14 +65,10 @@ type RpcRequest = {
   params?: Record<string, unknown>;
 };
 
-function requiresTrip(name: ExternalMethod) {
-  return name !== "trip.create" && name !== "place.search";
-}
-
 const tripArgument = tripIdSchema.describe("The ID from the trip link or the id from trip.create.");
 const tools = (Object.keys(externalMethods) as ExternalMethod[]).map((name) => ({
   name,
-  description: externalMethods[name].description ?? `${name} on a PaceNotes trip.`,
+  description: externalMethods[name].description,
   inputSchema: z.toJSONSchema(
     requiresTrip(name)
       ? externalMethods[name].extend({ tripId: tripArgument })
@@ -78,6 +77,7 @@ const tools = (Object.keys(externalMethods) as ExternalMethod[]).map((name) => (
   // Session-based clients require an object root even for the trip.read union.
   outputSchema: { type: "object", ...z.toJSONSchema(externalResults[name]) },
 }));
+const toolsWithoutGohan = tools.filter(({ name }) => !isGohanMethod(name));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -175,8 +175,11 @@ async function dispatch(
       case "ping":
         if (modern) break;
         return success({});
-      case "tools/list":
+      case "tools/list": {
+        if (!access || !(await hasGohanAccess(access.id)))
+          return cacheable({ tools: toolsWithoutGohan });
         return cacheable({ tools });
+      }
       case "tools/call": {
         const tool = tools.find(({ name }) => name === params.name);
         if (!tool) return rpcError(id, -32602, "Unknown tool name");

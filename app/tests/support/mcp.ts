@@ -11,6 +11,7 @@ import {
   type ExternalMethod,
   type ExternalParams,
   externalResults,
+  requiresTrip,
 } from "../../src/features/external/contract";
 import type { MethodResult, TripSelection } from "../../src/sdk";
 import { listenLocal } from "./identity-provider";
@@ -132,7 +133,7 @@ export async function connect(origin: string, version: McpVersion, tripId?: stri
       .parse(body).result;
   }
   function tool(name: ExternalMethod, args: object) {
-    const scoped = tripId && name !== "trip.create" && name !== "place.search";
+    const scoped = tripId && requiresTrip(name);
     return rpc("tools/call", { name, arguments: scoped ? { tripId, ...args } : args });
   }
   async function call<M extends ExternalMethod>(

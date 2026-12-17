@@ -110,6 +110,49 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("MCP trip tools", 
     await editor.error("trip.read", { select: { kind: "item", id } }, notFound);
   });
 
+  it("keeps automatic place names distinct from custom translations across edits", async () => {
+    const client = await connect(origin(), modern, await createTrip(origin()));
+    const place = { placeId: "station" };
+    const item = note({ type: "place", title: "", place });
+    const { id } = item;
+    const created = await client.call("item.create", { idempotencyKey: randomUUID(), item });
+    expect(created.record).toMatchObject({ title: "", place });
+    const custom = await client.call("item.update", {
+      id,
+      expected: created.version,
+      patch: { title: "中央车站" },
+    });
+    const edited = await client.call("item.update", {
+      id,
+      expected: custom.version,
+      patch: { durationMinutes: 45 },
+    });
+    expect(edited.record.title).toBe("中央车站");
+    await client.call("item.update", { id, expected: edited.version, patch: { title: "" } });
+    const saved = await client.read({ kind: "item", id });
+    expect(saved.record).toMatchObject({ title: "", place, durationMinutes: 45 });
+  });
+
+  it("shares only the validated Gohan link and supports clearing it without a Gohan grant", async () => {
+    const client = await connect(origin(), modern, await createTrip(origin()));
+    const gohanUrl = "https://dining.example/p/restaurant";
+    const item = note({ type: "place", place: { placeId: "restaurant" }, gohanUrl });
+    const created = await client.call("item.create", { idempotencyKey: randomUUID(), item });
+    expect(created.record.gohanUrl).toBe(gohanUrl);
+    const id = item.id;
+    const expected = created.version;
+    await client.error(
+      "item.update",
+      { id, expected, patch: { gohanUrl: "https://dining.example/account" } },
+      invalid,
+    );
+    const linked = await client.read({ kind: "item", id });
+    expect(linked.record.gohanUrl).toBe(gohanUrl);
+    await client.call("item.update", { id, expected, patch: { gohanUrl: null } });
+    const read = await client.read({ kind: "snapshot" });
+    expect(read.snapshot.items[id]?.gohanUrl ?? null).toBeNull();
+  });
+
   it("checks both move versions and pages the saved order with the original filters", async () => {
     const client = await connect(origin(), modern, await createTrip(origin()));
     const a = await client.call("item.create", { idempotencyKey: randomUUID(), item: note() });

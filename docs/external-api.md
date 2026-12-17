@@ -28,7 +28,7 @@ PaceNotes exposes a JSON-RPC v1 API, a Remote MCP server, a local MCP stdio prox
 - **Protect secrets and URLs.** Use HTTPS outside a local machine. Keep trip IDs, credentials, headers, tool arguments, and resource URIs out of logs, query strings, and public issues.
 - **Check JSON-RPC error payloads, not HTTP status alone.** A JSON-RPC error can return a non-2xx HTTP status; always parse the JSON-RPC envelope.
 - **Send versions on writes and handle conflicts.** Pass the record's `expected` version on updates and removals, and `orderExpected` on `item.move`. On `CONFLICT` (`-32009`), inspect `data.current` and `data.version` (both `null` if removed) before deciding how to merge.
-- **Retry a creation with the same key.** Generate a new `idempotencyKey` for each creation. Use a cryptographically random UUID v4, for example `crypto.randomUUID()`. Keep this key secret. If you do not receive a response or the save fails, send the same key and input. Without sign-in, a retry of `trip.create` can recover the trip URL even after a network change.
+- **Retry a trip or record creation with the same key.** Generate a new `idempotencyKey` for each creation. Use a cryptographically random UUID v4, for example `crypto.randomUUID()`. Keep this key secret. If you do not receive a response or the save fails, send the same key and input. Without sign-in, a retry of `trip.create` can recover the trip URL even after a network change. **Do not retry unconfirmed Gohan publications.** Check the restaurant first.
 - **Handle daylight-saving ambiguities explicitly.** If an item time falls on a repeated clock time, the server returns `INVALID_PARAMS` (`-32602`) with both offsets in `data.offsets`. Retry with `timeChoice: "earlier"` or `"later"`.
 - **Acknowledge overpayments explicitly.** A payment above the outstanding balance requires `acknowledgeOverpayment: true`.
 - **Use authenticated transports for live notices.** In browsers, use `fetch` (not `EventSource` or browser `WebSocket`, which cannot send auth headers) against `GET /api/v1/events`. Native clients can use `GET /api/v1/events` or `/api/v1/ws` with the same headers as an RPC call.
@@ -43,7 +43,7 @@ PaceNotes exposes a JSON-RPC v1 API, a Remote MCP server, a local MCP stdio prox
 2. If sign-in is enabled, supply an API key or use browser OAuth. The `401` response gives the resource metadata URL in `WWW-Authenticate`. Interactive clients register and use the authorization code flow with PKCE.
 3. For browser clients, add the exact client origin to `PACENOTES_EXTERNAL_ALLOWED_ORIGINS`. Server clients without an `Origin` header do not need an entry.
 
-`tools/list` returns all tools. Call `trip.create` or `place.search` without a trip ID. For every other tool, set `arguments.tripId` to the `id` from `trip.create` or the ID in a trip link. You can use different trips on the same connection. For example, use these `tools/call` parameters to read a trip:
+`tools/list` returns the tools available to the current credential. Omit `tripId` for `trip.create`, `place.search` and account-wide Gohan calls. For trip tools, including `gohan.nearItem`, set `arguments.tripId` to the `id` from `trip.create` or the ID in a trip link. You can use different trips on the same connection. For example, use these `tools/call` parameters to read a trip:
 
 ```json
 {
@@ -101,7 +101,7 @@ Build any custom client against `app/openrpc.json`, not the browser's transient 
 
 ### Runtime model and limits
 
-- **Storage and durability:** The API and MCP return success for a write only after PostgreSQL saves it for an active trip. A live change notice can arrive before the save. If the save fails, the server keeps the live changes in memory and tries to save them again. An error does not mean that the server reversed the change. Retry a creation with the same key and input. For other writes, read the record and its version again before you retry.
+- **Trip storage and durability:** The API and MCP return success for a trip write only after PostgreSQL saves it for an active trip. A live change notice can arrive before the save. If the save fails, the server keeps the live changes in memory and tries to save them again. An error does not mean that the server reversed the change. Retry a trip record creation with the same key and input. For other trip writes, read the record and its version again before you retry.
 - **No hard deletion:** External API and MCP interfaces do not offer hard trip deletion.
 - **Trip limits:** 30 days, 500 places, and 10 editors per trip.
 - **Google Places data:** Trip reads return only saved Google Place IDs, never transient Google names or coordinates. `trip.create` without an explicit `timeZone` reads `timeZone.id` via Google Place Details (New) using the server-only key, which can incur a paid Pro SKU charge; set Google project quotas and billing alerts. `place.search` also requires the server-only Places key.
@@ -124,6 +124,7 @@ Python and Rust SDKs target API major version 1 and can release on separate sche
 | --- | --- | --- | --- |
 | Sign-in enabled | Trip calls & streams | `Bearer <OAuth access token or API key>` | `<tripId>` |
 | Sign-in enabled | Bootstrap (`trip.create`, `place.search`) | `Bearer <OAuth access token or API key>` | Omit |
+| Sign-in enabled | Account-wide Gohan calls | `Bearer <OAuth access token or API key>` with a connected Gohan account | Omit |
 | Sign-in disabled | Trip calls & streams | `Bearer <tripId>` | Omit |
 | Sign-in disabled | Bootstrap (`trip.create`, `place.search`) | Omit | Omit |
 
@@ -149,6 +150,15 @@ Every field is defined in `app/openrpc.json`.
   - Tripmates: `tripmate.create`, `tripmate.update`, `tripmate.remove`
   - Expenses: `expense.create`, `expense.update`, `expense.remove`
   - Payments: `payment.create`, `payment.update`, `payment.remove`
+
+### Gohan restaurants
+
+When you connect Gohan, all your active API keys and authorized OAuth apps can read private reviews and photos, edit your wishlist and add restaurants as you. Disconnecting Gohan stops this access without revoking those credentials. A trip link alone never grants Gohan access. Only `gohan.nearItem` needs a trip ID.
+
+- **Search and read:** `gohan.search` accepts `query`, `genre`, `verdict`, `wanted:true` for your wishlist, an exact Google `placeId`, and `near: {lat, lng, radiusMeters}`. `gohan.nearItem` takes `itemId`, optional `displayed`, the same text and wishlist filters, and optional `radiusMeters`. If the stop is not in the catalog, locating it requires its Google Place ID and a server Places key. Nearby searches default to 1,000 meters and sort by straight-line distance. Both methods return `places` and `nextCursor`; pass the cursor with the same filters for the next page. `gohan.get` takes the restaurant's Gohan `id` and returns details and reviews.
+- **Listings and wishlist:** `gohan.add` publishes a listing or returns an existing match unchanged. `gohan.setWanted` sets the connected user's wishlist status. To post a review or photos, open the restaurant's `url` in Gohan.
+
+To add a match to a trip, use `item.create` or `item.update` with `place: {placeId}` and `gohanUrl` from the result's `url`. The link is visible to everyone who can view the itinerary. Do not copy private Gohan details into the trip. Set `gohanUrl: null` to unlink it. Changing the Google Place ID clears the old link unless you replace it.
 
 ### Read and edit alternatives
 

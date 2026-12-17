@@ -4,6 +4,7 @@ import {
   externalMethods,
   externalResults,
   externalVersion,
+  requiresTrip,
   tripChangeSchema,
 } from "../src/features/external/contract";
 
@@ -117,7 +118,7 @@ const methods = Object.entries(externalMethods).map(([name, schema]) => {
     summary: `PaceNotes ${name}`,
     description: schema.description,
     paramStructure: "by-name",
-    "x-requires-trip": name !== "trip.create" && name !== "place.search",
+    "x-requires-trip": requiresTrip(name),
     params,
     "x-params-schema": wire,
     result: { name: "result", schema: z.toJSONSchema(externalResults[name], schemaOptions) },
@@ -146,7 +147,7 @@ const document = `${JSON.stringify(
     info: { title: "PaceNotes JSON-RPC", version: `${externalVersion}.0.0` },
     servers: [{ url: "/api/v1/rpc", name: "Version 1 HTTP JSON-RPC" }],
     "x-authorization":
-      "With sign-in enabled, send Authorization: Bearer <access token or API key> for every request and X-PaceNotes-Trip-Id for trip methods. Without sign-in, send Authorization: Bearer <tripId> for trip methods.",
+      "With sign-in enabled, send Authorization: Bearer <access token or API key> for every request and X-PaceNotes-Trip-Id for trip methods. Without sign-in, send Authorization: Bearer <tripId> for trip methods. All active API keys and OAuth apps can read private reviews and photos, edit the wishlist and add restaurants through their owner's connected Gohan account.",
     methods,
     components: { schemas: { TripChange: z.toJSONSchema(tripChangeSchema, schemaOptions) } },
     "x-events": {

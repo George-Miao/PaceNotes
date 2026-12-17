@@ -9,8 +9,12 @@ import {
   type ExternalMethod,
   externalMethods,
   externalResults,
+  type GohanMethod,
+  isGohanMethod,
+  requiresTrip,
   tripIdSchema,
 } from "./contract";
+import { executeGohan, externalGohanError } from "./gohan-actions.server";
 import { itineraryActions } from "./itinerary-actions.server";
 import { ledgerActions } from "./ledger-actions.server";
 import type { Input, LiveActions, LiveMethod } from "./live-actions.server";
@@ -60,7 +64,7 @@ async function rateLimit(
   const clientHash = clientAddressHash(clientAddress);
   await rateBucket(`ip:${clientHash}`, rateLimits.client, 60);
   if (tripId) await rateBucket(`trip:${tripId}`, rateLimits.trip, 60);
-  if (method === "place.search") {
+  if (method === "place.search" || method === "gohan.search" || method === "gohan.nearItem") {
     await rateBucket(`search:${clientHash}`, rateLimits.searchClient, 60);
     if (tripId) await rateBucket(`search:trip:${tripId}`, rateLimits.searchTrip, 60);
   }
@@ -87,7 +91,21 @@ type ValidatedRequest = {
   [M in ExternalMethod]: { method: M; input: Input<M> };
 }[ExternalMethod];
 
-function dispatch({ method, input }: ValidatedRequest, context: ExternalContext) {
+export type GohanRequest = Extract<ValidatedRequest, { method: GohanMethod }>;
+
+function isGohanRequest(request: ValidatedRequest): request is GohanRequest {
+  return isGohanMethod(request.method);
+}
+
+async function dispatch(request: ValidatedRequest, context: ExternalContext) {
+  const { credentialId, tripId, clientAddress } = context;
+  if (isGohanRequest(request)) {
+    if (!credentialId) throw new ExternalError("FORBIDDEN", "Gohan requires an API key or OAuth");
+    await rateLimit(request.method, requiresTrip(request.method) ? tripId : null, clientAddress);
+    return executeGohan(request, credentialId, context);
+  }
+  const { method, input } = request;
+  await rateLimit(method, tripId, clientAddress);
   if (method === "place.search") return searchPlaces(input.query, input.language);
   if (method === "trip.create") return createTrip(input, context);
   if (!context.tripId) throw new ExternalError("FORBIDDEN", "A trip bearer ID is required");
@@ -101,7 +119,7 @@ export async function executeExternalMethod(
 ): Promise<unknown> {
   const schema = externalMethods[method];
   if (!schema) throw new ExternalError("INVALID_PARAMS", "Unknown method");
-  const validated = schema.safeParse(params);
+  const validated = schema.safeParse(params === undefined ? {} : params);
   if (!validated.success) {
     throw new ExternalError("INVALID_PARAMS", "Invalid method parameters", {
       issues: validated.error.issues.slice(0, 8).map((issue) => ({
@@ -113,23 +131,23 @@ export async function executeExternalMethod(
   if (context.tripId !== null && !tripIdSchema.safeParse(context.tripId).success) {
     throw new ExternalError("FORBIDDEN", "Invalid trip bearer ID");
   }
-  if (!context.tripId && method !== "trip.create" && method !== "place.search") {
+  if (!context.tripId && requiresTrip(method)) {
     throw new ExternalError("FORBIDDEN", "A trip bearer ID is required");
   }
   try {
-    await rateLimit(method, context.tripId, context.clientAddress);
     // The same method selected the schema above. Keep that relationship in the dispatcher.
     const result = await dispatch({ method, input: validated.data } as ValidatedRequest, context);
     return externalResults[method].parse(result);
   } catch (error) {
     if (error instanceof ExternalError) throw error;
+    if (error instanceof Error && error.message === "Trip not found")
+      throw new ExternalError("NOT_FOUND", "Trip not found");
+    if (isGohanMethod(method)) throw externalGohanError(error);
     if (error instanceof LocalTimeError) throw invalidLocalTime(error);
     if (error instanceof z.ZodError || error instanceof RangeError) {
       throw new ExternalError("INVALID_PARAMS", error.message);
     }
     if (error instanceof Error) {
-      if (error.message === "Trip not found")
-        throw new ExternalError("NOT_FOUND", "Trip not found");
       if (/exchange rate|Frankfurter/i.test(error.message)) {
         throw new ExternalError("PROVIDER_UNAVAILABLE", "Exchange rates are unavailable");
       }

@@ -22,6 +22,7 @@ const headers = {
 const list = { jsonrpc: "2.0", id: "discovery", method: "tools/list", params: { _meta: meta } };
 const tool = z.object({
   name: z.string(),
+  description: z.string().trim().min(1),
   inputSchema: z.object({
     type: z.literal("object"),
     required: z.array(z.string()),
@@ -66,17 +67,25 @@ describe.skipIf(!process.env.PACENOTES_MCP_TEST_DATABASE_URL)("PaceNotes MCP ove
   });
 
   for (const version of [modern, legacy] as const) {
-    it(`publishes all tools and requires tripId only for trip operations with ${version}`, async () => {
+    it(`publishes link-only tools and requires tripId only for trip operations with ${version}`, async () => {
       const client = await connect(origin(), version);
       const result = await client.rpc("tools/list");
       if (version === modern)
         expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private" });
       else expect(Object.keys(result)).toEqual(["tools"]);
       const tools = z.array(tool).parse(result.tools);
+      const linkTools = contract.methods.filter(({ name }) => !name.startsWith("gohan."));
       expect(tools.map(({ name }) => name).sort()).toEqual(
-        contract.methods.map(({ name }) => name).sort(),
+        linkTools.map(({ name }) => name).sort(),
       );
-      for (const method of contract.methods) {
+      await client.error("gohan.search", { wanted: true }, -32003);
+      await client.error("gohan.setWanted", { id: "cafe", wanted: true }, -32003);
+      await client.error(
+        "gohan.nearItem",
+        { tripId: randomBytes(16).toString("base64url"), itemId: "stop" },
+        -32003,
+      );
+      for (const method of linkTools) {
         const { name, params } = method;
         const schema = tools.find((entry) => entry.name === name)?.inputSchema;
         if (!schema) throw new Error(`No input schema for ${name}`);

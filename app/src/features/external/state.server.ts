@@ -183,12 +183,11 @@ export function assertItemSchedule(item: TripItem, snapshot: TripSnapshot): void
   assertItemTimes(item, snapshot.timeZone);
 }
 
-export function paginate<T extends { id: string }>(
+export function pageOf<T extends { id: string }>(
   records: T[],
   kind: string,
   limit = 100,
   cursor?: string,
-  recordVersion: (record: T) => string = version,
 ) {
   let start = 0;
   if (cursor) {
@@ -211,10 +210,24 @@ export function paginate<T extends { id: string }>(
   }
   const page = records.slice(start, start + limit);
   return {
-    records: page.map((record) => ({ record, version: recordVersion(record) })),
+    records: page,
     nextCursor:
       start + limit < records.length
         ? Buffer.from(JSON.stringify({ kind, after: page.at(-1)?.id })).toString("base64url")
         : null,
+  };
+}
+
+export function paginate<T extends { id: string }>(
+  records: T[],
+  kind: string,
+  limit?: number,
+  cursor?: string,
+  recordVersion: (record: T) => string = version,
+) {
+  const { records: page, nextCursor } = pageOf(records, kind, limit, cursor);
+  return {
+    records: page.map((record) => ({ record, version: recordVersion(record) })),
+    nextCursor,
   };
 }

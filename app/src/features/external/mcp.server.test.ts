@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { hasGohanAccess } from "../gohan/connection.server";
+import { externalAccess } from "./access.server";
 import { subscribeTripChanges } from "./events.server";
 import { handleMcpRequest } from "./mcp.server";
 
-vi.mock("./access.server", () => ({ externalAccess: async () => null }));
+vi.mock("../gohan/connection.server", () => ({ hasGohanAccess: vi.fn() }));
+vi.mock("./access.server", () => ({ externalAccess: vi.fn(async () => null) }));
 vi.mock("./events.server", () => ({ subscribeTripChanges: vi.fn() }));
 vi.mock("./service.server", () => ({
   executeExternalMethod: () => {
@@ -108,6 +111,32 @@ it("publishes creation and editing tools in one private catalog", async () => {
       "alternatives.update",
     ]),
   );
+});
+
+it("publishes only the Gohan tools currently authorized for this credential", async () => {
+  const names = async () => {
+    const { result } = await modernRequest("tools/list");
+    return result.tools
+      .map(({ name }: { name: string }) => name)
+      .filter((name: string) => name.startsWith("gohan."));
+  };
+  expect(await names()).toEqual([]);
+  expect(hasGohanAccess).not.toHaveBeenCalled();
+  vi.mocked(externalAccess).mockResolvedValue({
+    id: "personal-key",
+    origin: "https://planner.example",
+    watch: async () => () => {},
+  });
+  vi.mocked(hasGohanAccess).mockResolvedValue(true);
+  expect(await names()).toEqual([
+    "gohan.search",
+    "gohan.nearItem",
+    "gohan.get",
+    "gohan.add",
+    "gohan.setWanted",
+  ]);
+  vi.mocked(hasGohanAccess).mockResolvedValue(false);
+  expect(await names()).toEqual([]);
 });
 
 it("does not expose the MCP endpoint when external access is off", async () => {

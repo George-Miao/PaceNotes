@@ -2,6 +2,7 @@ import {
   ExternalError,
   type ExternalMethod,
   externalMethods,
+  requiresTrip,
 } from "../../../../src/features/external/contract";
 import {
   type ExternalContext,
@@ -120,7 +121,7 @@ async function handleRpcRequest(
     return rpcError(id, -32601, "Method not found");
   }
   const method = call.method as ExternalMethod;
-  if (context.tripId === null && method !== "trip.create" && method !== "place.search") {
+  if (context.tripId === null && requiresTrip(method)) {
     return externalRpcError(id, new ExternalError("FORBIDDEN", "A trip bearer token is required"));
   }
   try {

@@ -57,7 +57,7 @@ function modeForDistance(meters: number, configuredDefault: TravelMode): TravelM
   return meters < shortWalkingDistanceMeters ? "WALKING" : configuredDefault;
 }
 
-function placeDistanceMeters(from: Location, to: Location): number {
+export function placeDistanceMeters(from: Location, to: Location): number {
   const fromLatitude = radians(from.latitude);
   const toLatitude = radians(to.latitude);
   const latitudeDelta = toLatitude - fromLatitude;

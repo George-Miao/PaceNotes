@@ -3,10 +3,10 @@ import type { z } from "zod";
 import type { LiveConnection } from "../../sync/hocuspocus";
 import { readTripDocument } from "../collaboration/document";
 import type { TripSnapshot } from "../trip/model";
-import type { ExternalMethod, externalMethods } from "./contract";
+import type { ExternalMethod, externalMethods, GohanMethod } from "./contract";
 
 export type Input<M extends ExternalMethod> = z.output<(typeof externalMethods)[M]>;
-export type LiveMethod = Exclude<ExternalMethod, "place.search" | "trip.create">;
+export type LiveMethod = Exclude<ExternalMethod, "place.search" | "trip.create" | GohanMethod>;
 
 type LiveTrip = {
   connection: LiveConnection;
