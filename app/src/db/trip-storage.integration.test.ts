@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, rmdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -10,6 +12,8 @@ import {
 import { externalResults } from "../features/external/contract";
 import type * as External from "../features/external/service.server";
 import { version } from "../features/external/state.server";
+import type * as Files from "../features/media/files.server";
+import { readObject } from "../features/media/storage.server";
 import type * as Sync from "../sync/hocuspocus";
 import type * as Cleanup from "./trip-cleanup";
 import { clientAddressHash, insertTrip } from "./trip-creation";
@@ -33,6 +37,8 @@ describe.skipIf(!database)("PostgreSQL trip storage", () => {
   };
   let admin: postgres.Sql;
   let sql: postgres.Sql;
+  let mediaRoot: string;
+  let files: typeof Files;
   let sync: typeof Sync;
   let execute: typeof External.executeExternalMethod;
   let cleanup: typeof Cleanup.cleanTripStorage;
@@ -41,6 +47,11 @@ describe.skipIf(!database)("PostgreSQL trip storage", () => {
 
   beforeAll(async () => {
     if (!database) throw new Error("A storage test database is required");
+    mediaRoot = await mkdtemp(join(tmpdir(), "pacenotes-storage-"));
+    vi.stubEnv("PACENOTES_MEDIA_DIR", mediaRoot);
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith("PACENOTES_S3_")) vi.stubEnv(key, undefined);
+    }
     admin = postgres(database, { max: 1, onnotice: () => {} });
     await admin`CREATE SCHEMA ${admin(schema)}`;
     const url = new URL(database);
@@ -48,14 +59,16 @@ describe.skipIf(!database)("PostgreSQL trip storage", () => {
     vi.stubEnv("DATABASE_URL", url.href);
     vi.stubEnv("PACENOTES_EXTERNAL_CLIENT_RPM", "120");
     vi.stubEnv("PACENOTES_EXTERNAL_TRIP_RPM", "240");
-    // The DB client reads DATABASE_URL at import time. Only load it inside the private schema.
+    // The client and media store must only load after DATABASE_URL points at the private schema.
     ({ sql } = await import("./client"));
+    files = await import("../features/media/files.server");
     for (const file of [
       "0000_initial.sql",
       "0001_google_place_ids.sql",
       "0002_external_access.sql",
       "0005_trip_public_view.sql",
       "0009_entry_files.sql",
+      "0010_entry_file_purges.sql",
     ]) {
       await sql
         .unsafe(await readFile(new URL(`../../drizzle/${file}`, import.meta.url), "utf8"))
@@ -90,6 +103,7 @@ describe.skipIf(!database)("PostgreSQL trip storage", () => {
     } finally {
       if (admin) await admin.end();
       vi.unstubAllEnvs();
+      if (mediaRoot) await rm(mediaRoot, { recursive: true, force: true });
     }
   });
 
@@ -116,18 +130,90 @@ describe.skipIf(!database)("PostgreSQL trip storage", () => {
     );
   });
 
-  it("revokes file access on trip deletion and leaves the objects for scheduled cleanup", async () => {
+  async function mediaTrip() {
     const tripId = await sql.begin((tx) => insertTrip(tx, "192.0.2.8", () => input));
     if (!tripId) throw new Error("Missing test trip");
-    const file = randomUUID();
-    await sql`INSERT INTO entry_files (id, trip_id, item_id, bytes, delete_after)
-      VALUES (${file}, ${tripId}, 'ticket', 10, NULL)`;
+    return tripId;
+  }
+
+  const bytes = Uint8Array.of(42);
+  async function upload(tripId: string) {
+    const id = await files.storeFile(tripId, "ticket", "ticket.txt", bytes);
+    if (!id) throw new Error("Missing test file");
+    return id;
+  }
+
+  it("revokes access on trip deletion and purges both linked and pending files", async () => {
+    const tripId = await mediaTrip();
+    const linked = await upload(tripId);
+    const pending = await upload(tripId);
+    await sql`UPDATE entry_files SET delete_after = NULL WHERE id = ${linked}`;
     await sync.deleteLiveTrip(tripId);
-    const { lookupFile } = await import("../features/media/files.server");
-    expect(await lookupFile(tripId, file)).toBeUndefined();
-    expect(await sql`SELECT trip_id FROM entry_files WHERE id = ${file}`).toEqual([
+    expect(await files.lookupFile(tripId, linked)).toBeUndefined();
+    expect(await sql`SELECT trip_id FROM entry_files WHERE id IN (${linked}, ${pending})`).toEqual([
+      { trip_id: null },
       { trip_id: null },
     ]);
+    expect(await readObject(linked)).toEqual(bytes);
+    await files.cleanEntryFiles();
+    await expect(readObject(linked)).rejects.toThrow("Could not read the file");
+    await expect(readObject(pending)).rejects.toThrow("Could not read the file");
+  });
+
+  it("honors undo and a restored link but retires an explicitly removed file immediately", async () => {
+    const tripId = await mediaTrip();
+    const id = await upload(tripId);
+    await files.cleanEntryFiles();
+    expect(await readObject(id)).toEqual(bytes);
+    await sql`UPDATE entry_files SET delete_after = NULL WHERE id = ${id}`;
+    await files.retireFile(tripId, "ticket", id);
+    await files.cleanEntryFiles();
+    expect(await files.lookupFile(tripId, id)).toMatchObject({ id });
+    await sql`UPDATE entry_files SET delete_after = now() + interval '1 day' WHERE id = ${id}`;
+    await files.retireFile(tripId, "ticket", id);
+    expect(await files.lookupFile(tripId, id)).toBeUndefined();
+    await expect(readObject(id)).rejects.toThrow("Could not read the file");
+  });
+
+  it("keeps a failed retirement inaccessible while awaiting retry", async () => {
+    const tripId = await mediaTrip();
+    const id = await upload(tripId);
+    const path = join(mediaRoot, "media", id);
+    await rename(path, `${path}.saved`);
+    await mkdir(path);
+    await files.retireFile(tripId, "ticket", id);
+    await rmdir(path);
+    await rename(`${path}.saved`, path);
+
+    await files.cleanEntryFiles();
+    expect(await files.lookupFile(tripId, id)).toBeUndefined();
+    expect(await readObject(id)).toEqual(bytes);
+    await sql`UPDATE entry_files SET purge_ready_at = now() - interval '1 minute' WHERE id = ${id}`;
+    await files.cleanEntryFiles();
+    await expect(readObject(id)).rejects.toThrow("Could not read the file");
+  });
+
+  it("works past a full page of failed removals and recovers expired claims", async () => {
+    const tripId = await mediaTrip();
+    const expired = await upload(tripId);
+    // Local storage cannot unlink a directory as a file.
+    const blocked = await sql<{ id: string }[]>`
+      INSERT INTO entry_files (id, item_id, bytes, delete_after)
+      SELECT gen_random_uuid(), 'blocked', 0, NULL FROM generate_series(1, 100) RETURNING id`;
+    await Promise.all(blocked.map(({ id }) => mkdir(join(mediaRoot, "media", id))));
+    await files.cleanEntryFiles();
+    await sql`UPDATE entry_files SET delete_after = now() - interval '1 minute' WHERE id = ${expired}`;
+    await files.cleanEntryFiles();
+    expect(await files.lookupFile(tripId, expired)).toBeUndefined();
+    await expect(readObject(expired)).rejects.toThrow("Could not read the file");
+
+    await Promise.all(blocked.map(({ id }) => rmdir(join(mediaRoot, "media", id))));
+    await files.cleanEntryFiles();
+    expect(await sql`SELECT 1 FROM entry_files WHERE item_id = 'blocked'`).toHaveLength(100);
+    await sql`UPDATE entry_files SET purge_ready_at = now() - interval '1 minute'
+      WHERE item_id = 'blocked'`;
+    await files.cleanEntryFiles();
+    expect(await sql`SELECT 1 FROM entry_files WHERE item_id = 'blocked'`).toHaveLength(0);
   });
 
   it("finishes interrupted deletes at startup and expires receipts without deleting active trips", async () => {
