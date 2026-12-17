@@ -2,14 +2,13 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
 import trashIcon from "@iconify-icons/lucide/trash-2";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type * as Y from "yjs";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
-import { removeExpense, upsertExpense } from "~/features/collaboration/document";
+import type { ExpenseEdit } from "~/features/collaboration/document";
 import { defaultExpenseCategory } from "~/features/expense/category";
 import { convertExpense } from "~/features/expense/exchange.functions";
-import type { Expense, ExpenseCategory, Split } from "~/features/expense/model";
+import type { Expense, ExpenseCategory, Friend, Split } from "~/features/expense/model";
 import { currencyDigits, formatMoney, revalueAtRate } from "~/features/expense/money";
 import type { GooglePlaceView } from "~/features/google/google";
 import { optionOwners } from "~/features/trip/alternatives";
@@ -29,30 +28,29 @@ import { useConversionPreview } from "./useConversionPreview";
 import styles from "./Workspace.module.css";
 
 export type ExpenseEditorProps = {
-  document: Y.Doc;
+  edit: ExpenseEdit;
   snapshot: TripSnapshot;
   places: ReadonlyMap<string, GooglePlaceView>;
   selectedFriendId: string | null;
-  expense: Expense | null;
   onClose: () => void;
-  initialItemId?: string | null;
+  onSaved?: () => void;
   initialDescription?: string;
-  fromEntry?: boolean;
 };
 
 export function ExpenseEditor({
-  document,
+  edit: initialEdit,
   snapshot,
   places,
   selectedFriendId,
-  expense,
   onClose,
-  initialItemId = null,
+  onSaved,
   initialDescription,
-  fromEntry = false,
 }: ExpenseEditorProps) {
   const modal = useRef<Dialog.Root.Actions>(null);
-  const addingFromEntry = fromEntry && expense === null;
+  const [edit, setEdit] = useState(initialEdit);
+  const { original: expense, entryId: initialItemId, tripCurrency: currency } = edit;
+  const [conflict, setConflict] = useState(false);
+  const addingFromEntry = initialItemId !== null && expense === null;
   const text = useTripText();
   const language = useUiLanguage();
   const itemDateFormat = useMemo(
@@ -76,49 +74,87 @@ export function ExpenseEditor({
       initialDescription,
     ),
   );
+  const [draftItem, setDraftItem] = useState(() =>
+    draft.itemId ? snapshot.items[draft.itemId] : undefined,
+  );
+  const [openingFriends] = useState(snapshot.friends);
   const [categoryEdited, setCategoryEdited] = useState(Boolean(expense));
+  const [payerEdited, setPayerEdited] = useState(false);
+  const [splitEdited, setSplitEdited] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const sameRecord = edit.isCurrent();
+  const current = sameRecord && expense ? snapshot.expenses[expense.id] : undefined;
+  const lostEntry =
+    initialItemId &&
+    (expense
+      ? current?.itemId !== initialItemId
+      : Object.values(snapshot.expenses).some((other) => other.itemId === initialItemId));
+  const blocked = !busy && (conflict || !sameRecord || !!lostEntry || (!!expense && !current));
   useEffect(() => {
-    if (expense || categoryEdited || !draft.itemId) return;
+    if (expense || busy || blocked || categoryEdited || !draft.itemId) return;
     const item = snapshot.items[draft.itemId];
     const place = item?.place ? places.get(item.place.placeId) : undefined;
     if (item?.place && !place) return;
     const category = defaultExpenseCategory(item, place);
     setDraft((current) => (current.category === category ? current : { ...current, category }));
-  }, [expense, categoryEdited, draft.itemId, places, snapshot.items]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const currency = snapshot.currency ?? "USD";
+  }, [expense, busy, blocked, categoryEdited, draft.itemId, places, snapshot.items]);
   const active = Object.values(snapshot.friends)
     .filter((friend) => !friend.archived)
     .sort((a, b) => a.name.localeCompare(b.name));
-  const existingParticipants =
-    expense?.split.kind === "equal" || expense?.split.kind === "mixed"
-      ? expense.split.friendIds
-      : expense?.split.kind === "exact"
-        ? Object.keys(expense.split.shares)
-        : [];
-  const participants = [
-    ...active,
-    ...existingParticipants.flatMap((id) => {
-      const friend = snapshot.friends[id];
-      return friend?.archived ? [friend] : [];
-    }),
-  ];
-  const historicPayer = expense ? snapshot.friends[expense.payerId] : undefined;
+  // Untouched splits follow the live record. Only an edited split can add a participant.
+  const addsParticipant = (id: string) => {
+    if (!splitEdited) return false;
+    const split = current?.split;
+    if (!split || split.kind === "payer") return true;
+    return split.kind === "exact"
+      ? !Object.hasOwn(split.shares, id)
+      : !split.friendIds.includes(id);
+  };
+  const selected = draft.splitKind === "shared" ? draft.participants : [];
+  const participants = new Map<string, Friend | undefined>();
+  for (const friend of active) participants.set(friend.id, friend);
+  for (const id of selected) {
+    if (!participants.has(id)) participants.set(id, snapshot.friends[id]);
+  }
+  // An untouched payer follows the live record, even when its old tripmate was removed.
+  const payerId = !blocked && !payerEdited && current ? current.payerId : draft.payerId;
+  const historicPayer = current ? snapshot.friends[current.payerId] : undefined;
+  const payer = snapshot.friends[payerId];
   const payers = [...active, ...(historicPayer?.archived ? [historicPayer] : [])];
-  const linkedItem = draft.itemId ? snapshot.items[draft.itemId] : null;
+  if (payer?.archived && payer !== historicPayer) payers.push(payer);
+  const payerOptions = expenseFriendOptions(payers, text);
+  if (payerId && !payer) {
+    payerOptions.push({
+      value: payerId,
+      label: openingFriends[payerId]?.name ?? text("expenseUnknownTripmate"),
+      disabled: true,
+    });
+  }
+  const participantIssue =
+    (payerId && !payer) || selected.some((id) => !snapshot.friends[id] && addsParticipant(id))
+      ? "costChooseTripmate"
+      : (payer?.archived && payer !== historicPayer) ||
+          selected.some((id) => snapshot.friends[id]?.archived && addsParticipant(id))
+        ? "costArchivedTripmate"
+        : null;
+  // Keep the selected option available even when the trip changes during conversion.
+  const locked = busy || blocked;
+  const linkedItem = locked ? draftItem : draft.itemId ? snapshot.items[draft.itemId] : null;
   const linkedPlace = linkedItem?.place ? places.get(linkedItem.place.placeId) : undefined;
-  const itemOptions: DropdownOption[] = addingFromEntry
+  const showAttachment = !addingFromEntry || blocked;
+  const itemOptions: DropdownOption[] = !showAttachment
     ? []
     : [
         { value: "", label: text("expenseNoItemAttachLater") },
-        ...snapshot.order
-          .map((id) => snapshot.items[id])
+        ...(locked ? [draftItem] : snapshot.order.map((id) => snapshot.items[id]))
           .filter((item): item is NonNullable<typeof item> => item !== undefined)
           .map((item) => {
-            const occupied = Object.values(snapshot.expenses).some(
-              (other) => other.id !== expense?.id && other.itemId === item.id,
-            );
+            const occupied =
+              !locked &&
+              Object.values(snapshot.expenses).some(
+                (other) => other.id !== expense?.id && other.itemId === item.id,
+              );
             const title = item.title || text(item.type);
             const label = item.dayId
               ? text("expenseItemWithDate", {
@@ -140,7 +176,7 @@ export function ExpenseEditor({
     draft.followsItemDate && draft.itemId ? (linkedItem?.dayId ?? null) : draft.date;
   const conversionPreview = useConversionPreview(
     expense,
-    amount,
+    locked ? null : amount,
     draft.currency,
     currency,
     conversionDate,
@@ -219,18 +255,18 @@ export function ExpenseEditor({
             ? { kind: "exact", shares }
             : { kind: "mixed", friendIds: draft.participants, shares };
     const date = draft.followsItemDate && draft.itemId ? (linkedItem?.dayId ?? null) : draft.date;
+    setDraftItem(linkedItem ?? undefined);
     setBusy(true);
+    let saved = false;
     try {
+      const sameRate = expense && expense.currency === draft.currency && expense.date === date;
       const conversion =
-        draft.currency === currency
-          ? identityConversion(amount, date)
-          : expense &&
-              !expense.conversion.stale &&
-              expense.currency === draft.currency &&
-              expense.date === date
-            ? amount === expense.amountMinor
-              ? expense.conversion
-              : {
+        sameRate && amount === expense.amountMinor
+          ? expense.conversion
+          : draft.currency === currency
+            ? identityConversion(amount, date)
+            : sameRate && !expense.conversion.stale
+              ? {
                   ...expense.conversion,
                   amountMinor: revalueAtRate(
                     amount,
@@ -239,7 +275,7 @@ export function ExpenseEditor({
                     expense.conversion.rate,
                   ),
                 }
-            : await convertExpense(amount, draft.currency, currency, date);
+              : await convertExpense(amount, draft.currency, currency, date);
       const next: Expense = {
         id: expense?.id ?? crypto.randomUUID(),
         description: draft.description.trim(),
@@ -256,39 +292,53 @@ export function ExpenseEditor({
         followsItemDate: draft.itemId !== null && draft.followsItemDate,
         conversion,
       };
-      upsertExpense(document, next, currency);
-      modal.current?.close();
+      saved = edit.save(next, { payer: payerEdited, split: splitEdited });
+      if (saved) {
+        onSaved?.();
+        modal.current?.close();
+      } else {
+        setConflict(true);
+      }
     } catch {
       setError(text("expenseSaveFailed"));
     } finally {
-      setBusy(false);
+      if (!saved) setBusy(false);
     }
   };
   const remove = () => {
     if (!expense || !window.confirm(text("expenseDeleteConfirm"))) return;
     try {
-      removeExpense(document, expense.id);
+      if (!edit.remove()) {
+        setConflict(true);
+        return;
+      }
+      onSaved?.();
       onClose();
     } catch {
       setError(text("expenseSaveFailed"));
     }
   };
-  if (!snapshot.currency) {
-    return <p role="alert">{text("expenseChooseCurrencyBeforeEditing")}</p>;
-  }
+  const title = text(expense ? "expenseEditExpense" : "expenseAddExpense");
   const form = (
     <form
       className={modalStyles.form}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) void save();
+        if (!busy && !blocked && !participantIssue) void save();
       }}
     >
+      {blocked ? (
+        <p role="alert" className={styles.warning}>
+          {text("expenseChanged")} {text("expenseUnsavedDraft")}
+        </p>
+      ) : null}
       <div className={styles.formGrid}>
         <label className="field">
           <span>{text("expenseDescriptionOptional")}</span>
           <input
             maxLength={500}
+            disabled={busy}
+            readOnly={blocked}
             value={draft.description}
             onChange={(event) => setDraft({ ...draft, description: event.target.value })}
             placeholder={text("expenseDescriptionPlaceholder")}
@@ -298,6 +348,7 @@ export function ExpenseEditor({
           <label htmlFor="expense-category">{text("expenseCategory")}</label>
           <Dropdown
             id="expense-category"
+            disabled={locked}
             label={text("expenseCategory")}
             value={draft.category}
             options={categoryChoices}
@@ -314,6 +365,9 @@ export function ExpenseEditor({
             amountId="expense-amount"
             currency={draft.currency}
             amount={draft.amount}
+            currencyDisabled={locked}
+            amountDisabled={busy}
+            amountReadOnly={blocked}
             required
             onCurrencyChange={setCurrency}
             onAmountChange={(value) => setDraft((current) => ({ ...current, amount: value }))}
@@ -321,23 +375,29 @@ export function ExpenseEditor({
             preview={conversionPreview}
           />
         </div>
-        <div className={addingFromEntry ? `field ${styles.entryPayer}` : "field"}>
+        <div className={showAttachment ? "field" : `field ${styles.entryPayer}`}>
           <span>{text("expensePaidBy")}</span>
           <Dropdown
             label={text("expensePaidBy")}
             required
-            value={draft.payerId}
-            options={expenseFriendOptions(payers, text)}
-            onChange={(value) => setDraft({ ...draft, payerId: value })}
+            value={payerId}
+            disabled={locked}
+            options={payerOptions}
+            onChange={(value) => {
+              setError("");
+              setPayerEdited(true);
+              setDraft({ ...draft, payerId: value });
+            }}
           />
         </div>
-        {!addingFromEntry ? (
+        {showAttachment ? (
           <>
             <label className="field">
               <span>{text("expenseDateOptional")}</span>
               <input
                 type="date"
-                disabled={Boolean(draft.itemId && draft.followsItemDate)}
+                disabled={busy || Boolean(draft.itemId && draft.followsItemDate)}
+                readOnly={blocked}
                 value={
                   draft.itemId && draft.followsItemDate
                     ? (linkedItem?.dayId ?? "")
@@ -350,11 +410,14 @@ export function ExpenseEditor({
               <span>{text("expenseItineraryItemOptional")}</span>
               <Dropdown
                 label={text("expenseItineraryItemOptional")}
+                disabled={locked}
                 value={draft.itemId ?? ""}
                 options={itemOptions}
                 onChange={(value) => {
                   const itemId = value || null;
-                  const item = itemId ? snapshot.items[itemId] : null;
+                  const item = itemId ? snapshot.items[itemId] : undefined;
+                  setEdit(edit.selectItem(itemId));
+                  setDraftItem(item);
                   setDraft({
                     ...draft,
                     itemId,
@@ -382,6 +445,7 @@ export function ExpenseEditor({
                 <input
                   type="checkbox"
                   checked={draft.followsItemDate}
+                  disabled={locked}
                   onChange={(event) =>
                     setDraft({
                       ...draft,
@@ -398,17 +462,24 @@ export function ExpenseEditor({
       </div>
       <ExpenseSplitFields
         draft={draft}
-        setDraft={setDraft}
+        setDraft={(next) => {
+          setError("");
+          setSplitEdited(true);
+          setDraft(next);
+        }}
         participants={participants}
+        openingFriends={openingFriends}
         amount={amount}
+        disabled={busy}
+        readOnly={blocked}
       />
-      {error ? (
+      {!blocked && (participantIssue || error) ? (
         <p role="alert" className="field-error">
-          {error}
+          {participantIssue ? text(participantIssue) : error}
         </p>
       ) : null}
       <div className={modalStyles.actions}>
-        {expense ? (
+        {expense && !blocked ? (
           <button
             type="button"
             className="ghost-button danger-ghost"
@@ -420,22 +491,18 @@ export function ExpenseEditor({
         ) : null}
         <span className={styles.actionSpacer} />
         <Dialog.Close className="ghost-button" disabled={busy}>
-          {text("cancel")}
+          {text(blocked ? "expenseClose" : "cancel")}
         </Dialog.Close>
-        <button type="submit" className="primary-button" disabled={busy}>
-          {text(busy ? "expenseSaving" : "expenseSaveExpense")}
-        </button>
+        {!blocked ? (
+          <button type="submit" className="primary-button" disabled={busy || !!participantIssue}>
+            {text(busy ? "expenseSaving" : "expenseSaveExpense")}
+          </button>
+        ) : null}
       </div>
     </form>
   );
   return (
-    <Modal
-      title={text(expense ? "expenseEditExpense" : "expenseAddExpense")}
-      actionsRef={modal}
-      canDismiss={() => !busy}
-      onClose={onClose}
-      wide
-    >
+    <Modal title={title} actionsRef={modal} canDismiss={() => !busy} onClose={onClose} wide>
       {form}
     </Modal>
   );

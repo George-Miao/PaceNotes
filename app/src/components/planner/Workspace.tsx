@@ -1,6 +1,8 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useLoaderData } from "@tanstack/react-router";
-import { lazy, Suspense, useMemo, useRef } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import type { CostDialog } from "~/components/expenses/CostControl";
+import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import { MediaContext } from "~/features/media/context";
 import { optionOwners, selectOption } from "~/features/trip/alternatives";
@@ -24,6 +26,12 @@ import { useTripDialogs } from "./useTripDialogs";
 const ExpensesWorkspace = lazy(async () => {
   const module = await import("~/components/expenses/Workspace");
   return { default: module.ExpensesWorkspace };
+});
+
+// Keep the full expense form out of the initial planner bundle until Cost details opens.
+const ExpenseEditor = lazy(async () => {
+  const module = await import("~/components/expenses/Editor");
+  return { default: module.ExpenseEditor };
 });
 
 export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolean }) {
@@ -85,6 +93,14 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     timing.setTimePrompt,
   );
   const dialogs = useTripDialogs(trip, settings, navigation);
+  // A day change can unmount the entry. Keep the form and outstanding failures above it.
+  const [costDialogs, setCostDialogs] = useState<(CostDialog & { key: string })[]>([]);
+  const cost = costDialogs[0];
+  const openCostDialog = (dialog: CostDialog) => {
+    const next = { ...dialog, key: crypto.randomUUID() };
+    setCostDialogs((queue) => [...queue, next]);
+  };
+  const closeCostDialog = () => setCostDialogs((queue) => queue.slice(1));
 
   if (!snapshot.id || (paused && !opened)) {
     return (
@@ -102,7 +118,14 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
     );
   }
 
-  const editor = plannerEditor(trip, data, selection, alternatives, selectedFriendId);
+  const editor = plannerEditor(
+    trip,
+    data,
+    selection,
+    alternatives,
+    selectedFriendId,
+    openCostDialog,
+  );
   return (
     <UiLanguageProvider language={uiLanguage}>
       <TripLanguageProvider language={tripLanguage}>
@@ -248,6 +271,38 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
           {tripmates.dialogs}
           <TimePromptDialog time={timing} trip={trip} stacked={alternatives.panelOpen} />
           {dialogs.confirmations}
+          {cost?.kind === "details" ? (
+            <Suspense
+              fallback={
+                <span className="sr-only" role="status">
+                  {text("costLoadingExpenseForm")}
+                </span>
+              }
+            >
+              <ExpenseEditor
+                key={cost.key}
+                edit={cost.edit}
+                initialDescription={cost.initialDescription}
+                onSaved={cost.onSaved}
+                snapshot={ledger}
+                places={placeViews}
+                selectedFriendId={selectedFriendId}
+                onClose={closeCostDialog}
+              />
+            </Suspense>
+          ) : cost ? (
+            <Modal key={cost.key} stacked title={text("costDetails")} onClose={closeCostDialog}>
+              <p role="alert">
+                {text(cost.reason)} {text("expenseUnsavedDraft")}
+              </p>
+              <p>
+                {cost.description}: {cost.amount} {cost.currency}
+              </p>
+              <div className={modalStyles.actions}>
+                <Dialog.Close className="secondary-button">{text("expenseClose")}</Dialog.Close>
+              </div>
+            </Modal>
+          ) : null}
         </main>
         {paused ? (
           <Dialog.Root open disablePointerDismissal>

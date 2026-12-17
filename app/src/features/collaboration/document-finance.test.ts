@@ -7,6 +7,7 @@ import { observeTripChanges } from "../external/changes.server";
 import { itemForCreate } from "../trip/model";
 import {
   addTripItem,
+  beginExpenseEdit,
   createTripSnapshotStore,
   createTripUndoManager,
   normalizeTripDocument,
@@ -151,6 +152,224 @@ describe("financial document records", () => {
     expect(readTripDocument(second).expenses[financeIds.shared]).toEqual(
       readTripDocument(first).expenses[financeIds.shared],
     );
+  });
+
+  it("applies a quoted amount over synced metadata without including it in local undo", () => {
+    const document = financialDocument();
+    const original = expenseFor(financeIds.meal);
+    upsertExpense(document, original);
+    const remote = copyOf(document);
+    const undo = createTripUndoManager(document);
+    const edit = beginExpenseEdit(document, original);
+    const draft = {
+      ...original,
+      amountMinor: 1200,
+      currency: "USD",
+      conversion: { ...original.conversion, source: "test", rate: 0.9, amountMinor: 1080 },
+    };
+    const updated = { ...original, description: "Breakfast", payerId: financeIds.bob };
+    upsertExpense(remote, updated);
+    Y.applyUpdate(document, Y.encodeStateAsUpdate(remote));
+
+    expect(edit.save(draft)).toBe(true);
+    expect(readTripDocument(document).expenses[original.id]).toEqual({
+      ...draft,
+      description: updated.description,
+      payerId: updated.payerId,
+    });
+    undo.undo();
+    expect(readTripDocument(document).expenses[original.id]).toEqual(updated);
+    undo.destroy();
+    remote.destroy();
+    document.destroy();
+  });
+
+  it("rejects stale deletes and competing edits to one field or to the total and shares", () => {
+    const document = financialDocument();
+    const original = expenseFor(financeIds.meal);
+    upsertExpense(document, original);
+    const edit = beginExpenseEdit(document, original);
+    const changed: Expense = {
+      ...original,
+      description: "Breakfast",
+      split: { kind: "exact", shares: { [financeIds.alice]: 600, [financeIds.bob]: 400 } },
+    };
+    upsertExpense(document, changed);
+    const undo = createTripUndoManager(document);
+    const rename = { ...original, description: "Dinner" };
+    const increase = {
+      ...original,
+      amountMinor: 1500,
+      conversion: { ...original.conversion, amountMinor: 1500 },
+    };
+    expect(edit.save(rename)).toBe(false);
+    expect(edit.save(increase)).toBe(false);
+    expect(edit.remove()).toBe(false);
+    expect(undo.canUndo()).toBe(false);
+    expect(readTripDocument(document).expenses[original.id]).toEqual(changed);
+    const matching = { ...original, description: changed.description };
+    expect(edit.save(matching)).toBe(true);
+    expect(undo.canUndo()).toBe(false);
+    undo.destroy();
+    document.destroy();
+  });
+
+  it("distinguishes explicit payer and split choices from untouched or convergent edits", () => {
+    const document = financialDocument();
+    const original = expenseFor(financeIds.meal);
+    upsertExpense(document, original);
+    const edit = beginExpenseEdit(document, original);
+    const current: Expense = { ...original, payerId: financeIds.bob, split: { kind: "payer" } };
+    upsertExpense(document, current);
+    const draft = { ...original, description: "Breakfast" };
+    expect(edit.save(draft, { payer: true })).toBe(false);
+    expect(edit.save(draft, { split: true })).toBe(false);
+    expect(readTripDocument(document).expenses[original.id]).toEqual(current);
+    const converged = { ...current, description: draft.description };
+    expect(edit.save(converged, { payer: true, split: true })).toBe(true);
+    expect(readTripDocument(document).expenses[original.id]).toEqual(converged);
+    document.destroy();
+  });
+
+  it("does not reuse a quote after the linked day changes or overwrite a refreshed rate", () => {
+    const document = financialDocument();
+    addTripItem(document, itemForCreate("note", "2027-01-01", { id: "visit" }));
+    const original = expenseFor(financeIds.meal, "visit");
+    upsertExpense(document, original);
+    const edit = beginExpenseEdit(document, original);
+    const draft = {
+      ...original,
+      currency: "USD",
+      conversion: { ...original.conversion, rate: 0.9, amountMinor: 900, source: "test" },
+    };
+    updateTripItem(document, "visit", { dayId: "2027-01-02" });
+    expect(edit.save(draft)).toBe(false);
+    expect(readTripDocument(document).expenses[original.id]).toMatchObject({
+      date: "2027-01-02",
+      currency: "EUR",
+    });
+
+    const foreign = { ...draft, itemId: null, followsItemDate: false, date: null };
+    upsertExpense(document, foreign);
+    const changeCategory = beginExpenseEdit(document, foreign);
+    const refreshed = { ...foreign.conversion, rate: 0.8, amountMinor: 800 };
+    upsertExpense(document, { ...foreign, conversion: refreshed });
+    const recategorized = { ...foreign, category: "fees" } satisfies Expense;
+    expect(changeCategory.save(recategorized)).toBe(true);
+    expect(readTripDocument(document).expenses[original.id]).toEqual({
+      ...recategorized,
+      conversion: refreshed,
+    });
+    document.destroy();
+  });
+
+  it("never recreates or retargets a draft when another expense takes its entry", () => {
+    const document = financialDocument();
+    addTripItem(document, itemForCreate("note", "2027-01-01", { id: "visit" }));
+    const original = expenseFor(financeIds.first, "visit");
+    const replacement = expenseFor(financeIds.second, "visit");
+    const draft = { ...original, description: "Late edit" };
+    upsertExpense(document, original);
+    const edit = beginExpenseEdit(document, original, "visit");
+    removeExpense(document, original.id);
+    expect(edit.save(draft)).toBe(false);
+    expect(readTripDocument(document).expenses).toEqual({});
+    const create = beginExpenseEdit(document, null, "visit");
+    upsertExpense(document, replacement);
+    expect(edit.save(draft)).toBe(false);
+    expect(create.save(draft)).toBe(false);
+    expect(readTripDocument(document).expenses).toEqual({ [replacement.id]: replacement });
+
+    removeExpense(document, replacement.id);
+    upsertExpense(document, original);
+    const linked = beginExpenseEdit(document, original, "visit");
+    const detached = { ...original, itemId: null, date: null, followsItemDate: false };
+    upsertExpense(document, detached);
+    expect(linked.save(draft)).toBe(false);
+    expect(readTripDocument(document).expenses[original.id]).toEqual(detached);
+    document.destroy();
+  });
+
+  it("does not attach a pending expense to a replacement itinerary item on the same day", async () => {
+    const local = financialDocument();
+    const day = "2027-01-01";
+    const id = "visit";
+    addTripItem(local, itemForCreate("note", day, { id, title: "Train" }));
+    const remote = copyOf(local);
+    const inline = beginExpenseEdit(local, null, id);
+    const ledger = beginExpenseEdit(local, null).selectItem(id);
+    const quote = Promise.withResolvers<Expense>();
+    const saving = quote.promise.then((draft) => inline.save(draft));
+    removeTripItem(remote, id);
+    addTripItem(remote, itemForCreate("note", day, { id, title: "Boat" }));
+    Y.applyUpdate(local, Y.encodeStateAsUpdate(remote));
+    const draft = expenseFor(financeIds.meal, id);
+    quote.resolve(draft);
+    expect(await saving).toBe(false);
+    expect(ledger.save(draft)).toBe(false);
+    expect(readTripDocument(local).items[id]?.title).toBe("Boat");
+    expect(readTripDocument(local).expenses).toEqual({});
+    remote.destroy();
+    local.destroy();
+  });
+
+  it("refuses a pending quote and a stale delete after a peer reuses the expense UUID", async () => {
+    const local = financialDocument();
+    const original = expenseFor(financeIds.meal);
+    upsertExpense(local, original);
+    const remote = copyOf(local);
+    const edit = beginExpenseEdit(local, original);
+    const quote = Promise.withResolvers<Expense["conversion"]>();
+    const saving = quote.promise.then((conversion) =>
+      edit.save({ ...original, amountMinor: 1900, conversion }),
+    );
+    removeExpense(remote, original.id);
+    const replacement = { ...original, description: "Replacement" };
+    upsertExpense(remote, replacement);
+    Y.applyUpdate(local, Y.encodeStateAsUpdate(remote));
+    quote.resolve({ ...original.conversion, amountMinor: 1900 });
+    expect(await saving).toBe(false);
+    expect(readTripDocument(local).expenses[original.id]).toEqual(replacement);
+    upsertExpense(remote, original);
+    Y.applyUpdate(local, Y.encodeStateAsUpdate(remote));
+    expect(edit.remove()).toBe(false);
+    expect(readTripDocument(local).expenses[original.id]).toEqual(original);
+    remote.destroy();
+    local.destroy();
+  });
+
+  it("merges a description when a mixed split is rebuilt in participant order", () => {
+    const document = financialDocument();
+    const { alice, bob, other } = financeIds;
+    upsertFriend(document, friendFor(other, "Cara"));
+    const original = {
+      ...expenseFor(financeIds.meal),
+      split: {
+        kind: "mixed",
+        friendIds: [alice, bob, other],
+        shares: { [bob]: 300, [alice]: 200 },
+      },
+    } satisfies Expense;
+    upsertExpense(document, original);
+    const edit = beginExpenseEdit(document, original);
+    const updated = {
+      ...original,
+      amountMinor: 1900,
+      conversion: { ...original.conversion, amountMinor: 1900 },
+    };
+    upsertExpense(document, updated);
+    const draft = {
+      ...original,
+      description: "Lunch with Cara",
+      split: { ...original.split, shares: { [alice]: 200, [bob]: 300 } },
+    };
+    expect(edit.save(draft)).toBe(true);
+    expect(readTripDocument(document).expenses[original.id]).toEqual({
+      ...updated,
+      description: draft.description,
+    });
+    expect(balances(readTripDocument(document))[other]).toBe(-1400);
+    document.destroy();
   });
 
   it("keeps totals, quotes and exact shares together after competing edits", () => {

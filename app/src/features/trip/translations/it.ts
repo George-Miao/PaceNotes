@@ -539,6 +539,10 @@ export const it: Messages = {
   expensePayerOnly: "Solo chi ha pagato",
   expensePaymentHelper:
     "Registra il denaro pagato direttamente da un compagno di viaggio a un altro. Puoi registrare anche pagamenti parziali.",
+  expenseChanged: "La spesa è stata modificata o rimossa. Controlla i dati aggiornati e riprova.",
+  expenseUnsavedDraft:
+    "Questa bozza non è stata salvata. Copia le modifiche che vuoi conservare prima di chiudere.",
+  costUseLatest: "Scarta la bozza e mostra il costo attuale",
   expensePaymentChanged:
     "Il pagamento è stato modificato o rimosso. Chiudi il modulo e controlla la cronologia dei pagamenti.",
   expensePaymentHistory: "Cronologia dei pagamenti",

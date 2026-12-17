@@ -540,6 +540,9 @@ export const en = {
   expensePayerOnly: "Payer only",
   expensePaymentHelper:
     "Record money one Tripmate paid directly to another. Partial payments are welcome.",
+  expenseChanged: "The expense changed or was removed. Check the latest details and try again.",
+  expenseUnsavedDraft: "This draft was not saved. Copy any changes you need before closing.",
+  costUseLatest: "Discard draft and show latest cost",
   expensePaymentChanged:
     "The payment changed or was removed. Close this form and check the payment history.",
   expensePaymentHistory: "Payment history",

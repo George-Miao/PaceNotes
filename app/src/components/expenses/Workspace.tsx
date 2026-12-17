@@ -6,12 +6,16 @@ import chartPieIcon from "@iconify-icons/lucide/chart-pie";
 import downloadIcon from "@iconify-icons/lucide/download";
 import plusIcon from "@iconify-icons/lucide/plus";
 import walletIcon from "@iconify-icons/lucide/wallet";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { FriendName } from "~/components/tripmates/FriendName";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
-import { setTripCurrency } from "~/features/collaboration/document";
+import {
+  beginExpenseEdit,
+  type ExpenseEdit,
+  setTripCurrency,
+} from "~/features/collaboration/document";
 import { exportExpensesCsv } from "~/features/expense/expense-csv";
 import type { ExpenseCategory, Settlement } from "~/features/expense/model";
 import {
@@ -42,8 +46,8 @@ type Props = {
 };
 
 type DialogState =
-  | { kind: "categories" | "currency" | "settleUp" }
-  | { kind: "expense"; id: string | null }
+  | { kind: "categories" | "currency" | "settleUp" | "unavailable" }
+  | { kind: "expense"; edit: ExpenseEdit }
   | {
       kind: "settlement";
       settlement: Settlement | null;
@@ -102,17 +106,25 @@ export function ExpensesWorkspace({
     (a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt) || a.id.localeCompare(b.id),
   );
 
+  const focusExpense = useEffectEvent((id: string) => {
+    const expense = snapshot.expenses[id];
+    setDialog(
+      expense && currency
+        ? { kind: "expense", edit: beginExpenseEdit(document, expense) }
+        : { kind: "unavailable" },
+    );
+  });
   useEffect(() => {
-    if (focusExpenseId) setDialog({ kind: "expense", id: focusExpenseId });
+    if (focusExpenseId) focusExpense(focusExpenseId);
   }, [focusExpenseId]);
 
   const closeDialog = () => {
-    if (dialog?.kind === "expense") onFocusExpense(null);
+    if (dialog?.kind === "expense" || dialog?.kind === "unavailable") onFocusExpense(null);
     setDialog(null);
   };
   const openExpense = (id: string | null) => {
     onFocusExpense(id);
-    setDialog({ kind: "expense", id });
+    if (!id) setDialog({ kind: "expense", edit: beginExpenseEdit(document, null) });
   };
   const exportCsv = () => {
     try {
@@ -373,20 +385,21 @@ export function ExpensesWorkspace({
           </div>
         </Modal>
       ) : null}
-      {dialog?.kind === "expense" && currency && (!dialog.id || snapshot.expenses[dialog.id]) ? (
+      {dialog?.kind === "expense" ? (
         <ExpenseEditor
-          key={dialog.id ?? "new"}
-          document={document}
+          key={dialog.edit.original?.id ?? "new"}
+          edit={dialog.edit}
           snapshot={snapshot}
           places={places}
           selectedFriendId={selectedFriendId}
-          expense={dialog.id ? (snapshot.expenses[dialog.id] ?? null) : null}
           onClose={closeDialog}
         />
       ) : null}
-      {dialog?.kind === "expense" && dialog.id && !snapshot.expenses[dialog.id] ? (
+      {dialog?.kind === "unavailable" ? (
         <Modal title={text("expenseUnavailable")} onClose={closeDialog}>
-          <p className={styles.helper}>{text("expenseRemovedByCollaborator")}</p>
+          <p role="alert" className={styles.warning}>
+            {text("expenseRemovedByCollaborator")}
+          </p>
           <div className={modalStyles.actions}>
             <Dialog.Close className="secondary-button">{text("expenseClose")}</Dialog.Close>
           </div>

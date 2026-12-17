@@ -526,6 +526,10 @@ export const ja: Messages = {
   expensePayerOnly: "支払者のみ",
   expensePaymentHelper:
     "旅行仲間同士で直接支払った金額を記録します。一部だけの支払いも記録できます。",
+  expenseChanged: "支出が変更または削除されました。最新の内容を確認して、もう一度お試しください。",
+  expenseUnsavedDraft:
+    "この下書きは保存されていません。閉じる前に、必要な変更内容をコピーしてください。",
+  costUseLatest: "下書きを破棄して最新の費用を表示",
   expensePaymentChanged:
     "支払いが変更または削除されました。このフォームを閉じて、支払い履歴を確認してください。",
   expensePaymentHistory: "支払い履歴",
