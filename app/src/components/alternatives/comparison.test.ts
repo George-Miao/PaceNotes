@@ -253,6 +253,40 @@ describe("comparison timing", () => {
     );
   });
 
+  it.each([15, 45])(
+    "keeps %i-minute visits between the fixed lodging boundaries",
+    (durationMinutes) => {
+      const hotel = itemForCreate("lodging", monday, {
+        id: "hotel",
+        title: "Hotel",
+        place: { placeId: "inn" },
+        startTime: "09:00",
+        lodging: lodgingForDates(monday, tuesday, { [tuesday]: "09:00" }),
+      });
+      const visit = itemForCreate("place", monday, {
+        id: "before",
+        title: "Visit",
+        startTime: "09:30",
+        durationMinutes,
+      });
+      const next = { ...visit, id: "after", dayId: tuesday, startTime: "08:30" };
+      const result = timings([visit, hotel, next], [monday, tuesday], new Map());
+      const rows = result.days.map(({ entries }) =>
+        entries.map(({ item, warnings }) => [item.id, warnings]),
+      );
+      expect(rows).toEqual([
+        [
+          ["before", undefined],
+          ["hotel:end", ["Overlaps Visit."]],
+        ],
+        [
+          ["hotel:start", undefined],
+          ["after", ["Overlaps Hotel."]],
+        ],
+      ]);
+    },
+  );
+
   it("flags a missed connection without shifting a fixed visit or hiding earlier overlaps", () => {
     const morning = itemForCreate("place", monday, {
       id: "tour",
