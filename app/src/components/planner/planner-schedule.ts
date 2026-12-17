@@ -13,7 +13,7 @@ import {
   type TripLanguage,
 } from "~/features/trip/model";
 
-type Interval = { start: number; end: number; title: string };
+type Interval = { id: string; start: number; end: number; title: string };
 
 export function buildScheduleWarnings(
   items: ItineraryItem[],
@@ -29,25 +29,49 @@ export function buildScheduleWarnings(
     warnings.set(id, [...(warnings.get(id) ?? []), message]);
   const intervals = legs.length ? new Map<string, Interval>() : null;
   let previous: Interval | null = null;
+  const checkOverlap = (interval: Interval) => {
+    if (previous && previous.end > interval.start)
+      add(interval.id, text("overlapsItem", { title: previous.title }));
+    if (!previous || interval.end >= previous.end) previous = interval;
+  };
+  let repeated: Interval[] | undefined;
+  let lastTime = "";
+  const flushRepeated = () => {
+    if (!repeated?.length) return;
+    repeated.sort((a, b) => a.start - b.start);
+    for (const interval of repeated) checkOverlap(interval);
+    repeated.length = 0;
+  };
   for (const item of items) {
     if (!item.startTime) continue;
-    let start: number;
+    let instant: string;
     try {
-      const instant = resolveLocalTime(date, item.startTime, timeZone, item.timeChoice ?? "reject");
-      // The calendar rolls at its start hour, but the saved civil date determines the UTC offset.
-      const rolled = Number(item.startTime.slice(0, 2)) < calendarStartHour;
-      start = Date.parse(instant) / 60_000 + (rolled ? calendarDayMinutes : 0);
+      instant = resolveLocalTime(date, item.startTime, timeZone, item.timeChoice ?? "reject");
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
       add(item.id, text("invalidLocalTime"));
       continue;
     }
-    if (previous && previous.end > start)
-      add(item.id, text("overlapsItem", { title: previous.title }));
-    const interval = { start, end: start + item.durationMinutes, title: item.title };
-    if (!previous || interval.end >= previous.end) previous = interval;
+    // The calendar rolls at its start hour, but the saved civil date determines the UTC offset.
+    const rolled = Number(item.startTime.slice(0, 2)) < calendarStartHour;
+    const start = Date.parse(instant) / 60_000 + (rolled ? calendarDayMinutes : 0);
+    const interval = { id: item.id, start, end: start + item.durationMinutes, title: item.title };
     intervals?.set(item.id, interval);
+
+    // Only disambiguated wall times can run backwards. Never reorder across midnight or a stay.
+    const stay =
+      item.type === "lodging" && item.lodging && item.lodging.startDate < item.lodging.endDate;
+    if (item.timeChoice && !stay) {
+      if (item.startTime < lastTime) flushRepeated();
+      repeated ??= [];
+      repeated.push(interval);
+      lastTime = item.startTime;
+    } else {
+      flushRepeated();
+      checkOverlap(interval);
+    }
   }
+  flushRepeated();
   for (const leg of legs) {
     if (leg.durationMinutes === null) continue;
     const from = intervals?.get(leg.fromId);
