@@ -172,7 +172,7 @@ function ReadOnlyPlan({
   };
   const planner = usePlannerView(snapshot);
   const data = usePlanData(trip, planner.selection.selected, false);
-  const routes = usePlanAlternatives(trip, alternatives, data, planner.selection.closeEditor, null);
+  const routes = usePlanAlternatives(trip, alternatives, data, planner.selection, null);
   const destination = data.placeViews.get(view.destinationPlaceId)?.displayName;
   const title =
     view.title || (destination ? text("tripTo", { place: destination }) : text("itinerary"));

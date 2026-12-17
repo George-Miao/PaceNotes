@@ -173,7 +173,20 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     expect(ownPhoto.status()).toBe(200);
     expect(ownPhoto.headers()["cache-control"]).toContain("no-store");
     const lists = site.state.lists;
+    const catalogReady = Promise.withResolvers<void>();
+    site.state.catalogReady = catalogReady.promise;
     await page.goto(url);
+    try {
+      await page.getByRole("button", { name: /^Stop 1: Breakfast$/ }).click();
+      await expect(gohanTab).toHaveAttribute("aria-selected", "true");
+      const loading = details.getByRole("status", { name: en.loadingPlaceDetails });
+      await expect(loading).toBeInViewport();
+      expect(await loading.evaluate((element) => element.clientHeight)).toBeGreaterThan(100);
+    } finally {
+      catalogReady.resolve();
+    }
+    await expect(details.getByRole("heading", { name: "港の喫茶店" })).toBeVisible();
+    await details.getByRole("button", { name: en.closePlaceDetails }).click();
     await expect(page.locator('.day-section [data-verdict="must"]').first()).toBeVisible();
     const filters = page.getByRole("button", { name: en.gohanLayerFilters, exact: true });
     const layer = page.getByRole("checkbox", { name: en.gohanLayer });
@@ -226,11 +239,23 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     const soba = page.locator(".day-section").nth(1).locator(".itinerary-entry");
     await expect(soba.locator('[data-verdict="ok"]')).toBeVisible();
     await expect(soba.getByRole("link", { name: en.gohanBrowseOpen })).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 800 });
     await soba.locator(".entry-select").click();
+    const tabs = details.getByRole("tab");
+    await expect(tabs).toHaveCount(3);
+    await expect(tabs.nth(0)).toHaveAccessibleName(en.googlePlaces);
+    await expect(tabs.nth(1)).toHaveAccessibleName(en.grantGohan);
+    await expect(tabs.nth(2)).toHaveAccessibleName(en.edit);
+    await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+    await gohanTab.click();
+    await expect(panel.getByRole("button", { name: en.gohanAnotherVisit })).toBeVisible();
+    await tabs.nth(2).click();
     await expect(
       page.locator(".item-editor").getByRole("link", { name: en.gohanBrowseOpen }),
     ).toHaveAttribute("href", `${site.origin}/p/soba`);
     await page.getByRole("button", { name: en.closeEditor, exact: true }).click();
+    await expect(details).toHaveCount(0);
+    await page.setViewportSize({ width: 1550, height: 1000 });
     expect(site.state.lists - lists).toBe(1);
     await page.getByRole("button", { name: "Map location: Cafe" }).click();
     const anotherVisit = panel.getByRole("button", { name: en.gohanAnotherVisit });

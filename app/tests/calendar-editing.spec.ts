@@ -335,7 +335,8 @@ test("changing calendar duration keeps item order", async ({ page }) => {
     await expect(entry).toHaveClass(/is-selected/);
     await expect(time).toHaveCSS("opacity", "1");
     const editor = page.getByRole("complementary", { name: "Duration target" });
-    const close = editor.getByRole("button", { name: "Close editor", exact: true });
+    await expect(editor).toBeVisible();
+    const close = page.getByRole("button", { name: "Close editor", exact: true });
     await expect(close).toBeFocused();
     await expect(close).toHaveCSS("outline-style", "solid");
     await close.click();

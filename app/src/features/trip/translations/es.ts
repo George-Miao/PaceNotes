@@ -456,6 +456,7 @@ export const es: Messages = {
   removeFromDay: "Quitar del día {day}",
   addToTrip: "Añadir al viaje",
   closePlaceDetails: "Cerrar detalles del lugar",
+  resizePanel: "Cambiar el tamaño del panel",
   loadingPlaceDetails: "Cargando detalles del lugar...",
   placeDetailsUnavailable: "Los detalles del lugar de Google no están disponibles.",
   retry: "Reintentar",

@@ -31,6 +31,7 @@ const TripMap = lazy(() =>
 );
 
 type Props = {
+  stacked: boolean;
   actions: AlternativeActions;
   choiceId: string;
   items: ItineraryItem[];
@@ -79,6 +80,7 @@ export default function AlternativeComparison(props: Props) {
 }
 
 function Comparison({
+  stacked,
   actions,
   choice,
   items,
@@ -187,7 +189,7 @@ function Comparison({
         {hasMap ? (
           <div className={styles.map}>
             <Suspense fallback={<span className="spinner" />}>
-              <TripMap {...mapProps} />
+              <TripMap {...mapProps} stacked={stacked} />
             </Suspense>
           </div>
         ) : routes.some((route) => route.missing.size > 0) ? (

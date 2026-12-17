@@ -80,10 +80,73 @@
   color: var(--muted);
 }
 
-@media (max-width: 44rem) {
-  .panel {
-    right: var(--space-2);
-    left: var(--space-2);
-    max-height: min(65%, 32rem);
+.viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+}
+
+.drawer {
+  --nav-slot: 2.625rem;
+  pointer-events: auto;
+  inset: auto 0 0;
+  --drawer-limit: min(68dvh, 42rem, 100dvh - 10rem);
+  max-height: var(--drawer-limit);
+  min-height: clamp(0px, var(--drag-height, var(--preferred-height, 0px)), var(--drawer-limit));
+  border-width: var(--line) 0 0;
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.drawer[data-swiping] {
+  transform: translateY(var(--drawer-swipe-movement-y));
+}
+
+.drawer[data-resizing] {
+  transform: translateY(max(0px, calc(100% - var(--drag-height))));
+  user-select: none;
+}
+
+.drawer:has(.content:not([hidden]) > :global(.item-editor)) {
+  height: auto;
+}
+
+.drawer .header {
+  touch-action: none;
+}
+
+.grip {
+  flex: 1;
+  min-width: 1.5rem;
+  height: 2.5rem;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.drawer :global(.item-editor) {
+  --editor-cover-height: clamp(5.5rem, 16dvh, 9rem);
+  transition: none;
+}
+
+.drawer .content,
+.drawer :global(.item-editor-content) {
+  border: 0;
+  border-radius: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawer:not([data-swiping], [data-resizing]) {
+    transition:
+      transform 180ms ease,
+      min-height 180ms ease;
+  }
+
+  .drawer[data-starting-style],
+  .drawer[data-ending-style] {
+    transform: translateY(100%);
   }
 }

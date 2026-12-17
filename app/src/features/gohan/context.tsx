@@ -49,3 +49,33 @@ export function restaurantForItem(
   const restaurant = gohan.byId.get(url.slice(url.lastIndexOf("/") + 1));
   return restaurant?.url === url ? restaurant : undefined;
 }
+
+function matchRestaurant(gohan: GohanState, placeId: string | null) {
+  if (!placeId) return gohan.selected;
+  const exact = gohan.byPlace.get(placeId);
+  if (exact) return exact;
+  // A trip can have a confirmed branch even when nobody has edited the Gohan listing.
+  for (const item of gohan.items) {
+    if (!item.gohanUrl || item.place?.placeId !== placeId) continue;
+    const linked = restaurantForItem(gohan, item);
+    if (linked && !linked.placeId) return linked;
+  }
+  return null;
+}
+
+export function gohanDetails(gohan: GohanState, placeId: string | null, editable: boolean) {
+  const { catalog, error } = gohan;
+  const restaurant = catalog && matchRestaurant(gohan, placeId);
+  const canList = !!(
+    editable &&
+    placeId &&
+    (catalog?.user || gohan.connectable) &&
+    (!error || error === "connect")
+  );
+  const saved =
+    !restaurant && placeId
+      ? gohan.items.filter((item) => item.gohanUrl && item.place?.placeId === placeId)
+      : [];
+  if (!restaurant && !error && !canList && !saved.length) return null;
+  return { restaurant, canList, saved };
+}

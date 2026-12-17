@@ -7,6 +7,7 @@ import { buildDayPlans } from "~/features/trip/day-plan";
 import { itemForCreate } from "~/features/trip/model";
 import { defaultTravelModeForPlacement, nearestPlaceDay } from "~/features/trip/place-placement";
 import type { PlannerCreation } from "./creation";
+import type { PlannerEditor } from "./editor";
 import type { PlannerAlternatives } from "./usePlannerAlternatives";
 import type { PlanData, PlannerPlan } from "./usePlannerData";
 import type { PlannerTrip } from "./usePlannerSession";
@@ -20,6 +21,7 @@ const TripMap = lazy(async () => {
 
 type MapEditing = {
   trip: PlannerTrip;
+  editor: PlannerEditor;
   additions: Pick<PlannerCreation, "creation" | "searchPlaces" | "renderCreationSearch">;
   changeAlternative: PlannerAlternatives["changeAlternative"];
 };
@@ -47,7 +49,8 @@ export function PlannerMap({ trip, data, map, selection, editing, searchLabel }:
     transports,
   } = data;
   const { mapPlaceId, mapDayFocus, selectMapPlace } = map;
-  const { selectedId, selected } = selection;
+  const { selectedId, selected, stacked } = selection;
+  const drawer = editing?.editor.drawer ?? null;
   const editingPlaceId = selected?.place?.placeId;
   const editingPlace = editingPlaceId ? placeViews.get(editingPlaceId) : undefined;
   const editable = editing !== null;
@@ -117,7 +120,9 @@ export function PlannerMap({ trip, data, map, selection, editing, searchLabel }:
           dayFocus={mapDayFocus}
           selectedId={selectedId}
           editingPlace={editingPlace}
-          selectedPlaceId={mapPlaceId}
+          stacked={stacked}
+          editor={drawer}
+          selectedPlaceId={drawer ? (editingPlaceId ?? null) : mapPlaceId}
           editActions={actions && { placement: mapPlacement, ...actions }}
           onSelectPlace={(placeId) => selectMapPlace(placeId, orderedItems)}
         />

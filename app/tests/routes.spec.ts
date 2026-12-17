@@ -112,7 +112,7 @@ test("fresh trip renders routes for a visible inactive day", async ({ page }) =>
         ),
       )
       .toContain("2027-04-11T01:30:00.000Z");
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     const unavailableDay = dayOne.getByRole("button", {
       name: "Add at least two places to export this day",
     });

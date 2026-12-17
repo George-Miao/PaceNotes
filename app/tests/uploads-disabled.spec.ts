@@ -67,9 +67,11 @@ test("disabling uploads keeps existing files and Google photo choices available"
     const editor = page.locator(".item-editor");
     const entries = page.locator(".itinerary-entry");
     await entries.filter({ hasText: note.title }).locator(".entry-select").click();
-    await expect(editor.getByRole("button", { name: "Close editor" })).toBeVisible();
+    const close = page.getByRole("button", { name: "Close editor" });
+    await expect(close).toBeVisible();
     await expect(editor.getByRole("button", { name: /Upload/ })).toHaveCount(0);
     await expect(editor.getByRole("region", { name: "Attachments" })).toHaveCount(0);
+    await close.click();
     await entries.filter({ hasText: item.title }).locator(".entry-select").click();
     const photo = editor.locator("img").first();
     await expect(photo).toHaveAttribute("src", /^\/media\//);

@@ -435,6 +435,7 @@ export const zhTW: Messages = {
   removeFromDay: "從第 {day} 天移除",
   addToTrip: "新增到行程",
   closePlaceDetails: "關閉地點詳細資料",
+  resizePanel: "調整面板高度",
   loadingPlaceDetails: "正在載入地點詳細資料...",
   placeDetailsUnavailable: "Google 地點詳細資料無法使用。",
   retry: "重試",

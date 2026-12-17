@@ -450,6 +450,7 @@ export const ja: Messages = {
   removeFromDay: "{day}日目から削除",
   addToTrip: "旅行に追加",
   closePlaceDetails: "場所の詳細を閉じる",
+  resizePanel: "パネルの高さを変更",
   loadingPlaceDetails: "場所の詳細を読み込み中...",
   placeDetailsUnavailable: "Googleの場所の詳細を利用できません。",
   retry: "再試行",

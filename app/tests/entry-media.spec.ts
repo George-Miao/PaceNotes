@@ -54,7 +54,7 @@ test("entry photos and tickets stay with the entry across reloads", async ({ pag
     expect(authorBox.y + authorBox.height).toBeLessThanOrEqual(choiceBox.y + choiceBox.height);
     await choice.click();
     await expect(cover).toHaveAttribute("src", /view=Bridge/);
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     await expect(thumbnail).toHaveAttribute("src", /view=Bridge/);
     await page.reload();
     await expect(thumbnail).toHaveAttribute("src", /view=Bridge/);

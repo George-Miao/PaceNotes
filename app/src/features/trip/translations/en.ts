@@ -444,6 +444,7 @@ export const en = {
   removeFromDay: "Remove from day {day}",
   addToTrip: "Add to trip",
   closePlaceDetails: "Close place details",
+  resizePanel: "Resize panel",
   loadingPlaceDetails: "Loading place details...",
   placeDetailsUnavailable: "Google place details are unavailable.",
   retry: "Retry",

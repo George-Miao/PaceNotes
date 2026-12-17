@@ -12,10 +12,12 @@ import {
   useState,
 } from "react";
 import type { ListingDraft } from "~/components/gohan/ListingForm";
+import { PanelSkeleton } from "~/components/gohan/Loading";
 import { SourceTabs } from "~/components/gohan/SourceTabs";
-import { type GohanState, useGohan } from "~/features/gohan/context";
+import { type GohanState, gohanDetails, useGohan } from "~/features/gohan/context";
 import { useTripText } from "~/features/trip/language";
 import { PlaceDetails } from "./Details";
+import { DrawerGrip } from "./DrawerGrip";
 import styles from "./MapPlaceDetails.module.css";
 
 export type MapEditActions = {
@@ -25,9 +27,17 @@ export type MapEditActions = {
 };
 
 const GohanPanel = lazy(() => import("~/components/gohan/Panel"));
+const DetailsDrawer = lazy(() => import("./DetailsDrawer"));
+
+export type DrawerEditor = {
+  key: string;
+  render: (closing: boolean) => ReactNode;
+};
 
 type MapPlaceDetailsProps = {
-  ref: Ref<HTMLElement>;
+  ref: Ref<HTMLDivElement>;
+  stacked: boolean;
+  editor: DrawerEditor | null;
   placeId: string | null;
   countryHint: string | null;
   editActions: MapEditActions | null;
@@ -37,17 +47,20 @@ type MapPlaceDetailsProps = {
 
 export function MapPlaceDetails(props: MapPlaceDetailsProps) {
   const gohan = useGohan();
-  const key = props.placeId ?? gohan?.selected?.url;
-  // An entry click opens two panels. Paint the editor before mounting provider
-  // tabs, but keep direct marker clicks and their focus handling synchronous.
+  const key = props.editor?.key ?? props.placeId ?? gohan?.selected?.url;
+  // On desktop, paint the inline editor before mounting its companion details.
   const deferredKey = useDeferredValue(key);
   if (!key || (!props.autoFocus && deferredKey !== key)) return null;
   return <PlaceDialog key={key} gohan={gohan} {...props} />;
 }
 
 function PlaceDialog({ gohan, ...props }: MapPlaceDetailsProps & { gohan: GohanState | null }) {
-  const { placeId, autoFocus, editActions } = props;
-  const googleId = placeId ?? gohan?.selected?.placeId;
+  const { placeId, autoFocus, editor, stacked } = props;
+  const editActions = editor ? null : props.editActions;
+  const googleId = placeId ?? (editor ? null : gohan?.selected?.placeId);
+  const editable = !!gohan?.editable && props.editActions !== null;
+  const provider = placeId || !editor ? gohan : null;
+  const details = provider && !provider.loading ? gohanDetails(provider, placeId, editable) : null;
   const google = googleId ? <PlaceDetails key={googleId} placeId={googleId} /> : null;
   const onClose = () => {
     if (!placeId) gohan?.close();
@@ -55,6 +68,9 @@ function PlaceDialog({ gohan, ...props }: MapPlaceDetailsProps & { gohan: GohanS
   };
   const text = useTripText();
   const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState(true);
+  const gohanPanel = placeId || editor ? undefined : gohan?.pick ? "search" : "map";
+  const drawerClose = useRef<HTMLButtonElement>(null);
   // A connection change replaces the account-scoped panel, not the place being edited.
   const [draft, setDraft] = useState<ListingDraft | null>(null);
   const closeRef = useCallback(
@@ -101,40 +117,71 @@ function PlaceDialog({ gohan, ...props }: MapPlaceDetailsProps & { gohan: GohanS
         </button>
       ) : null}
       <button
-        ref={closeRef}
+        ref={stacked ? drawerClose : closeRef}
         type="button"
         className="icon-button"
-        aria-label={text("closePlaceDetails")}
-        onClick={onClose}
+        aria-label={text(editor ? "closeEditor" : "closePlaceDetails")}
+        onClick={stacked ? () => setOpen(false) : onClose}
       >
         <Icon icon={xIcon} />
       </button>
     </div>
   );
 
-  const sources = (panel: ReactNode, matched: boolean) => (
+  const compact = provider?.loading ? !!draft : !details?.restaurant;
+  const content = (
     <PlaceSources
       google={google}
-      gohan={panel}
-      matched={matched}
-      resumeDraft={!!draft}
+      gohan={
+        provider?.loading ? (
+          <PanelSkeleton listing={compact} />
+        ) : provider && details ? (
+          <Suspense fallback={<PanelSkeleton listing={compact && details.canList} />}>
+            <GohanPanel
+              key={`${provider.generation}:${placeId}`}
+              gohan={provider}
+              details={details}
+              placeId={placeId}
+              countryHint={props.countryHint}
+              editable={editable}
+              draft={draft}
+              onDraft={setDraft}
+            />
+          </Suspense>
+        ) : null
+      }
+      compact={compact}
+      preferGohan={!!provider?.loading || !!details?.restaurant || !!draft}
+      editor={editor?.render(!open)}
+      dismissDrawer={stacked ? () => setOpen(false) : null}
       actions={actions}
     />
   );
-  const pending = (
-    <header className={styles.header}>
-      <span className="spinner" role="status" aria-label={text("loadingPlaceDetails")} />
-      {actions}
-    </header>
-  );
-
+  const label = text(editor && !google ? "edit" : "placeDetails");
+  if (stacked) {
+    return (
+      <Suspense fallback={null}>
+        <DetailsDrawer
+          ref={props.ref}
+          label={label}
+          open={open}
+          setOpen={setOpen}
+          onClose={onClose}
+          initialFocus={drawerClose}
+          gohanPanel={gohanPanel}
+        >
+          {content}
+        </DetailsDrawer>
+      </Suspense>
+    );
+  }
   return (
-    <section
+    <div
       ref={props.ref}
       className={styles.panel}
-      data-gohan-panel={placeId ? undefined : gohan?.pick ? "search" : "map"}
+      data-gohan-panel={gohanPanel}
       role="dialog"
-      aria-label={text("placeDetails")}
+      aria-label={label}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
           event.preventDefault();
@@ -143,61 +190,57 @@ function PlaceDialog({ gohan, ...props }: MapPlaceDetailsProps & { gohan: GohanS
         }
       }}
     >
-      {gohan?.loading ? (
-        pending
-      ) : gohan ? (
-        <Suspense fallback={pending}>
-          <GohanPanel
-            key={gohan.generation}
-            gohan={gohan}
-            placeId={placeId}
-            countryHint={props.countryHint}
-            editable={gohan.editable && editActions !== null}
-            draft={draft}
-            onDraft={setDraft}
-          >
-            {sources}
-          </GohanPanel>
-        </Suspense>
-      ) : (
-        sources(null, false)
-      )}
-    </section>
+      {content}
+    </div>
   );
 }
 
 function PlaceSources({
   google,
   gohan,
-  matched,
-  resumeDraft,
+  compact,
+  preferGohan,
+  editor,
+  dismissDrawer,
   actions,
 }: {
   google: ReactNode;
   gohan: ReactNode;
-  matched: boolean;
-  resumeDraft: boolean;
+  compact: boolean;
+  preferGohan: boolean;
+  editor: ReactNode;
+  dismissDrawer: (() => void) | null;
   actions: ReactNode;
 }) {
   const text = useTripText();
   const googleRef = useRef<HTMLButtonElement>(null);
-  // Mount the second provider on the first switch, then keep both drafts and scroll positions.
-  const [source, setSource] = useState<"google" | "gohan" | null>(null);
+  // Do not request provider details just to edit an entry. Once visited, keep
+  // each panel mounted so switching tabs preserves drafts and scroll positions.
+  const [source, setSource] = useState<"google" | "gohan" | "edit" | null>(null);
+  const initial = editor ? "edit" : gohan && (preferGohan || !google) ? "gohan" : "google";
+  const active =
+    (source === "gohan" && !gohan) || (source === "google" && !google)
+      ? initial
+      : (source ?? initial);
+  const [visited, setVisited] = useState({ google: false, gohan: false });
+  const select = (next: "google" | "gohan" | "edit") => {
+    if (active !== "edit" && !visited[active]) setVisited({ ...visited, [active]: true });
+    setSource(next);
+  };
   return (
-    <Tabs.Root
-      className={styles.sources}
-      value={source ?? (matched || (resumeDraft && gohan) ? "gohan" : "google")}
-      onValueChange={setSource}
-    >
+    <Tabs.Root className={styles.sources} value={active} onValueChange={select}>
       <header className={styles.header}>
         <SourceTabs
           label={text("placeDetails")}
-          sources={{ google: !!google, gohan: !!gohan, googleRef }}
+          sources={{ google: !!google, gohan: !!gohan, edit: !!editor, googleRef }}
         />
+        {dismissDrawer && (active === "edit" || (active === "gohan" && compact)) && (
+          <DrawerGrip dismiss={dismissDrawer} />
+        )}
         {actions}
       </header>
       {google && (
-        <Tabs.Panel className={styles.content} value="google" keepMounted={source !== null}>
+        <Tabs.Panel className={styles.content} value="google" keepMounted={visited.google}>
           {google}
         </Tabs.Panel>
       )}
@@ -205,14 +248,24 @@ function PlaceSources({
         <Tabs.Panel
           className={styles.content}
           value="gohan"
-          data-unmatched={matched ? undefined : ""}
-          keepMounted={source !== null}
+          data-unmatched={compact ? "" : undefined}
+          keepMounted={visited.gohan}
           onReset={() => {
-            setSource("google");
+            select("google");
             googleRef.current?.focus({ preventScroll: true });
           }}
         >
           {gohan}
+        </Tabs.Panel>
+      )}
+      {editor && (
+        <Tabs.Panel
+          className={styles.content}
+          value="edit"
+          keepMounted
+          data-base-ui-swipe-ignore=""
+        >
+          <div className="item-editor">{editor}</div>
         </Tabs.Panel>
       )}
     </Tabs.Root>

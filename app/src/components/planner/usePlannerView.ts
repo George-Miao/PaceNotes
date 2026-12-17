@@ -1,3 +1,4 @@
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { useCallback, useRef, useState } from "react";
 import type { TripItem, TripSnapshot } from "~/features/trip/model";
 import type { EditorMotion, EditorPosition } from "./EditorPanel";
@@ -10,6 +11,7 @@ export function usePlannerView(
   snapshot: Pick<TripSnapshot, "days" | "items"> & Partial<Pick<TripSnapshot, "expenses">>,
   cancelCreation?: () => void,
 ) {
+  const stacked = useMediaQuery("(max-width: 48rem)", {});
   const [view, setView] = useState<ViewMode>("split");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusedExpenseId, setFocusedExpenseId] = useState<string | null>(null);
@@ -47,7 +49,7 @@ export function usePlannerView(
     view,
     setView,
     closeEditor,
-    finishDismissal,
+    finishDismissal: stacked ? closeEditor : finishDismissal,
     cancelCreation,
   });
   const {
@@ -72,7 +74,7 @@ export function usePlannerView(
       else closeEditor();
       return;
     }
-    if (editorPanel.current && selectedId) {
+    if (!stacked && editorPanel.current && selectedId) {
       // Reopening a row cancels just that exit, including a particular night
       // of a stay that also appears on other days.
       const previous = { id: selectedId, dayId: editorDay, boundary: editorBoundary };
@@ -141,14 +143,15 @@ export function usePlannerView(
         return;
       }
     }
-    if (placeId && placeId !== mapPlaceId) closeEditor();
+    if (stacked || (placeId && placeId !== mapPlaceId)) closeEditor();
     setMapPlaceId(placeId);
   };
 
   return {
     navigation,
-    display: { view, setView },
+    display: { view, setView, stacked },
     selection: {
+      stacked,
       selected,
       selectedId,
       editorDay,

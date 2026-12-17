@@ -29,6 +29,7 @@ export function ItemEditor({
   defaultTitle,
   places,
   costControl,
+  drawer,
   scope,
   onSave,
   closing,
@@ -42,6 +43,7 @@ export function ItemEditor({
   lodgingDate: string | null;
   defaultTitle: string;
   costControl: ComponentProps<typeof ExpenseCostControl>;
+  drawer: boolean;
   scope: ComponentProps<typeof EntryScope> | null;
   places: ReadonlyMap<string, GooglePlaceView>;
   onSave: (patch: Partial<TripItem>) => void;
@@ -92,9 +94,9 @@ export function ItemEditor({
 
   useEffect(() => {
     const button = closeButton.current;
-    if (!button || closing) return;
-    button.focus({ preventScroll: true });
-    button.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (closing) return;
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest", inline: "nearest" });
     return () => {
       if (titleBlur.current !== null) window.clearTimeout(titleBlur.current);
     };
@@ -133,6 +135,7 @@ export function ItemEditor({
       onFocusCapture={onActivate}
       onKeyDown={(event) => {
         if (
+          drawer ||
           event.key !== "Escape" ||
           event.defaultPrevented ||
           event.nativeEvent.isComposing ||
@@ -234,15 +237,17 @@ export function ItemEditor({
                 <Icon icon={calendarCheckIcon} />
               </button>
             ) : null}
-            <button
-              type="button"
-              className={`${styles.headerAction} icon-button`}
-              ref={closeButton}
-              aria-label={text("closeEditor")}
-              onClick={close}
-            >
-              <Icon icon={xIcon} />
-            </button>
+            {!drawer && (
+              <button
+                type="button"
+                className={`${styles.headerAction} icon-button`}
+                ref={closeButton}
+                aria-label={text("closeEditor")}
+                onClick={close}
+              >
+                <Icon icon={xIcon} />
+              </button>
+            )}
           </div>
         </div>
         {scope && <EntryScope {...scope} />}

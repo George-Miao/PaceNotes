@@ -435,6 +435,7 @@ export const zhCN: Messages = {
   removeFromDay: "从第 {day} 天移除",
   addToTrip: "添加到行程",
   closePlaceDetails: "关闭地点详情",
+  resizePanel: "调整面板高度",
   loadingPlaceDetails: "正在加载地点详情...",
   placeDetailsUnavailable: "Google 地点详情不可用。",
   retry: "重试",

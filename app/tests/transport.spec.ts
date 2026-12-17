@@ -366,7 +366,10 @@ test("transport endpoints connect to adjacent itinerary places", async ({ page }
   }
 });
 
-test("places across days have transport unless lodging separates them", async ({ page }) => {
+test("places across days have transport unless lodging separates them", async ({
+  page,
+}, testInfo) => {
+  const mobile = testInfo.project.name === "mobile";
   const dayOne = itemForCreate("place", "2027-04-10", {
     title: "Day one place",
     place: { placeId: "museum" },
@@ -475,7 +478,9 @@ test("places across days have transport unless lodging separates them", async ({
     await page.waitForTimeout(500);
     expect(await routeComputes()).toBe(routeComputesBeforeEditing);
     const editor = page.locator(".item-editor");
-    await dayThreeUnit.locator(".itinerary-entry").click({ position: { x: 5, y: 5 } });
+    const closeEditor = page.getByRole("button", { name: "Close editor" });
+    if (mobile) await closeEditor.click();
+    else await dayThreeUnit.locator(".itinerary-entry").click({ position: { x: 5, y: 5 } });
     await expect(editor).toHaveCount(0);
     await dayThreeUnit.locator(".itinerary-entry").click({ position: { x: 5, y: 5 } });
     await expect(editor).toBeVisible();
@@ -488,7 +493,8 @@ test("places across days have transport unless lodging separates them", async ({
       .locator(".itinerary-entry");
     await dayTwoEntry.click({ position: { x: 5, y: 5 } });
     await expect(editor.getByRole("heading", { name: "Day two place" })).toBeVisible();
-    await dayTwoEntry.click({ position: { x: 5, y: 5 } });
+    if (mobile) await closeEditor.click();
+    else await dayTwoEntry.click({ position: { x: 5, y: 5 } });
     await expect(editor).toHaveCount(0);
     await dates.nth(2).click();
     await expect(dates.nth(2)).toHaveAttribute("aria-current", "date");
@@ -500,7 +506,7 @@ test("places across days have transport unless lodging separates them", async ({
       editor.getByRole("button", { name: "Edit Day three place label" }),
       editor.getByRole("button", { name: "Change place" }),
       editor.getByRole("button", { name: "Change to reservation" }),
-      editor.getByRole("button", { name: "Close editor" }),
+      ...(mobile ? [] : [closeEditor]),
     ];
     const actionBoxes = await Promise.all(actions.map((action) => action.boundingBox()));
     const actionCenters = actionBoxes.flatMap((box) => (box ? [box.y + box.height / 2] : []));
@@ -542,7 +548,7 @@ test("places across days have transport unless lodging separates them", async ({
     expect(conversionConfirmation).toBe("Change this place to a reservation?");
     await expect(editor.getByRole("group", { name: "Reservation" })).toBeVisible();
     await editor.getByLabel("Start time").fill("09:00");
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await closeEditor.click();
     await page.reload();
     await page
       .getByRole("button", { name: "Day three place revised", exact: true })

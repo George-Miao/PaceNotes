@@ -1,4 +1,3 @@
-import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { Icon } from "@iconify/react";
 import calendarIcon from "@iconify-icons/lucide/calendar";
 import coinsIcon from "@iconify-icons/lucide/coins";
@@ -69,8 +68,7 @@ export function PlannerHeader({
 }) {
   const { text, snapshot, choices } = trip;
   const { plannerContent, changePlannerContent } = navigation;
-  const { view, setView } = display;
-  const stacked = useMediaQuery("(max-width: 48rem)", {});
+  const { view, setView, stacked } = display;
   const availableTabs = editing ? contentTabs : contentTabs.slice(0, 2);
   const openAlternatives = () => alternatives.actions.open({ kind: "list" });
 

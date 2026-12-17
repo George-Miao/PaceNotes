@@ -51,7 +51,7 @@ export function plannerEditor(
   const { activateEditor, moveEditor, exiting, finishExit } = selection;
   const { closeEditor, selectItem, editorPanel, dismissEditor } = selection;
 
-  const renderEditor = (position: EditorPosition, leaving: boolean) => {
+  const form = (position: EditorPosition, leaving: boolean) => {
     const { id, dayId, boundary } = position;
     const selected = snapshot.items[id];
     if (!selected) return null;
@@ -65,93 +65,103 @@ export function plannerEditor(
         : null;
     const editingPlace = selected.place ? placeViews.get(selected.place.placeId) : undefined;
 
-    return (
-      <EditorPanel
-        key={`${id}:${dayId}:${boundary}:${selectedOwner ?? ""}`}
-        ref={editorPanel}
-        exit={leaving ? position : null}
-        finishExit={finishExit}
-        onClosed={closeEditor}
-      >
-        {(closing) => (
-          <Suspense fallback={<ItemEditorSkeleton item={selected} />}>
-            <ItemEditor
-              scope={
-                selectedOption
-                  ? {
-                      option: selectedOption.name,
-                      shared: optionOwners(choices, selected.id).length > 1,
-                      onRemove: () => removeItem(selected),
-                      onDelete: () => deleteEverywhere(selected),
-                    }
-                  : null
-              }
-              item={selected}
-              days={snapshot.days}
-              timeZone={snapshot.timeZone}
-              paused={paused}
-              lodgingDate={editorLodgingDate}
-              places={placeViews}
-              defaultTitle={
-                selected.place ? editingPlace?.displayName || text("placeFallback") : selected.title
-              }
-              costControl={{
-                document,
-                snapshot: ledger,
-                places: placeViews,
-                itemId: selected.id,
-                entryLabel: itemTitle(selected, placeViews, text),
-                selectedFriendId,
-              }}
-              onSave={(patch) => {
-                if (pausedRef.current) return;
-                if (selectedOwner) {
-                  const latest = readTripDocument(document);
-                  if (
-                    !optionOwners(latest.choices ?? noChoices, selected.id).some(
-                      (option) => option.id === selectedOwner,
-                    )
+    return {
+      key: `${id}:${dayId}:${boundary}:${selectedOwner ?? ""}`,
+      render: (closing: boolean) => (
+        <Suspense fallback={<ItemEditorSkeleton item={selected} />}>
+          <ItemEditor
+            scope={
+              selectedOption
+                ? {
+                    option: selectedOption.name,
+                    shared: optionOwners(choices, selected.id).length > 1,
+                    onRemove: () => removeItem(selected),
+                    onDelete: () => deleteEverywhere(selected),
+                  }
+                : null
+            }
+            item={selected}
+            days={snapshot.days}
+            timeZone={snapshot.timeZone}
+            paused={paused}
+            lodgingDate={editorLodgingDate}
+            places={placeViews}
+            defaultTitle={
+              selected.place ? editingPlace?.displayName || text("placeFallback") : selected.title
+            }
+            costControl={{
+              document,
+              snapshot: ledger,
+              places: placeViews,
+              itemId: selected.id,
+              entryLabel: itemTitle(selected, placeViews, text),
+              selectedFriendId,
+            }}
+            onSave={(patch) => {
+              if (pausedRef.current) return;
+              if (selectedOwner) {
+                const latest = readTripDocument(document);
+                if (
+                  !optionOwners(latest.choices ?? noChoices, selected.id).some(
+                    (option) => option.id === selectedOwner,
                   )
-                    return;
-                }
-                try {
-                  updateTripItem(document, selected.id, patch, displayed);
-                } catch (error) {
-                  if (!(error instanceof RangeError)) throw error;
-                  setAlternativeError(
-                    patch.type === "reservation"
-                      ? "alternativeReservationTime"
-                      : "alternativeFailure",
-                  );
-                  if (!leaving) closeEditor();
+                )
                   return;
-                }
-                if (!leaving && Object.hasOwn(patch, "dayId")) {
-                  const dayId = readDisplayed().items[selected.id]?.dayId ?? null;
-                  moveEditor(dayId);
-                }
-              }}
-              onActivate={activateEditor}
-              closing={closing}
-              onClose={dismissEditor}
-            />
-          </Suspense>
-        )}
-      </EditorPanel>
-    );
+              }
+              try {
+                updateTripItem(document, selected.id, patch, displayed);
+              } catch (error) {
+                if (!(error instanceof RangeError)) throw error;
+                setAlternativeError(
+                  patch.type === "reservation"
+                    ? "alternativeReservationTime"
+                    : "alternativeFailure",
+                );
+                if (!leaving) closeEditor();
+                return;
+              }
+              if (!leaving && Object.hasOwn(patch, "dayId")) {
+                const dayId = readDisplayed().items[selected.id]?.dayId ?? null;
+                moveEditor(dayId);
+              }
+            }}
+            drawer={selection.stacked && !leaving}
+            onActivate={activateEditor}
+            closing={closing}
+            onClose={dismissEditor}
+          />
+        </Suspense>
+      ),
+    };
   };
 
-  const panels = exiting.map((position) => ({
-    ...position,
-    panel: renderEditor(position, true),
-  }));
+  const inline = (position: EditorPosition, leaving: boolean) => {
+    const entry = form(position, leaving);
+    return {
+      ...position,
+      panel: entry && (
+        <EditorPanel
+          key={entry.key}
+          ref={editorPanel}
+          exit={leaving ? position : null}
+          finishExit={finishExit}
+          onClosed={closeEditor}
+        >
+          {entry.render}
+        </EditorPanel>
+      ),
+    };
+  };
+  let drawer = null;
+  const panels = exiting.map((position) => inline(position, true));
   if (selection.selected) {
     const position = {
       id: selection.selected.id,
       dayId: selection.editorDay,
       boundary: selection.editorBoundary,
     };
-    panels.push({ ...position, panel: renderEditor(position, false) });
+    if (selection.stacked) drawer = form(position, false);
+    else panels.push(inline(position, false));
   }
 
   return {
@@ -160,6 +170,7 @@ export function plannerEditor(
     closeEditor,
     dismissEditor,
     selectItem,
+    drawer,
     panels,
     prepareEditor,
     removeItem,

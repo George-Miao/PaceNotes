@@ -1,8 +1,8 @@
 import { Icon } from "@iconify/react";
 import externalLinkIcon from "@iconify-icons/lucide/external-link";
 import heartIcon from "@iconify-icons/lucide/heart";
-import { type ReactNode, useState } from "react";
-import { type GohanState, restaurantForItem } from "~/features/gohan/context";
+import { useState } from "react";
+import type { GohanState, gohanDetails } from "~/features/gohan/context";
 import { setWanted } from "~/features/gohan/gohan.functions";
 import { failureText } from "~/features/gohan/messages";
 import type { GohanFailure, Restaurant, RestaurantDetail } from "~/features/gohan/model";
@@ -15,19 +15,6 @@ import { type RestaurantEditor, useRestaurant } from "./useRestaurant";
 import { VerdictBadge } from "./Verdict";
 import { VisitList, Visits } from "./Visits";
 
-function match(gohan: GohanState, placeId: string | null) {
-  if (!placeId) return gohan.selected;
-  const exact = gohan.byPlace.get(placeId);
-  if (exact) return exact;
-  // A trip can have a confirmed branch even when nobody has edited the Gohan listing.
-  for (const item of gohan.items) {
-    if (!item.gohanUrl || item.place?.placeId !== placeId) continue;
-    const linked = restaurantForItem(gohan, item);
-    if (linked && !linked.placeId) return linked;
-  }
-  return null;
-}
-
 export default function Panel({
   gohan,
   placeId,
@@ -35,7 +22,7 @@ export default function Panel({
   editable,
   draft,
   onDraft,
-  children: render,
+  details,
 }: {
   gohan: GohanState;
   placeId: string | null;
@@ -43,24 +30,16 @@ export default function Panel({
   editable: boolean;
   draft: ListingDraft | null;
   onDraft: (draft: ListingDraft | null) => void;
-  children: (panel: ReactNode, matched: boolean) => ReactNode;
+  details: NonNullable<ReturnType<typeof gohanDetails>>;
 }) {
   const text = useTripText();
   const [listing, setListing] = useState<{ restaurant: RestaurantDetail; created: boolean } | null>(
     null,
   );
   const { catalog, error } = gohan;
-  const restaurant = catalog && match(gohan, placeId);
+  const { restaurant, saved, canList } = details;
   const user = catalog?.user ?? null;
-  const canList =
-    editable && placeId && (user || gohan.connectable) && (!error || error === "connect");
-  const saved =
-    !restaurant && placeId
-      ? gohan.items.filter((item) => item.gohanUrl && item.place?.placeId === placeId)
-      : [];
-  if (!restaurant && !error && !canList && !saved.length) return render(null, false);
-
-  const panel = (
+  return (
     <section className={styles.panel} aria-label={text("grantGohan")}>
       {error && !(canList && error === "connect") ? (
         <div className={styles.row}>
@@ -98,7 +77,7 @@ export default function Panel({
           placeId={placeId}
           editable={editable}
         />
-      ) : canList && !listing ? (
+      ) : canList && placeId && !listing ? (
         <ListingForm
           placeId={placeId}
           countryHint={countryHint}
@@ -115,7 +94,6 @@ export default function Panel({
       ) : null}
     </section>
   );
-  return render(panel, !!restaurant);
 }
 
 function RestaurantView({

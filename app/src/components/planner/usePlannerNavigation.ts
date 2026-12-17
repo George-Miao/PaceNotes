@@ -4,6 +4,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -109,9 +110,10 @@ export function usePlannerNavigation({
     [],
   );
 
+  const finishNavigation = useEffectEvent(finishDismissal);
   useEffect(() => {
     const readView = () => {
-      finishDismissal();
+      finishNavigation();
       const value = new URLSearchParams(window.location.search).get("view");
       setPlannerContent(
         value === "calendar" || (allowExpenses && value === "expenses") ? value : "itinerary",
@@ -120,7 +122,7 @@ export function usePlannerNavigation({
     readView();
     window.addEventListener("popstate", readView);
     return () => window.removeEventListener("popstate", readView);
-  }, [allowExpenses, finishDismissal]);
+  }, [allowExpenses]);
 
   useEffect(() => {
     const firstDay = snapshot.days[0]?.id;

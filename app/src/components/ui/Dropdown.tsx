@@ -131,7 +131,7 @@ export function Dropdown({
           )}
           <Icon icon={chevronDownIcon} aria-hidden="true" className={styles.chevron} />
         </Select.Trigger>
-        <Select.Portal container={portalContainer}>
+        <Select.Portal container={portalContainer} data-base-ui-swipe-ignore="">
           <Select.Positioner
             className={styles.positioner}
             positionMethod="fixed"

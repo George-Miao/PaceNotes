@@ -104,7 +104,7 @@ test("lodging booking details are shared across the stay and control its confirm
     await editor.getByLabel("Booking source").fill("Hotel direct");
     await editor.getByLabel("Confirmation").clear();
     await expect(badges).toHaveCount(0);
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     await expect(editor).toHaveCount(0);
 
     await entries.last().locator(".entry-select").click();
@@ -112,7 +112,7 @@ test("lodging booking details are shared across the stay and control its confirm
     await expect(editor.getByLabel("Confirmation")).toHaveValue("");
     await editor.getByLabel("Confirmation").fill("B24");
     await expect(badges).toHaveCount(2);
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     await expect(editor).toHaveCount(0);
     await entries.first().locator(".entry-select").click();
     await expect(editor.getByLabel("Confirmation")).toHaveValue("B24");
@@ -124,7 +124,8 @@ test("lodging booking details are shared across the stay and control its confirm
 
 test("switching entries collapses the previous editor while the next one expands", async ({
   page,
-}) => {
+}, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "Only wide layouts have inline editors");
   const day = "2027-04-10";
   const id = await createEmptyTrip(
     ["Museum", "Lunch"].map((title) => itemForCreate("note", day, { title })),
@@ -181,7 +182,8 @@ test("switching entries collapses the previous editor while the next one expands
 
 test("opening a tall editor and switching entries keeps the clicked card in place", async ({
   page,
-}) => {
+}, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "Only wide layouts have inline editors");
   const day = "2027-04-10";
   const stay = itemForCreate("lodging", day, {
     title: "Overnight stay",
@@ -236,7 +238,8 @@ test("opening a tall editor and switching entries keeps the clicked card in plac
   }
 });
 
-test("selected places and item edits save automatically", async ({ page }) => {
+test("selected places and item edits save automatically", async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === "mobile";
   const id = await createEmptyTrip();
   try {
     await page.goto(`/trips/${id}`);
@@ -309,17 +312,19 @@ test("selected places and item edits save automatically", async ({ page }) => {
     expect(
       await row.evaluate(
         (entry) =>
-          entry.nextElementSibling?.classList.contains("item-editor") &&
+          !!entry.nextElementSibling?.classList.contains("item-editor") &&
           getComputedStyle(entry.nextElementSibling).position !== "sticky",
       ),
-    ).toBe(true);
+    ).toBe(!mobile);
     await changePlace.click();
     const editPlaceSearch = editor.locator("gmp-place-autocomplete");
     await expect(editPlaceSearch).toBeVisible();
     const placeFieldGeometry = await editor.evaluate((element) => {
       const picker = element.querySelector("gmp-place-autocomplete");
       const panel = picker?.closest(".place-picker")?.parentElement;
-      const close = element.querySelector<HTMLButtonElement>('[aria-label="Close editor"]');
+      const close = (element.closest('[role="dialog"]') ?? element).querySelector(
+        '[aria-label="Close editor"]',
+      );
       if (!picker || !panel || !close) throw new Error("Missing editor place field");
       return {
         panelPosition: getComputedStyle(panel).position,
@@ -376,7 +381,7 @@ test("selected places and item edits save automatically", async ({ page }) => {
 
     await editor.locator("textarea").fill("Bring tickets");
     await expect(editor).toBeVisible();
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     await expect(editor).toHaveCount(0);
     await expect(row).toContainText("Bring tickets");
     await expect(details).toHaveCount(0);
@@ -440,6 +445,7 @@ test("selected places and item edits save automatically", async ({ page }) => {
     await expect(page.locator(".item-editor")).toHaveCount(0);
     await row.nth(1).click({ position: { x: 8, y: 8 } });
     await expect(editor.getByRole("heading", { name: "New note" })).toBeVisible();
+    if (mobile) await page.getByRole("button", { name: "Close editor" }).click();
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Delete New note", exact: true }).click();
     await expect(row).toHaveCount(1);
@@ -625,7 +631,7 @@ test("notes show formatting until edited and keep the original Markdown", async 
       await editor.getByRole("button", { name: "Preview" }).click();
       await expect(editor.locator(".markdown-preview em")).toHaveText("west");
       await expect(editor.locator(".markdown-preview input")).toBeChecked();
-      await editor.getByRole("button", { name: "Close editor" }).click();
+      await page.getByRole("button", { name: "Close editor" }).click();
       await expect(editor).toHaveCount(0);
       await expect(card.locator("small em")).toHaveText("west");
     }
@@ -669,7 +675,96 @@ test("note images are only requested on demand, without a referrer", async ({ pa
   }
 });
 
-test("item editors expand inline and collapse with the list", async ({ page }) => {
+test("small screens share a flush drawer between place details and entry editing", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Small-screen layout");
+  const day = "2027-04-10";
+  const id = await createEmptyTrip([
+    itemForCreate("place", day, {
+      title: "Museum",
+      place: { placeId: "museum" },
+      startTime: "10:00",
+    }),
+    itemForCreate("note", day, { title: "Pack lunch" }),
+  ]);
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Traveller");
+    const drawer = page.getByRole("dialog");
+    const edit = drawer.getByRole("tab", { name: "Edit", exact: true });
+    const close = drawer.getByRole("button", { name: "Close editor" });
+    const entries = page.locator(".itinerary-unit");
+    const gap = () =>
+      entries.evaluateAll(([a, b]) => {
+        if (!a || !b) throw new Error("Missing entries");
+        return b.getBoundingClientRect().top - a.getBoundingClientRect().bottom;
+      });
+    const before = await gap();
+    await entries.getByRole("button", { name: "Museum", exact: true }).tap();
+    await expect(edit).toHaveAttribute("aria-selected", "true");
+    await expect(close).toBeFocused();
+    await expect(page.locator(".planner-scroll .item-editor")).toHaveCount(0);
+    expect(await gap()).toBeCloseTo(before, 0);
+    await expect
+      .poll(() =>
+        drawer.evaluate((element) => {
+          const { left, right, bottom } = element.getBoundingClientRect();
+          return [left, innerWidth - right, innerHeight - bottom].map(Math.round);
+        }),
+      )
+      .toEqual([0, 0, 0]);
+    const notes = drawer.getByRole("textbox", { name: "Notes" });
+    await notes.fill("Buy tickets");
+    await drawer.getByRole("tab").first().tap();
+    await expect(drawer.getByRole("heading", { name: "City Museum" })).toBeVisible();
+    await edit.tap();
+    await expect(notes).toHaveValue("Buy tickets");
+    await close.tap();
+    await expect(drawer).toHaveCount(0);
+    await expect(entries.first()).toContainText("Buy tickets");
+    await page.getByRole("button", { name: "Map", exact: true }).tap();
+    await expect(page.locator(".map-panel")).toBeHidden();
+    await entries.getByRole("button", { name: "Pack lunch", exact: true }).tap();
+    await expect(drawer.getByRole("tab")).toHaveCount(1);
+    await expect(edit).toHaveAttribute("aria-selected", "true");
+    await expect(drawer.getByRole("heading", { name: "Pack lunch" })).toBeVisible();
+    const grip = drawer.getByRole("button", { name: "Resize panel" });
+    const form = drawer.locator(".item-editor");
+    const formHeight = await form.evaluate((element) => element.offsetHeight);
+    const height = () => drawer.evaluate((element) => element.offsetHeight);
+    const compact = await height();
+    const limit = await drawer.evaluate((element) =>
+      parseFloat(getComputedStyle(element).maxHeight),
+    );
+    const bounds = await grip.boundingBox();
+    if (!bounds) throw new Error("Missing drawer grip");
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: 10 }],
+    });
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await session.detach();
+    await expect.poll(height).toBe(Math.round(limit));
+    expect(await height()).toBeGreaterThan(compact + 40);
+    expect(await form.evaluate((element) => element.offsetHeight)).toBe(formHeight);
+    await grip.press("Enter");
+    await expect.poll(height).toBe(compact);
+    await page.setViewportSize({ width: 1024, height: 760 });
+    await expect(drawer).toHaveCount(0);
+    await expect(entries.last().locator(".item-editor")).toBeVisible();
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("item editors expand inline and collapse with the list", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "Only wide layouts have inline editors");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const id = await createEmptyTrip();
   try {

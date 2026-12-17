@@ -139,12 +139,18 @@ test("map search stays on the map and the itinerary starts below the date tabs",
         throw new Error("Missing planner layout");
       const mapBox = map.getBoundingClientRect();
       const buttonBox = button.getBoundingClientRect();
+      const mobile = matchMedia("(max-width: 48rem)").matches;
+      const handle = panel.querySelector(".mobile-sheet-handle");
+      const contentTop = mobile
+        ? handle?.getBoundingClientRect().bottom
+        : panel.getBoundingClientRect().top;
+      if (contentTop === undefined) throw new Error("Missing sheet drag target");
       return {
         dateGap: body.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
         datesAboveMap: dates.getBoundingClientRect().bottom <= mapBox.top,
         desktopPanelGap: panel.getBoundingClientRect().top - body.getBoundingClientRect().top,
-        mobile: matchMedia("(max-width: 48rem)").matches,
-        panelGap: scroll.getBoundingClientRect().top - panel.getBoundingClientRect().top,
+        mobile,
+        panelGap: scroll.getBoundingClientRect().top - contentTop,
         mapRightGap: mapBox.right - buttonBox.right,
         mapTopGap: buttonBox.top - mapBox.top,
       };
@@ -252,7 +258,10 @@ test("an unplanned map place opens its details from expenses", async ({ page }) 
   }
 });
 
-test("map place additions choose the nearest day and open the editor", async ({ page }) => {
+test("map place additions choose the nearest day and open the editor", async ({
+  page,
+}, testInfo) => {
+  const mobile = testInfo.project.name === "mobile";
   const cafeAnchor = itemForCreate("place", "2027-04-10", {
     id: "map-cafe-anchor",
     title: "Cafe anchor",
@@ -297,8 +306,10 @@ test("map place additions choose the nearest day and open the editor", async ({ 
       "date",
     );
     const museumDay = page.locator('[data-day-id="2027-04-11"]');
-    const listEditor = museumDay.locator(".item-editor");
+    const listEditor = (mobile ? details : museumDay).locator(".item-editor");
     await expect(listEditor).toBeVisible();
+    const closeEditor = page.getByRole("button", { name: "Close editor" });
+    if (mobile) await closeEditor.click();
     const museumTravelMode = museumDay.getByRole("combobox", { name: /^Travel mode:/ }).last();
     await expect(museumTravelMode).toHaveAccessibleName("Travel mode: Walk");
     await museumTravelMode.click();
@@ -308,7 +319,7 @@ test("map place additions choose the nearest day and open the editor", async ({ 
       .click();
     await expect(museumTravelMode).toHaveAccessibleName("Travel mode: Car");
     await expect.poll(async () => (await readAddedPlace("museum"))?.travelMode).toBe("DRIVING");
-    const addedEntry = listEditor.locator("xpath=preceding-sibling::*[1]");
+    const addedEntry = museumDay.locator(".itinerary-entry").last();
     const [iconBox, titleBox, timeBox] = await Promise.all([
       addedEntry.locator(".entry-type-icon").boundingBox(),
       addedEntry.locator(".entry-copy").boundingBox(),
@@ -319,7 +330,7 @@ test("map place additions choose the nearest day and open the editor", async ({ 
     expect(timeBox).not.toBeNull();
     expect(timeBox?.x).toBeLessThan(iconBox?.x ?? 0);
     expect(iconBox?.x).toBeLessThan(titleBox?.x ?? 0);
-    await listEditor.getByRole("button", { name: "Close editor" }).click();
+    if (!mobile) await closeEditor.click();
 
     await page.getByRole("button", { name: "Calendar", exact: true }).click();
     const calendar = page.getByRole("region", { name: "Trip calendar" });
@@ -345,11 +356,9 @@ test("map place additions choose the nearest day and open the editor", async ({ 
       "data-calendar-selected",
       "true",
     );
-    await expect(calendar.locator(".item-editor")).toBeVisible();
+    await expect((mobile ? details : calendar).locator(".item-editor")).toBeVisible();
     await expect.poll(async () => (await readAddedPlace("museum"))?.travelMode).toBe("DRIVING");
-    await expect(
-      calendar.locator(".item-editor").getByRole("button", { name: "Close editor" }),
-    ).toBeVisible();
+    await expect(closeEditor).toBeVisible();
     expect(await map?.evaluate((element) => element.isConnected)).toBe(true);
   } finally {
     await page.goto("/");

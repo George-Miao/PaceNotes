@@ -46,6 +46,7 @@ export async function startGohan(placeIds: string[] = []) {
   const state = {
     members: false,
     lists: 0,
+    catalogReady: Promise.resolve(),
   };
   function place(
     id: string,
@@ -190,6 +191,7 @@ export async function startGohan(placeIds: string[] = []) {
     const detail = (p: Venue) => ({ ...p, review_count: p.reviews.length });
     if (path === "/api/places" && req.method === "GET") {
       state.lists++;
+      await state.catalogReady;
       return send({
         places: places.map((p) => {
           const { reviews: _, ...summary } = detail(p);

@@ -201,7 +201,7 @@ test("alternatives keep schedule edits local to the option and preserve another 
     await editor.getByLabel("Start time").fill("09:30");
     await editor.locator("textarea").fill("Meet at the gate");
     await expect(firstDay.locator(".itinerary-entry time")).toHaveText("09:30");
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     await second.goto(`/trips/${id}`);
     await joinTripAs(second, "Bob");
     const otherDay = second.locator(".day-section").first();
@@ -522,10 +522,10 @@ test("alternatives compare nested routes and export only the displayed stops", a
     await expect(exported).toHaveAttribute("href", /museum/);
     await expect(section.getByText("Station lunch")).toHaveCount(0);
     await section.getByRole("button", { name: "Station", exact: true }).click();
-    const editor = section.locator(".item-editor");
+    const editor = page.locator(".item-editor");
     await expect(editor).toBeVisible();
     await expect(editor).not.toContainText("All options");
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     await section.getByRole("button", { name: "Outbound: Early" }).click();
     await page.getByRole("menuitem", { name: "Direct", exact: true }).click();
     await expect(section.getByRole("button", { name: "Meal: Eat here" })).toBeVisible();
@@ -556,7 +556,7 @@ test("alternatives compare nested routes and export only the displayed stops", a
     });
     expect(opaqueDashes).toBe(true);
     await section.getByRole("button", { name: "Compare routes" }).first().click();
-    const compare = page.getByRole("dialog");
+    const compare = page.getByRole("dialog", { name: "Compare routes" });
     await expect(compare).toContainText("No detour");
     await expect(compare).toContainText("Castle");
     await expect(compare).not.toContainText("Keep going");
@@ -604,6 +604,22 @@ test("alternatives compare nested routes and export only the displayed stops", a
       await expect(map).toBeInViewport();
       await compare.getByRole("heading", { name: "Compare routes" }).hover();
       await expect.poll(lines).toEqual(normal);
+    }
+    if (!mouse) {
+      await map.getByRole("button", { name: "Castle" }).tap();
+      const details = page.getByRole("dialog", { name: "Place details" });
+      await expect(details).toBeVisible();
+      await expect
+        .poll(() =>
+          details.evaluate((panel) => {
+            const rect = panel.getBoundingClientRect();
+            return [rect.left, innerWidth - rect.right, innerHeight - rect.bottom];
+          }),
+        )
+        .toEqual([0, 0, 0]);
+      await details.getByRole("button", { name: "Close place details" }).tap();
+      await expect(details).toHaveCount(0);
+      await expect(compare).toBeVisible();
     }
     // Only the second route visits the castle.
     await eyes.nth(1).click();

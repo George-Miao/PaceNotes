@@ -304,7 +304,7 @@ export function ItineraryList({
               distanceUnit={distanceUnit}
               warning={warnings.get(item.id)?.join(" ")}
               selected={selected}
-              open={editing ? !!editor : expanded}
+              open={editing ? active || !!editor : expanded}
               editing={editing}
               owned={owners?.has(item.id) ?? false}
               droppableId={droppableId}

@@ -203,7 +203,7 @@ test("trip time zone and lodging edits reject missing times and allow shorter st
     const editor = page.locator(".item-editor");
     await firstNight.click();
     await editor.getByLabel("Leave at").fill("03:15");
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     await clickPlannerAction(page, "Trip settings");
     await zone.fill("America/New_York");
     await save.click();
@@ -211,11 +211,11 @@ test("trip time zone and lodging edits reject missing times and allow shorter st
     await firstNight.click();
     await editor.getByLabel("Leave at").fill("02:45");
     await expect(editor.getByRole("alert")).toContainText("02:45 does not exist");
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     await page.reload();
     await firstNight.click();
     await expect(editor.getByLabel("Leave at")).toHaveValue("03:15");
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     await page.locator("[data-day-tab]").last().click();
     const finalMorning = page.locator(`[data-day-id="${end}"] .lodging-boundary .entry-select`);
     await finalMorning.click();
@@ -295,11 +295,11 @@ test("the editor and calendar ask which repeated time to save", async ({ page })
     await expect(editor).toContainText("01:30 occurs twice");
     await choice.click();
     await page.getByRole("option", { name: "Later (UTC-05:00)" }).click();
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
     await page.reload();
     await row.click();
     await expect(choice).toHaveAccessibleName("Local time: Later (UTC-05:00)");
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
 
     await page.getByRole("button", { name: "Calendar", exact: true }).click();
     const block = page.locator(`[data-calendar-item-id="${stop.id}"]`).first();

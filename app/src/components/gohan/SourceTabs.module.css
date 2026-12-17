@@ -2,6 +2,10 @@
   position: relative;
 }
 
+.icons button[aria-selected="true"] {
+  color: var(--accent-ink);
+}
+
 .icons button:focus-visible {
   outline-offset: -2px;
 }

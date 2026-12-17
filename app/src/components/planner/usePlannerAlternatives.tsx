@@ -30,7 +30,7 @@ export function usePlannerAlternatives(
   trip: PlannerTrip,
   alternatives: PlannerSession["alternatives"],
   data: PlanData,
-  { selectedId, closeEditor }: PlannerSelection,
+  { selectedId, closeEditor, stacked }: PlannerSelection,
   { addOptionItem, cancelCreation }: PlannerCreation,
   setTimePrompt: PlannerSchedule["setTimePrompt"],
 ) {
@@ -97,10 +97,16 @@ export function usePlannerAlternatives(
     if (selectedId === item.id) closeEditor();
   };
 
-  const browser = usePlanAlternatives(trip, alternatives, data, dismissItem, {
-    change: changeAlternative,
-    add: addOptionItem,
-  });
+  const browser = usePlanAlternatives(
+    trip,
+    alternatives,
+    data,
+    { stacked, closeEditor: dismissItem },
+    {
+      change: changeAlternative,
+      add: addOptionItem,
+    },
+  );
   return {
     ...browser,
     changeAlternative,
@@ -124,7 +130,7 @@ export function usePlanAlternatives(
   { snapshot, choices, displayed }: PlannerPlan,
   { show, changed, showSelected }: PlannerSession["alternatives"],
   { allItems, placeViews, rememberPreview }: PlanData,
-  dismissItem: () => void,
+  { stacked, closeEditor: dismissItem }: Pick<PlannerSelection, "stacked" | "closeEditor">,
   editing: Pick<Required<AlternativeActions>, "change" | "add"> | null,
 ) {
   const [panel, setPanel] = useState<AlternativePanel | null>(null);
@@ -183,6 +189,7 @@ export function usePlanAlternatives(
       <Suspense fallback={null}>
         {panel.kind === "compare" ? (
           <AlternativeComparison
+            stacked={stacked}
             actions={actions}
             choiceId={panel.choiceId}
             items={allItems}

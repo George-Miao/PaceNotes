@@ -175,39 +175,32 @@
     .view-map .planner-panel {
       display: none;
     }
+    .view-split .planner-panel {
+      /* Center the drag target on the edge, outside the scrolling controls. */
+      --sheet-edge: var(--space-3);
+      overflow: visible;
+      padding-top: var(--sheet-edge);
+    }
     .has-map-details:not(.has-item-editor):not(.view-list) .planner-panel {
       visibility: hidden;
       pointer-events: none;
     }
-    .has-item-editor.view-split .map-panel {
-      height: max(0px, calc(100% - var(--sheet-height)));
-    }
-    .view-split {
-      --sheet-handle-height: 1.5rem;
-    }
     .view-split .mobile-sheet-handle {
       position: absolute;
       z-index: 13;
-      top: 0;
+      top: calc(-1 * var(--sheet-edge));
       left: 0;
-      display: grid;
+      display: block;
       width: 100%;
-      height: var(--sheet-handle-height);
-      place-items: center;
+      height: calc(2 * var(--sheet-edge));
       padding: 0;
       border: 0;
       background: transparent;
       cursor: ns-resize;
       touch-action: none;
     }
-    .view-split .mobile-sheet-handle span {
-      width: 2.5rem;
-      height: 0.2rem;
-      border-radius: 999px;
-      background: var(--border-strong);
-    }
-    .view-split .planner-days {
-      padding-top: var(--sheet-handle-height);
+    .view-split .planner-days > .day-section:first-child {
+      padding-top: 0;
     }
     @media (max-width: 30rem) {
       .day-heading {

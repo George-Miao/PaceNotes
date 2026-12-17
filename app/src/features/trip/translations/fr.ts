@@ -459,6 +459,7 @@ export const fr: Messages = {
   removeFromDay: "Retirer du jour {day}",
   addToTrip: "Ajouter au voyage",
   closePlaceDetails: "Fermer les détails du lieu",
+  resizePanel: "Redimensionner le panneau",
   loadingPlaceDetails: "Chargement des détails du lieu...",
   placeDetailsUnavailable: "Les détails du lieu Google sont indisponibles.",
   retry: "Réessayer",

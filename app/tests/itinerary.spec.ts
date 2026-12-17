@@ -119,7 +119,7 @@ test("continuous days support transport, place-bound stays, and history shortcut
     await editor.getByRole("button", { name: "Remove From", exact: true }).click();
     await expect(editor.getByRole("button", { name: "Remove From", exact: true })).toHaveCount(0);
     await expect(editor.getByRole("button", { name: "Remove To", exact: true })).toBeVisible();
-    await editor.getByRole("button", { name: "Close editor", exact: true }).click();
+    await page.getByRole("button", { name: "Close editor", exact: true }).click();
     await expect(editor).toHaveCount(0);
     await transportRow.click({ position: { x: 8, y: 8 } });
     await expect(editor.getByRole("button", { name: "Remove From", exact: true })).toHaveCount(0);
@@ -142,7 +142,7 @@ test("continuous days support transport, place-bound stays, and history shortcut
     const reservationRow = days.nth(0).locator(".itinerary-entry").last();
     await reservationRow.click({ position: { x: 8, y: 8 } });
     await expect(editor.getByLabel("Start time")).toHaveValue("19:30");
-    await editor.getByRole("button", { name: "Close editor", exact: true }).click();
+    await page.getByRole("button", { name: "Close editor", exact: true }).click();
     await addDayItem(page, "lodging");
     const lodgingSearch = days.nth(0).locator(".place-search");
     await expect(lodgingSearch.getByLabel("Check-in date")).toHaveValue("2027-04-10");
@@ -160,7 +160,7 @@ test("continuous days support transport, place-bound stays, and history shortcut
     const notesBox = await editor.getByText("Notes", { exact: true }).boundingBox();
     expect(checkInBox?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(notesBox?.y ?? 0);
     await editor.getByLabel("Check-out date").fill("2027-04-11");
-    await editor.getByRole("button", { name: "Close editor", exact: true }).click();
+    await page.getByRole("button", { name: "Close editor", exact: true }).click();
     await dates.nth(1).click();
     await expect(dates.nth(1)).toHaveAttribute("aria-current", "date");
     const duplicateStay = days.nth(1).locator(".lodging-boundary");

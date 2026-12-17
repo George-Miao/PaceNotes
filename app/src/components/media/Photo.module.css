@@ -32,7 +32,7 @@
 
 .cover {
   width: 100%;
-  height: clamp(8rem, 25dvh, 15rem);
+  height: var(--editor-cover-height, clamp(8rem, 25dvh, 15rem));
 }
 
 .edit {

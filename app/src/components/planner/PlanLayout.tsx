@@ -103,9 +103,7 @@ export function PlanLayout({
             onClick={(event) => {
               if (event.detail === 0) setView("map");
             }}
-          >
-            <span />
-          </button>
+          />
           <Suspense
             fallback={
               <div className="planner-loading">
