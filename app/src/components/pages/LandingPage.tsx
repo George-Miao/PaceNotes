@@ -140,7 +140,7 @@ export function LandingPage({ access }: { access: WebAccess }) {
             <p>{text("heroDescription")}</p>
             <div className={styles.heroActions}>
               {access === "anonymous" && (
-                <a className={`primary-button ${styles.signIn}`} href="/auth/login?returnTo=%2F">
+                <a className="primary-button" href="/auth/login?returnTo=%2F">
                   {text("webSignIn")}
                 </a>
               )}
