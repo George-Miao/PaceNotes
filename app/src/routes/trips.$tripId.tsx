@@ -9,8 +9,8 @@ import { getTripMetadata } from "~/features/trip/trip.functions";
 const Planner = lazy(() =>
   import("~/components/planner/Workspace").then((m) => ({ default: m.Planner })),
 );
-const PublicTrip = lazy(() =>
-  import("~/components/planner/PublicTrip").then((m) => ({ default: m.PublicTrip })),
+const AnonymousSession = lazy(() =>
+  import("~/components/planner/AnonymousSession").then((m) => ({ default: m.AnonymousSession })),
 );
 
 export const Route = createFileRoute("/trips/$tripId")({
@@ -70,7 +70,7 @@ function TripRoute() {
     >
       <RouteCacheProvider key={`${tripId}:${access}`}>
         {access === "anonymous" ? (
-          <PublicTrip tripId={tripId} />
+          <AnonymousSession tripId={tripId} />
         ) : (
           <Planner tripId={tripId} signedIn={access === "signed-in"} />
         )}

@@ -224,6 +224,8 @@ test("per-day add controls target their day and date navigation follows the view
     await expect(page.locator(".place-search")).toHaveCount(0);
     await page.locator(".day-section").first().locator(".entry-select").first().click();
     await page.locator(".item-editor textarea").fill("Keep this draft");
+    // The next day's position changes while the inline editor expands.
+    await expect(page.locator(".item-editor")).toHaveCSS("opacity", "1");
     await scroll.evaluate((element) => {
       const next = element.querySelectorAll(".day-section")[1];
       if (!next) throw new Error("Missing day");

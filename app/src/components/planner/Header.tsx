@@ -2,28 +2,33 @@ import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { Icon } from "@iconify/react";
 import calendarIcon from "@iconify-icons/lucide/calendar";
 import coinsIcon from "@iconify-icons/lucide/coins";
+import eyeIcon from "@iconify-icons/lucide/eye";
 import branchIcon from "@iconify-icons/lucide/git-fork";
 import listIcon from "@iconify-icons/lucide/list";
 import mapIcon from "@iconify-icons/lucide/map";
 import redoIcon from "@iconify-icons/lucide/redo-2";
 import settingsIcon from "@iconify-icons/lucide/settings-2";
 import shareIcon from "@iconify-icons/lucide/share-2";
-import trashIcon from "@iconify-icons/lucide/trash-2";
 import undoIcon from "@iconify-icons/lucide/undo-2";
-import userIcon from "@iconify-icons/lucide/user";
-import { useRef, useState } from "react";
-import { ChoiceNotice } from "~/components/alternatives/Controls";
+import { lazy, Suspense, useRef, useState } from "react";
 import { Brand } from "~/components/ui/Brand";
 import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
 import { setTripField } from "~/features/collaboration/document";
 import { DateTabs } from "./DateTabs";
-import { PlannerHeaderActions } from "./HeaderActions";
 import { TitleField } from "./TitleField";
-import type { PlannerAlternatives } from "./usePlannerAlternatives";
+import type { PlanAlternatives } from "./usePlannerAlternatives";
+import type { PlannerPlan } from "./usePlannerData";
 import type { PlannerSession } from "./usePlannerSession";
 import type { TripmateControls } from "./usePlannerTripmates";
 import type { PlannerNavigation, PlannerView } from "./usePlannerView";
-import type { TripDialogControls } from "./useTripDialogs";
+import { copyOrShare, type TripDialogControls } from "./useTripDialogs";
+
+const PlannerHeaderActions = lazy(() => import("./HeaderActions"));
+const ChoiceNotice = lazy(() =>
+  import("~/components/alternatives/Controls").then(({ ChoiceNotice }) => ({
+    default: ChoiceNotice,
+  })),
+);
 
 function measureActions(actions: HTMLDivElement) {
   const header = actions.parentElement;
@@ -40,42 +45,43 @@ const contentTabs = [
   ["expenses", coinsIcon],
 ] as const;
 
-export function PlannerHeader({
-  session,
-  navigation,
-  display,
-  tripmates,
-  dialogs,
-  alternatives,
-}: {
-  session: Pick<PlannerSession, "trip" | "history" | "settings">;
-  navigation: PlannerNavigation;
-  display: PlannerView["display"];
+type HeaderEditing = {
+  session: PlannerSession;
   tripmates: TripmateControls;
   dialogs: TripDialogControls;
-  alternatives: Pick<PlannerAlternatives, "actions" | "showSelected">;
+};
+
+export function PlannerHeader({
+  trip,
+  title,
+  navigation,
+  display,
+  editing,
+  alternatives,
+}: {
+  trip: PlannerPlan;
+  title: string;
+  navigation: PlannerNavigation;
+  display: PlannerView["display"];
+  editing: HeaderEditing | null;
+  alternatives: PlanAlternatives;
 }) {
-  const { document, text, pausedRef } = session.trip;
-  const { undo, redo, canUndo, canRedo, syncState } = session.history;
-  const { tripId, signedIn, title } = session.settings;
+  const { text, snapshot, choices } = trip;
   const { plannerContent, changePlannerContent } = navigation;
   const { view, setView } = display;
-  const { current, others } = tripmates;
-  const identityLabel = current ? `${text("tripmates")}: ${current.name}` : text("tripmateGuest");
-  const [titleDraft, setTitleDraft] = useState<string | null>(null);
-  const titleEdit = useRef({ initial: "", cancelled: false });
-
   const stacked = useMediaQuery("(max-width: 48rem)", {});
+  const availableTabs = editing ? contentTabs : contentTabs.slice(0, 2);
+  const openAlternatives = () => alternatives.actions.open({ kind: "list" });
 
   const tabs = (
     <div className="planner-tabs" key="tabs">
       <div className="planner-view-tools">
         <fieldset
           className="content-tabs"
-          aria-label={`${text("itinerary")} / ${text("calendar")} / ${text("expenses")}`}
+          aria-label={availableTabs.map(([content]) => text(content)).join(" / ")}
         >
           <legend className="sr-only">{text("plannerView")}</legend>
-          {contentTabs.map(([content, icon]) => (
+          {availableTabs.map(([content, icon]) => (
             <button
               key={content}
               type="button"
@@ -103,33 +109,92 @@ export function PlannerHeader({
           </button>
         </fieldset>
       </div>
-      <DateTabs navigation={navigation} session={session} />
+      <DateTabs navigation={navigation} trip={trip} />
     </div>
   );
   const actions = (
     <div className="planner-header-actions" ref={measureActions} key="actions">
-      <span className={`sync-state state-${syncState}`}>
-        <i aria-hidden="true" />
-        <span className="sync-state-label">
-          {syncState === "synced"
-            ? text("connected")
-            : syncState === "connecting"
-              ? text("connecting")
-              : text("offline")}
-        </span>
-      </span>
+      {editing ? (
+        <EditorActions {...editing} openAlternatives={openAlternatives} />
+      ) : choices.length ? (
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={text("alternatives")}
+          title={text("alternatives")}
+          aria-haspopup="dialog"
+          onClick={openAlternatives}
+        >
+          <Icon icon={branchIcon} aria-hidden="true" />
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="icon-button planner-share-button"
+        aria-label={text("share")}
+        onClick={editing ? editing.dialogs.share : () => copyOrShare(title)}
+      >
+        <Icon icon={shareIcon} />
+      </button>
+      {!editing && <WebAccountLinks access="anonymous" returnTo={`/trips/${snapshot.id}`} />}
+    </div>
+  );
+
+  return (
+    <header className="planner-header" data-read-only={!editing || undefined}>
+      <div className="planner-header-title">
+        <Brand compact />
+        {editing ? (
+          <EditableTitle session={editing.session} />
+        ) : (
+          <>
+            <h1 title={title}>{title}</h1>
+            <span className="planner-read-only" title={text("webReadOnly")}>
+              <Icon icon={eyeIcon} aria-hidden="true" />
+              <span>{text("webReadOnly")}</span>
+            </span>
+          </>
+        )}
+      </div>
+      {stacked ? actions : tabs}
+      {stacked ? tabs : actions}
+      {alternatives.showSelected ? (
+        <Suspense fallback={null}>
+          <ChoiceNotice show={alternatives.showSelected} />
+        </Suspense>
+      ) : null}
+    </header>
+  );
+}
+
+function EditorActions({
+  session,
+  tripmates,
+  dialogs,
+  openAlternatives,
+}: HeaderEditing & { openAlternatives: () => void }) {
+  const { text } = session.trip;
+  const { undo, redo, canUndo, canRedo, syncState } = session.history;
+  const { tripId, signedIn } = session.settings;
+  const { current, others } = tripmates;
+  const identityLabel = current ? `${text("tripmates")}: ${current.name}` : text("tripmateGuest");
+  const status = text(syncState === "synced" ? "connected" : syncState);
+  return (
+    <>
+      {syncState !== "synced" && <span className="sync-notice">{status}</span>}
       <div className="presence-stack">
         <button
           type="button"
           className={current ? undefined : "guest-presence"}
           style={current ? ({ "--person-color": current.color } as React.CSSProperties) : undefined}
           aria-label={identityLabel}
-          title={identityLabel}
+          title={`${identityLabel} · ${status}`}
           aria-haspopup="dialog"
           disabled={!tripmates.ready}
           onClick={tripmates.open}
         >
-          {current ? initials(current.name) : <Icon icon={userIcon} aria-hidden="true" />}
+          <span className={`sync-state state-${syncState}`} aria-hidden="true" />
+          {current ? initials(current.name) : identityLabel}
         </button>
         {others.slice(0, current ? 3 : 4).map((person) => (
           <span
@@ -142,94 +207,81 @@ export function PlannerHeader({
         ))}
       </div>
       <span className="sr-only" role="status">
-        {text("tripmatesOnline", { count: others.length + (current ? 1 : 0) })}
+        {status} · {text("tripmatesOnline", { count: others.length + (current ? 1 : 0) })}
       </span>
-      <PlannerHeaderActions
-        moreLabel={text("moreActions")}
-        actions={[
-          {
-            label: text("undo"),
-            icon: undoIcon,
-            shortcuts: "Control+Z Meta+Z",
-            disabled: !canUndo,
-            onClick: undo,
-          },
-          {
-            label: text("redo"),
-            icon: redoIcon,
-            shortcuts: "Control+Y Control+Shift+Z Meta+Shift+Z",
-            disabled: !canRedo,
-            onClick: redo,
-          },
-          {
-            label: text("alternatives"),
-            icon: branchIcon,
-            onClick: () => alternatives.actions.open({ kind: "list" }),
-          },
-          {
-            label: text("tripSettings"),
-            icon: settingsIcon,
-            onClick: dialogs.openSettings,
-          },
-          {
-            label: text("deleteTrip"),
-            icon: trashIcon,
-            danger: true,
-            onClick: dialogs.openDelete,
-          },
-        ]}
-      />
-      {signedIn ? <WebAccountLinks access="signed-in" returnTo={`/trips/${tripId}`} /> : null}
-      <button
-        type="button"
-        className="icon-button planner-share-button"
-        aria-label={text("share")}
-        onClick={dialogs.share}
-      >
-        <Icon icon={shareIcon} />
-      </button>
-    </div>
-  );
-
-  return (
-    <header className="planner-header">
-      <div className="planner-header-title">
-        <Brand compact />
-        <TitleField
-          label={text("tripTitle")}
-          value={titleDraft ?? title}
-          maxLength={200}
-          onFocus={() => {
-            if (titleDraft !== null) return;
-            titleEdit.current = { initial: title, cancelled: false };
-            setTitleDraft(title);
-          }}
-          onChange={(event) => setTitleDraft(event.target.value)}
-          onBlur={() => {
-            if (pausedRef.current) return;
-            if (
-              titleDraft !== null &&
-              !titleEdit.current.cancelled &&
-              titleDraft.trim() !== titleEdit.current.initial
-            ) {
-              setTripField(document, "title", titleDraft.trim());
-            }
-            setTitleDraft(null);
-          }}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === "Enter" || event.key === "Escape") {
-              event.preventDefault();
-              titleEdit.current.cancelled = event.key === "Escape";
-              event.currentTarget.blur();
-            }
-          }}
+      <Suspense fallback={null}>
+        <PlannerHeaderActions
+          moreLabel={text("moreActions")}
+          actions={[
+            {
+              label: text("undo"),
+              icon: undoIcon,
+              shortcuts: "Control+Z Meta+Z",
+              disabled: !canUndo,
+              onClick: undo,
+            },
+            {
+              label: text("redo"),
+              icon: redoIcon,
+              shortcuts: "Control+Y Control+Shift+Z Meta+Shift+Z",
+              disabled: !canRedo,
+              onClick: redo,
+            },
+            {
+              label: text("alternatives"),
+              icon: branchIcon,
+              separator: true,
+              onClick: openAlternatives,
+            },
+            {
+              label: text("tripSettings"),
+              icon: settingsIcon,
+              onClick: dialogs.openSettings,
+            },
+          ]}
         />
-      </div>
-      {stacked ? actions : tabs}
-      {stacked ? tabs : actions}
-      {alternatives.showSelected ? <ChoiceNotice show={alternatives.showSelected} /> : null}
-    </header>
+      </Suspense>
+      {signedIn ? <WebAccountLinks access="signed-in" returnTo={`/trips/${tripId}`} /> : null}
+    </>
+  );
+}
+
+function EditableTitle({ session }: { session: PlannerSession }) {
+  const { document, text, pausedRef } = session.trip;
+  const { title } = session.settings;
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const titleEdit = useRef({ initial: "", cancelled: false });
+  return (
+    <TitleField
+      label={text("tripTitle")}
+      value={titleDraft ?? title}
+      maxLength={200}
+      onFocus={() => {
+        if (titleDraft !== null) return;
+        titleEdit.current = { initial: title, cancelled: false };
+        setTitleDraft(title);
+      }}
+      onChange={(event) => setTitleDraft(event.target.value)}
+      onBlur={() => {
+        if (pausedRef.current) return;
+        if (
+          titleDraft !== null &&
+          !titleEdit.current.cancelled &&
+          titleDraft.trim() !== titleEdit.current.initial
+        ) {
+          setTripField(document, "title", titleDraft.trim());
+        }
+        setTitleDraft(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Enter" || event.key === "Escape") {
+          event.preventDefault();
+          titleEdit.current.cancelled = event.key === "Escape";
+          event.currentTarget.blur();
+        }
+      }}
+    />
   );
 }
 

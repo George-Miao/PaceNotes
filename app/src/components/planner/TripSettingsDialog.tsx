@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
+import trashIcon from "@iconify-icons/lucide/trash-2";
 import { useMemo, useRef, useState } from "react";
 import { CurrencyDropdown } from "~/components/expenses/CurrencyDropdown";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
@@ -23,6 +24,7 @@ import {
 } from "~/features/trip/model";
 import { addDateDays } from "~/features/trip/temporal";
 import { setPublicItinerary } from "~/features/trip/trip.functions";
+import { DeleteTripDialog } from "./DeleteTripDialog";
 import { iconForTravelMode } from "./item-icon";
 import { PublicItinerarySetting } from "./PublicItinerarySetting";
 import styles from "./TripSettingsDialog.module.css";
@@ -42,7 +44,8 @@ export type TripSettingsForm = TripSettings & { timeZone: string; uiLanguage: Tr
 type SettingsFields = TripSettingsForm & { currency: string };
 
 export function TripSettingsDialog({
-  publicViewTripId,
+  title,
+  signedIn,
   paused,
   snapshot,
   settings,
@@ -51,7 +54,8 @@ export function TripSettingsDialog({
   onSave,
   onClose,
 }: {
-  publicViewTripId: string | null;
+  title: string;
+  signedIn: boolean;
   paused: boolean;
   snapshot: TripSnapshot;
   settings: TripSettingsForm;
@@ -60,6 +64,8 @@ export function TripSettingsDialog({
   onSave: (settings: TripSettingsForm, currencyChanged: boolean) => void;
   onClose: () => void;
 }) {
+  const publicViewTripId = signedIn ? snapshot.id : null;
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const current = { ...settings, currency: currency ?? "" };
   const [edits, setEdits] = useState<Partial<SettingsFields>>({});
   const [publicChange, setPublicChange] = useState<boolean | "failed">();
@@ -316,12 +322,24 @@ export function TripSettingsDialog({
           </p>
         ) : null}
         <div className={modalStyles.actions}>
+          <button
+            type="button"
+            className={`icon-button danger-icon ${styles.deleteTrip}`}
+            aria-label={text("deleteTrip")}
+            aria-haspopup="dialog"
+            onClick={() => setDeleteOpen(true)}
+          >
+            <Icon icon={trashIcon} aria-hidden="true" />
+          </button>
           <Dialog.Close className="ghost-button">{text("cancel")}</Dialog.Close>
           <button type="submit" className="primary-button" disabled={!canSave}>
             {busy ? text("settingsSaving") : text("saveSettings")}
           </button>
         </div>
       </form>
+      {deleteOpen && (
+        <DeleteTripDialog tripId={snapshot.id} title={title} onClose={() => setDeleteOpen(false)} />
+      )}
     </Modal>
   );
 }

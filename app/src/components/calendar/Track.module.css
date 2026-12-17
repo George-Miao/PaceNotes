@@ -212,7 +212,8 @@ button.blockSelect {
   text-align: left;
 }
 
-button.blockSelect {
+[data-calendar-editable] .block,
+[data-calendar-editable] button.blockSelect {
   touch-action: none;
 }
 
@@ -296,10 +297,6 @@ button.blockSelect {
 
 .shared .staySelect small {
   flex: none;
-}
-
-fieldset.dayTrack .block {
-  touch-action: none;
 }
 
 .block[data-compact] .blockSelect {
@@ -457,7 +454,13 @@ fieldset.dayTrack .block {
   padding: 0.5em;
 }
 
-.overflow button {
+.overflowItem {
+  position: relative;
+  min-width: 0;
+}
+
+.overflowItem > button {
+  width: 100%;
   overflow: hidden;
   padding: 0.5em;
   border: var(--line) dashed var(--border-strong);

@@ -1,10 +1,15 @@
 import { useCallback, useRef, useState } from "react";
 import type { TripItem, TripSnapshot } from "~/features/trip/model";
-import type { EditorMotion } from "./EditorPanel";
+import type { EditorMotion, EditorPosition } from "./EditorPanel";
 import type { ViewMode } from "./PanelResizer";
 import { usePlannerNavigation } from "./usePlannerNavigation";
 
-export function usePlannerView(snapshot: TripSnapshot, cancelCreation: () => void) {
+const noExits: EditorPosition[] = [];
+
+export function usePlannerView(
+  snapshot: Pick<TripSnapshot, "days" | "items"> & Partial<Pick<TripSnapshot, "expenses">>,
+  cancelCreation?: () => void,
+) {
   const [view, setView] = useState<ViewMode>("split");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusedExpenseId, setFocusedExpenseId] = useState<string | null>(null);
@@ -13,11 +18,18 @@ export function usePlannerView(snapshot: TripSnapshot, cancelCreation: () => voi
   const [mapPlaceId, setMapPlaceId] = useState<string | null>(null);
   const [mapDayFocus, setMapDayFocus] = useState<{ dayId: string; serial: number } | null>(null);
   const editorPanel = useRef<EditorMotion>(null);
+  const [exiting, setExiting] = useState(noExits);
+  const finishExit = useCallback((position: EditorPosition) => {
+    setExiting((list) =>
+      list.includes(position) ? list.filter((entry) => entry !== position) : list,
+    );
+  }, []);
   const closeEditor = useCallback(() => {
     setMapPlaceId(null);
     setSelectedId(null);
     setEditorDay(null);
     setEditorBoundary(null);
+    setExiting(noExits);
   }, []);
 
   const dismissEditor = () => {
@@ -27,9 +39,11 @@ export function usePlannerView(snapshot: TripSnapshot, cancelCreation: () => voi
 
   const finishDismissal = useCallback(() => {
     if (editorPanel.current?.closing) closeEditor();
+    else setExiting(noExits);
   }, [closeEditor]);
   const navigation = usePlannerNavigation({
     snapshot,
+    allowExpenses: snapshot.expenses !== undefined,
     view,
     setView,
     closeEditor,
@@ -57,6 +71,17 @@ export function usePlannerView(snapshot: TripSnapshot, cancelCreation: () => voi
       if (editorPanel.current) editorPanel.current.toggle();
       else closeEditor();
       return;
+    }
+    if (editorPanel.current && selectedId) {
+      // Reopening a row cancels just that exit, including a particular night
+      // of a stay that also appears on other days.
+      const previous = { id: selectedId, dayId: editorDay, boundary: editorBoundary };
+      setExiting((list) => [
+        ...list.filter(
+          (entry) => entry.id !== id || entry.dayId !== targetDay || entry.boundary !== boundary,
+        ),
+        previous,
+      ]);
     }
     if (dayId) {
       setNavigationDay(null);
@@ -96,7 +121,7 @@ export function usePlannerView(snapshot: TripSnapshot, cancelCreation: () => voi
     setView("split");
   };
   const selectMapPlace = (placeId: string | null, orderedItems: TripItem[]) => {
-    if (plannerContent === "expenses" && placeId) {
+    if (plannerContent === "expenses" && snapshot.expenses && placeId) {
       const item = orderedItems.find(
         (candidate) =>
           candidate.place?.placeId === placeId ||
@@ -129,6 +154,8 @@ export function usePlannerView(snapshot: TripSnapshot, cancelCreation: () => voi
       editorDay,
       editorBoundary,
       editorPanel,
+      exiting,
+      finishExit,
       dismissEditor,
       selectItem,
       closeEditor,

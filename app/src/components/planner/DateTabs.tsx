@@ -3,7 +3,8 @@ import chevronLeftIcon from "@iconify-icons/lucide/chevron-left";
 import chevronRightIcon from "@iconify-icons/lucide/chevron-right";
 import mapPinIcon from "@iconify-icons/lucide/map-pin";
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { PlannerSession } from "./usePlannerSession";
+import { useUiLanguage } from "~/features/trip/language";
+import type { PlannerPlan } from "./usePlannerData";
 import type { PlannerNavigation } from "./usePlannerView";
 
 function revealDate(button: HTMLButtonElement | null) {
@@ -108,10 +109,10 @@ function useDateScroll(count: number) {
 
 export function DateTabs({
   navigation,
-  session,
+  trip,
 }: {
   navigation: PlannerNavigation;
-  session: Pick<PlannerSession, "trip" | "settings">;
+  trip: Pick<PlannerPlan, "snapshot" | "text">;
 }) {
   const { cursor, navigationDay, jumpToDay, jumpToInbox } = navigation;
   const { day: activeDay, inboxActive } = useSyncExternalStore(
@@ -120,8 +121,8 @@ export function DateTabs({
     cursor.getSnapshot,
   );
   const currentDay = navigationDay ?? activeDay;
-  const { snapshot, text } = session.trip;
-  const { uiLanguage } = session.settings;
+  const { snapshot, text } = trip;
+  const uiLanguage = useUiLanguage();
   const { scroller, earlier, later, scroll } = useDateScroll(snapshot.days.length);
   const weekdays = useMemo(() => {
     const format = new Intl.DateTimeFormat(uiLanguage, { weekday: "short", timeZone: "UTC" });

@@ -1,46 +1,31 @@
-import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd";
-import { Icon } from "@iconify/react";
-import chevronDownIcon from "@iconify-icons/lucide/chevron-down";
-import chevronUpIcon from "@iconify-icons/lucide/chevron-up";
-import routeIcon from "@iconify-icons/lucide/route";
-import trashIcon from "@iconify-icons/lucide/trash-2";
 import {
-  type CSSProperties,
+  DragDropContext,
+  type DraggableLocation,
+  Droppable,
+  type DroppableProvided,
+  type DropResult,
+} from "@hello-pangea/dnd";
+import {
   lazy,
   Profiler,
   type ProfilerOnRenderCallback,
   type ReactNode,
   Suspense,
-  useLayoutEffect,
   useRef,
 } from "react";
-import { EntryAttachments } from "~/components/media/EntryAttachments";
-import { EntryPhoto } from "~/components/media/EntryPhoto";
-import { mapEntry } from "~/components/places/map-hover";
 import type { GooglePlaceView } from "~/features/google/google";
-import { itemTitle } from "~/features/google/item-title";
-import { googleMapsRouteUrl } from "~/features/google/route-export";
 import type { RouteLeg } from "~/features/routing/route-legs";
 import { routeContinuations } from "~/features/trip/day-plan";
-import {
-  createTripText,
-  formatTravelDuration,
-  travelModeLabel,
-  useTripText,
-  useUiLanguage,
-} from "~/features/trip/language";
-import {
-  type DistanceUnit,
-  lodgingLeaveTime,
-  type TravelMode,
-  type TripItem,
-  type TripLanguage,
-  travelModes,
-} from "~/features/trip/model";
-import { iconForItem, iconForTravelMode } from "./item-icon";
+import { useTripText } from "~/features/trip/language";
+import type { DistanceUnit, TripItem } from "~/features/trip/model";
+import type { PlannerEditor } from "./editor";
+import { type EntryActions, ItineraryEntry, TransportLeg } from "./ItineraryEntry";
+import type { PlannerSelection } from "./usePlannerView";
 
-const TravelModeDropdown = lazy(() =>
-  import("~/components/ui/Dropdown").then(({ Dropdown }) => ({ default: Dropdown })),
+const MarkdownPreview = lazy(() =>
+  import("~/components/ui/MarkdownPreview").then(({ MarkdownPreview }) => ({
+    default: MarkdownPreview,
+  })),
 );
 
 export type ItineraryDrop = {
@@ -60,6 +45,11 @@ export function ItineraryDragArea({
   onDrop: (drop: ItineraryDrop) => void;
   onDragStateChange: (dragging: boolean) => void;
 }) {
+  const text = useTripText();
+  const position = ({ droppableId, index }: DraggableLocation) => ({
+    list: droppableId === "inbox" ? text("placesToVisit") : droppableId.slice("day:".length),
+    position: index + 1,
+  });
   const dragHeight = useRef(0);
   const originTop = useRef(0);
   const sourceUnit = useRef<HTMLElement | null>(null);
@@ -127,6 +117,7 @@ export function ItineraryDragArea({
   };
   const content = (
     <DragDropContext
+      dragHandleUsageInstructions={text("dragInstructions")}
       onBeforeCapture={({ draggableId }) => {
         const entry = [...document.querySelectorAll<HTMLElement>("[data-rfd-draggable-id]")].find(
           (element) => element.dataset.rfdDraggableId === draggableId,
@@ -143,10 +134,12 @@ export function ItineraryDragArea({
           box && legBox ? { height: legBox.height, offset: box.top - legBox.top } : null;
         onDragStateChange(true);
       }}
-      onDragStart={({ source }) => {
+      onDragStart={({ source }, { announce }) => {
+        announce(text("dragStart", position(source)));
         showOrigin(source.droppableId);
       }}
-      onDragUpdate={({ source, destination }) => {
+      onDragUpdate={({ source, destination }, { announce }) => {
+        announce(destination ? text("dragPosition", position(destination)) : text("dragOutside"));
         clearPreview();
         if (!dragHeight.current) return;
         const sameList = destination?.droppableId === source.droppableId;
@@ -186,7 +179,14 @@ export function ItineraryDragArea({
         }
         showPreview(list, top - listTop + legHeight);
       }}
-      onDragEnd={handleDragEnd}
+      onDragEnd={(result, { announce }) => {
+        announce(
+          result.destination
+            ? text("dragDropped", position(result.destination))
+            : text("dragCanceled"),
+        );
+        handleDragEnd(result);
+      }}
     >
       {children}
     </DragDropContext>
@@ -206,10 +206,21 @@ export function ItineraryDragArea({
   );
 }
 
+export type ItinerarySelection = Pick<
+  PlannerSelection,
+  "selectedId" | "editorDay" | "editorBoundary"
+>;
+export type SelectEntry = (
+  button: HTMLButtonElement,
+  item: TripItem,
+  dayId: string | null,
+  boundary: ItinerarySelection["editorBoundary"],
+) => void;
+
 export function ItineraryList({
   items,
-  droppableId,
-  boundary,
+  dayId,
+  boundary = null,
   boundaryDate,
   endpointMode = null,
   order,
@@ -217,50 +228,32 @@ export function ItineraryList({
   legs,
   distanceUnit,
   warnings,
-  selectedId,
+  selection,
   onSelect,
-  onDelete,
-  onMove,
+  editing,
+  panels,
   empty,
-  onTravelMode,
   renderBefore,
-  renderAfter,
   owners,
 }: {
   items: TripItem[];
-  droppableId: string;
+  dayId: string | null;
   order?: readonly string[];
-  boundary?: "start" | "end";
+  boundary?: "start" | "end" | null;
   boundaryDate?: string;
   endpointMode?: "transport" | "loose" | null;
   places: ReadonlyMap<string, GooglePlaceView>;
   legs: RouteLeg[];
   distanceUnit: DistanceUnit;
   warnings: ReadonlyMap<string, string[]>;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  onDelete: (item: TripItem) => void;
-  onMove?: (id: string, delta: -1 | 1) => void;
-  onTravelMode: (id: string, mode: TravelMode) => void;
+  selection: ItinerarySelection | null;
+  onSelect: SelectEntry;
+  editing: EntryActions | null;
+  panels: PlannerEditor["panels"] | undefined;
   renderBefore?: (item: TripItem) => ReactNode;
   owners?: ReadonlyMap<string, string>;
-  renderAfter?: (item: TripItem) => ReactNode;
   empty?: ReactNode;
 }) {
-  const language = useUiLanguage();
-  const text = useTripText();
-  const anchor = useRef<{ entry: HTMLElement; top: number } | null>(null);
-
-  // Closing an earlier editor can move the clicked entry before the next paint.
-  useLayoutEffect(() => {
-    if (!anchor.current) return;
-    const { entry, top } = anchor.current;
-    anchor.current = null;
-    const panel = entry.closest(".planner-scroll");
-    const shift = entry.getBoundingClientRect().top - top;
-    if (panel && Math.abs(shift) >= 1) panel.scrollTop += shift;
-  });
-
   const endpoint =
     boundary && endpointMode ? (
       <div
@@ -275,286 +268,74 @@ export function ItineraryList({
   const keys = order ?? items.map((item) => (boundary ? `${item.id}:${boundary}` : item.id));
   const continuations = routeContinuations(keys, legs);
   const legByDestination = new Map(legs.map((leg) => [leg.toId, leg]));
+  const droppableId = editing
+    ? dayId === null
+      ? "inbox"
+      : `day:${dayId}${boundary ? `:${boundary}` : ""}`
+    : null;
+
+  const renderList = (drop?: DroppableProvided) => (
+    <div className="itinerary-list" ref={drop?.innerRef} {...drop?.droppableProps}>
+      {items.map((item, index) => {
+        const key = boundary ? `${item.id}:${boundary}` : item.id;
+        const leg = legByDestination.get(key);
+        const continuation = continuations.has(key);
+        const gap = key !== keys[0] && !leg && !continuation;
+        const selected = selection?.selectedId === item.id;
+        const active =
+          selected && selection.editorDay === dayId && selection.editorBoundary === boundary;
+        const expanded = active && !editing && Boolean(item.details.trim());
+        const editor = panels?.find(
+          (entry) => entry.id === item.id && entry.boundary === boundary && entry.dayId === dayId,
+        )?.panel;
+        return (
+          <div className={`itinerary-unit${gap ? " entry-gap" : ""}`} key={item.id}>
+            {renderBefore?.(item)}
+            <ItineraryEntry
+              item={item}
+              dayId={dayId}
+              items={items}
+              index={index}
+              boundary={boundary}
+              boundaryDate={boundaryDate}
+              places={places}
+              leg={leg}
+              continuation={continuation}
+              distanceUnit={distanceUnit}
+              warning={warnings.get(item.id)?.join(" ")}
+              selected={selected}
+              open={editing ? !!editor : expanded}
+              editing={editing}
+              owned={owners?.has(item.id) ?? false}
+              droppableId={droppableId}
+              onSelect={onSelect}
+            />
+            {editor}
+            {expanded && (
+              <Suspense fallback={null}>
+                <MarkdownPreview source={item.details} />
+              </Suspense>
+            )}
+          </div>
+        );
+      })}
+      {items.length === 0 ? empty : null}
+      {drop && <TransportLeg placeholder />}
+      {drop?.placeholder}
+    </div>
+  );
 
   return (
     <>
       {boundary === "start" ? endpoint : null}
-      <Droppable droppableId={droppableId} isDropDisabled={Boolean(boundary)}>
-        {(drop) => (
-          <div className="itinerary-list" ref={drop.innerRef} {...drop.droppableProps}>
-            {items.map((item, index) => {
-              const key = boundary ? `${item.id}:${boundary}` : item.id;
-              const leg = legByDestination.get(key);
-              const gap = key !== keys[0] && !leg && !continuations.has(key);
-              const title = itemTitle(item, places);
-              const editor = renderAfter?.(item);
-              return (
-                <div className={`itinerary-unit${gap ? " entry-gap" : ""}`} key={item.id}>
-                  {renderBefore?.(item)}
-                  <Draggable
-                    draggableId={boundary ? `${item.id}:${boundary}:${droppableId}` : item.id}
-                    index={index}
-                    isDragDisabled={Boolean(boundary)}
-                    disableInteractiveElementBlocking
-                  >
-                    {(drag, state) => (
-                      <>
-                        {!state.isDragging && leg ? (
-                          <TransportLeg
-                            leg={leg}
-                            distanceUnit={distanceUnit}
-                            onTravelMode={(mode) => onTravelMode(item.id, mode)}
-                            motionStyle={{
-                              transform: drag.draggableProps.style?.transform,
-                              transition: drag.draggableProps.style?.transition,
-                              ...(state.isDropAnimating
-                                ? { transitionDuration: "0.01s" }
-                                : undefined),
-                            }}
-                          />
-                        ) : !state.isDragging && continuations.has(key) ? (
-                          <div
-                            className="transport-leg leg-continuation"
-                            aria-hidden="true"
-                            style={{
-                              transform: drag.draggableProps.style?.transform,
-                              transition: drag.draggableProps.style?.transition,
-                              ...(state.isDropAnimating
-                                ? { transitionDuration: "0.01s" }
-                                : undefined),
-                            }}
-                          >
-                            <i className="leg-rail" />
-                          </div>
-                        ) : null}
-                        <article
-                          ref={drag.innerRef}
-                          {...mapEntry(item)}
-                          {...drag.draggableProps}
-                          style={{
-                            ...drag.draggableProps.style,
-                            ...(state.isDropAnimating
-                              ? { transitionDuration: "0.01s" }
-                              : undefined),
-                          }}
-                          className={`itinerary-entry${boundary ? " lodging-boundary" : ""}${selectedId === item.id ? " is-selected" : ""}${state.isDragging ? " is-dragging" : ""}`}
-                        >
-                          <time>
-                            {boundary === "start" && item.lodging && boundaryDate
-                              ? `${text("leaveAt")} ${lodgingLeaveTime(item.lodging, boundaryDate)}`
-                              : (item.startTime ?? (boundary ? text(boundary) : ""))}
-                          </time>
-                          <span className="entry-type-icon" aria-hidden="true">
-                            <Icon icon={iconForItem(item)} />
-                          </span>
-                          <div className="entry-copy">
-                            <button
-                              {...(!boundary ? drag.dragHandleProps : {})}
-                              type="button"
-                              className="entry-select"
-                              onClick={({ currentTarget: button }) => {
-                                if (selectedId && !editor) {
-                                  const entry = button.closest<HTMLElement>(".itinerary-entry");
-                                  if (entry)
-                                    anchor.current = {
-                                      entry,
-                                      top: entry.getBoundingClientRect().top,
-                                    };
-                                }
-                                onSelect(item.id);
-                              }}
-                            >
-                              {title}
-                            </button>
-                            {item.details ? <small>{firstLine(item.details)}</small> : null}
-                            {item.transport ? (
-                              <small>{transportDescription(item, places, language)}</small>
-                            ) : null}
-                            {warnings.get(item.id)?.length ? (
-                              <small className="schedule-warning">
-                                {warnings.get(item.id)?.join(" ")}
-                              </small>
-                            ) : null}
-                          </div>
-                          {item.reservation?.confirmation ? (
-                            <span className="status-pill">
-                              <i aria-hidden="true" />
-                              {text("confirmed")}
-                            </span>
-                          ) : null}
-                          {!editor && <EntryPhoto item={item} places={places} />}
-                          <div className="entry-actions">
-                            {!boundary ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="icon-button"
-                                  aria-label={text("moveUp", { title })}
-                                  disabled={index === 0}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    onMove?.(item.id, -1);
-                                  }}
-                                >
-                                  <Icon icon={chevronUpIcon} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="icon-button"
-                                  aria-label={text("moveDown", { title })}
-                                  disabled={index === items.length - 1}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    onMove?.(item.id, 1);
-                                  }}
-                                >
-                                  <Icon icon={chevronDownIcon} />
-                                </button>
-                              </>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="icon-button danger-icon"
-                              aria-label={
-                                owners?.has(item.id)
-                                  ? text("alternativeRemove")
-                                  : text("deleteItem", { title })
-                              }
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                onDelete(item);
-                              }}
-                            >
-                              <Icon icon={trashIcon} />
-                            </button>
-                          </div>
-                          <EntryAttachments itemId={item.id} />
-                        </article>
-                      </>
-                    )}
-                  </Draggable>
-                  {editor}
-                </div>
-              );
-            })}
-            {items.length === 0 ? empty : null}
-            <TransportLeg placeholder />
-            {drop.placeholder}
-          </div>
-        )}
-      </Droppable>
+      {droppableId ? (
+        <Droppable droppableId={droppableId} isDropDisabled={Boolean(boundary)}>
+          {renderList}
+        </Droppable>
+      ) : (
+        renderList()
+      )}
       {boundary === "end" ? endpoint : null}
     </>
   );
-}
-
-function TransportLeg(
-  props:
-    | { placeholder: true }
-    | {
-        leg: RouteLeg;
-        onTravelMode: (mode: TravelMode) => void;
-        distanceUnit: DistanceUnit;
-        motionStyle?: CSSProperties;
-      },
-) {
-  const language = useUiLanguage();
-  const text = useTripText();
-  if ("placeholder" in props) {
-    return (
-      <div className="transport-leg leg-preview" aria-hidden="true">
-        <i className="leg-rail" />
-        <span className="leg-summary">
-          <Icon icon={routeIcon} aria-hidden="true" />
-          {text("transport")}
-        </span>
-        <i className="leg-mode-placeholder" />
-      </div>
-    );
-  }
-  const { leg, onTravelMode, distanceUnit, motionStyle } = props;
-  const routeUrl = googleMapsRouteUrl(leg.from, leg.to, leg.mode);
-  const duration =
-    leg.durationMinutes === null
-      ? text("routeUnavailable")
-      : formatTravelDuration(leg.durationMinutes, language);
-  return (
-    <div
-      className={`transport-leg state-${leg.state}`}
-      style={{ "--leg-color": leg.color, ...motionStyle } as CSSProperties}
-    >
-      <i className="leg-rail" aria-hidden="true" />
-      <span className="leg-summary">
-        <Icon icon={iconForTravelMode(leg.mode)} aria-hidden="true" />
-        {leg.state === "updating"
-          ? text("updatingRoute")
-          : `${leg.state === "stale" ? `${text("stale")} - ` : ""}${[
-              duration,
-              formatDistance(leg.distanceMeters, distanceUnit, language),
-            ]
-              .filter(Boolean)
-              .join(" - ")}`}
-        <a
-          className="icon-button leg-export"
-          href={routeUrl}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={text("openLegGoogleMaps")}
-        >
-          <Icon icon={routeIcon} />
-        </a>
-      </span>
-      <Suspense fallback={<i className="leg-mode-placeholder" aria-hidden="true" />}>
-        <TravelModeDropdown
-          className="leg-mode"
-          compact
-          label={text("travelMode")}
-          value={leg.mode}
-          options={travelModes.map((mode) => ({
-            value: mode,
-            label: travelModeLabel(language, mode),
-            icon: <Icon icon={iconForTravelMode(mode)} />,
-          }))}
-          onChange={(mode) => onTravelMode(mode as TravelMode)}
-        />
-      </Suspense>
-    </div>
-  );
-}
-
-function firstLine(value: string): string {
-  return value.split("\n", 1)[0] ?? "";
-}
-
-function formatDistance(meters: number | null, unit: DistanceUnit, language: TripLanguage): string {
-  if (meters === null) return "";
-  const value =
-    unit === "imperial"
-      ? { amount: meters / 1609.344, unit: "mile" as const }
-      : { amount: meters / 1000, unit: "kilometer" as const };
-  return new Intl.NumberFormat(language, {
-    style: "unit",
-    unit: value.unit,
-    unitDisplay: "short",
-    maximumFractionDigits: 1,
-    minimumFractionDigits: 1,
-  }).format(value.amount);
-}
-function transportDescription(
-  item: TripItem,
-  places: ReadonlyMap<string, GooglePlaceView>,
-  language: TripLanguage,
-): string {
-  const transport = item.transport;
-  if (!transport) return "";
-  const text = createTripText(language);
-  const mode =
-    transport.mode === "custom"
-      ? transport.customMode
-      : text(transport.mode as "plane" | "train" | "bus" | "ferry");
-  const from = transport.from
-    ? places.get(transport.from.placeId)?.displayName || text("from")
-    : "";
-  const to = transport.to ? places.get(transport.to.placeId)?.displayName || text("to") : "";
-  return [mode, [from, to].filter(Boolean).join(" → ")].filter(Boolean).join(" - ");
 }

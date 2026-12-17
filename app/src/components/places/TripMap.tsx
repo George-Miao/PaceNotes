@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 import type { MapAlternatives } from "~/components/alternatives/alternative-routes";
 import { GohanLayer, useGohanLayer } from "~/components/gohan/Layer";
-import { placeReferences } from "~/components/planner/planner-routes";
 import type { GooglePlaceView } from "~/features/google/google";
 import type { MapStop, MapTransport, RouteLeg } from "~/features/routing/route-legs";
 import { useTripText } from "~/features/trip/language";
@@ -61,21 +60,7 @@ export function TripMap({
     onSelectPlace,
   );
   useComparisonLines(runtime, comparison);
-  const allItems = alternatives?.choices.length ? alternatives.items : undefined;
-  const allPlaces = alternatives?.places;
-  const boundsStops = comparison?.allStops ?? stops;
-  const fitStops = useMemo(() => {
-    if (!allItems || !allPlaces) return boundsStops;
-    // Inactive options affect the initial bounds, never the normal map's marker numbering.
-    const positions = new Map<string, GooglePlaceView>();
-    for (const item of allItems) {
-      for (const id of placeReferences(item)) {
-        const place = allPlaces.get(id);
-        if (place) positions.set(id, place);
-      }
-    }
-    return [...positions.values()];
-  }, [allItems, allPlaces, boundsStops]);
+  const fitStops = comparison?.allStops ?? stops;
   const positionsKey = useMemo(
     () =>
       fitStops

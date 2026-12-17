@@ -165,6 +165,7 @@ export function readPublicItinerary(document: Y.Doc): PublicItinerary {
   const range = tripRange(metadata);
   const { items: records, days, choices } = readPlan(document, range);
   const startHour = calendarStartHourSchema.safeParse(metadata.get("calendarStartHour"));
+  const distanceUnit = distanceUnitSchema.safeParse(metadata.get("distanceUnit"));
   const items: PublicItinerary["items"] = [];
   for (const key of orderedIds(document, Object.keys(records))) {
     const item = records[key];
@@ -200,6 +201,7 @@ export function readPublicItinerary(document: Y.Doc): PublicItinerary {
     destinationPlaceId: destination.success ? destination.data.placeId : "",
     tripLanguage: language.success ? language.data : null,
     calendarStartHour: startHour.success ? startHour.data : defaultCalendarStartHour,
+    distanceUnit: distanceUnit.success ? distanceUnit.data : "metric",
     days,
     ...(choices.length ? { choices } : {}),
     items,
@@ -212,6 +214,7 @@ export type PublicItinerary = {
   destinationPlaceId: string;
   tripLanguage: TripSnapshot["tripLanguage"];
   calendarStartHour: CalendarStartHour;
+  distanceUnit: TripSnapshot["distanceUnit"];
   days: TripSnapshot["days"];
   items: ItineraryItem[];
   choices?: TripChoice[];

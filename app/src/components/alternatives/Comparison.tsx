@@ -3,10 +3,12 @@ import { Icon } from "@iconify/react";
 import eyeIcon from "@iconify-icons/lucide/eye";
 import eyeOffIcon from "@iconify-icons/lucide/eye-off";
 import xIcon from "@iconify-icons/lucide/x";
-import { lazy, memo, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { placeReferences } from "~/components/planner/planner-routes";
 import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
 import modal from "~/components/ui/Modal.module.css";
 import type { GooglePlaceView } from "~/features/google/google";
+import { useGooglePlaceViews } from "~/features/google/use-place-views";
 import {
   activeChoices,
   choiceDays,
@@ -14,8 +16,8 @@ import {
   type TripChoice,
 } from "~/features/trip/alternatives";
 import { buildCalendarLayout } from "~/features/trip/calendar-layout";
-import { buildDayPlans, type DayPlan } from "~/features/trip/day-plan";
-import { useTripText, useUiLanguage } from "~/features/trip/language";
+import { buildDayPlans, type DayPlan, routeEntries } from "~/features/trip/day-plan";
+import { useTripLanguage, useTripText, useUiLanguage } from "~/features/trip/language";
 import type { CalendarStartHour, ItineraryItem, TripDay } from "~/features/trip/model";
 import { useComparisonRoutes } from "./alternative-routes";
 import styles from "./Comparison.module.css";
@@ -35,7 +37,7 @@ type Props = {
   days: TripDay[];
   timeZone: string;
   calendarStartHour: CalendarStartHour;
-  places: ReadonlyMap<string, GooglePlaceView>;
+  onPreview: (optionIds: string[], places: ReadonlyMap<string, GooglePlaceView>) => void;
   close: () => void;
   anonymous?: boolean;
 };
@@ -83,7 +85,7 @@ function Comparison({
   days,
   timeZone,
   calendarStartHour,
-  places,
+  onPreview,
   anonymous = !actions.change,
 }: Props & { choice: TripChoice }) {
   const text = useTripText();
@@ -138,6 +140,35 @@ function Comparison({
     () => comparisonDayIds(paths, choiceDays(choices, choice.id)),
     [paths, choices, choice.id],
   );
+  // Use the rendered columns, not every option in the branch. Include borrowed
+  // overnight stops even when the preceding day has no comparison row.
+  const placeIds = useMemo(() => {
+    const included = new Set(dayIds);
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const path of paths) {
+      for (const [index, plan] of path.entries()) {
+        if (!included.has(plan.day.id)) continue;
+        for (const { item } of routeEntries(path[index - 1], plan).entries) {
+          if (seen.has(item.id)) continue;
+          seen.add(item.id);
+          ids.push(...placeReferences(item));
+        }
+      }
+    }
+    return ids;
+  }, [paths, dayIds]);
+  const { places } = useGooglePlaceViews(placeIds, useTripLanguage());
+  // The main map only needs to refresh its cached overlays when this dialog closes.
+  const remember = useEffectEvent(() => {
+    if (!places.size) return;
+    const options = new Set<string>();
+    for (const { selection } of columns)
+      for (const choice of activeChoices(choices, selection))
+        options.add(selection[choice.id] ?? choice.selectedId);
+    onPreview([...options], places);
+  });
+  useEffect(() => () => remember(), []);
   const { routes, mapProps, hasMap } = useComparisonRoutes({
     paths,
     dayIds,
@@ -291,10 +322,8 @@ function Comparison({
   );
 }
 
-type ScheduleProps = Pick<
-  Props,
-  "choiceId" | "days" | "calendarStartHour" | "timeZone" | "places"
-> & {
+type ScheduleProps = Pick<Props, "choiceId" | "days" | "calendarStartHour" | "timeZone"> & {
+  places: ReadonlyMap<string, GooglePlaceView>;
   variants: ReturnType<typeof comparisonPaths>["paths"];
   stops: ReturnType<typeof branchStops>;
   pathKeys: string[];

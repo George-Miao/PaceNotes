@@ -384,21 +384,6 @@ export function itemForCreate(
   });
 }
 
-export function defaultItemTitle(type: ItemType): string {
-  switch (type) {
-    case "place":
-      return "New place";
-    case "note":
-      return "New note";
-    case "reservation":
-      return "New reservation";
-    case "lodging":
-      return "New lodging";
-    case "transport":
-      return "New transport";
-  }
-}
-
 type TransportClock = {
   date: string;
   timeZone: string;

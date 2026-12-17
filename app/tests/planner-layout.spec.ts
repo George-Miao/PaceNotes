@@ -126,22 +126,25 @@ test("planner header keeps controls compact with larger text", async ({ page }, 
           return element.getBoundingClientRect();
         };
         const actions = bounds(".planner-header-actions");
-        const status = bounds(".sync-state");
-        const dot = bounds(".sync-state i");
+        const identity = bounds(".presence-stack button");
+        const dot = bounds(".sync-state");
         const share = bounds(".planner-share-button");
         const selected = bounds('.planner-view-tools [aria-pressed="true"]');
         return {
           shareOnFirstRow: share.top - actions.top <= 8,
           tabsAreCompact: selected.height <= size * 2.5,
           controlsDoNotOverlap: bounds(".date-tabs").right <= actions.left,
-          statusDotCentered: Math.abs(dot.top + dot.bottom - status.top - status.bottom) <= 2,
+          statusOnIdentity:
+            dot.left > identity.left &&
+            dot.right <= identity.right &&
+            dot.bottom <= identity.bottom,
         };
       }, fontSize);
       expect(layout).toEqual({
         shareOnFirstRow: true,
         tabsAreCompact: true,
         controlsDoNotOverlap: true,
-        statusDotCentered: true,
+        statusOnIdentity: true,
       });
     }
   } finally {
@@ -249,12 +252,13 @@ test("narrow planner controls keep titles and actions readable", async ({ page }
     await expect(more).toBeFocused();
     await more.click();
     await expect(page.getByRole("menuitem", { name: "Tripmates", exact: true })).toHaveCount(0);
-    for (const name of ["Undo", "Redo", "Trip settings", "Delete trip"]) {
+    for (const name of ["Undo", "Redo", "Trip settings"]) {
       await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }
     await page.getByRole("menuitem", { name: "Trip settings" }).click();
     const settings = page.getByRole("dialog", { name: "Trip settings" });
     await expect(settings).toBeVisible();
+    await expect(settings.getByRole("button", { name: "Delete trip" })).toBeVisible();
     await settings.getByRole("button", { name: "Close dialog" }).click();
     await expect(settings).toBeHidden();
     await expect(more).toHaveAttribute("aria-expanded", "false");
@@ -288,15 +292,12 @@ test("Tab follows the visible planner rows in both directions", async ({ page })
       const identity = button("Tripmates: Keyboard traveler");
       const actions =
         width > 1152
-          ? [
-              identity,
-              button("Alternatives"),
-              button("Trip settings"),
-              button("Delete trip"),
-              button("Share"),
-            ]
+          ? [identity, button("Alternatives"), button("Trip settings"), button("Share")]
           : [identity, button("More actions"), button("Share")];
       await expect(button("More actions")).toBeVisible({ visible: width <= 1152 });
+      await expect(header.getByRole("button").first()).toHaveAccessibleName(
+        width > 768 ? "Itinerary" : "Tripmates: Keyboard traveler",
+      );
       const order = width > 768 ? [...navigation, ...actions] : [...actions, ...navigation];
       await title.focus();
       for (const control of order) {
@@ -519,8 +520,10 @@ test("planner keeps view icons beside dates when right actions collapse", async 
         const dates = box(".date-strip");
         const title = box(".planner-header-title");
         const actions = box(".planner-header-actions");
+        const share = box(".planner-share-button");
         const header = element.getBoundingClientRect();
         return {
+          sameButtonWidth: share.width === box(".planner-header-actions .icon-button").width,
           centered: Math.abs(views.left + dates.right - header.left - header.right) < 2,
           aligned: Math.abs(views.top + views.bottom - dates.top - dates.bottom) < 2,
           viewsBeforeDates: views.right <= dates.left,
@@ -530,6 +533,7 @@ test("planner keeps view icons beside dates when right actions collapse", async 
         };
       });
       expect(layout).toEqual({
+        sameButtonWidth: true,
         centered: true,
         aligned: true,
         viewsBeforeDates: true,

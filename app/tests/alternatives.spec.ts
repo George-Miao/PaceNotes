@@ -229,7 +229,12 @@ test("comparison scrolls across many routes with shared stops in view", async ({
     place: { placeId: "museum" },
     startTime: "09:00",
   });
-  const id = await createEmptyTrip([meeting, visit], day, null, day, [
+  const garden = itemForCreate("place", day, {
+    id: "garden",
+    place: { placeId: "museum-anchor" },
+    startTime: "10:00",
+  });
+  const id = await createEmptyTrip([meeting, visit, garden], day, null, day, [
     {
       kind: "create",
       id: "trip",
@@ -249,6 +254,7 @@ test("comparison scrolls across many routes with shared stops in view", async ({
         ...(index < 19 ? { copyFromId: "early" } : {}),
       }),
     ),
+    { kind: "assign", optionId: "train-19", itemId: "garden" },
   ]);
   try {
     await page.goto(`/trips/${id}`);
@@ -275,8 +281,23 @@ test("comparison scrolls across many routes with shared stops in view", async ({
         viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) * fraction;
         return viewport.scrollLeft;
       }, fraction);
+    const lastStop = table.locator('[data-calendar-item-id="garden"]');
+    await expect(lastStop).toHaveCount(0);
+    await expect
+      .poll(() => googleRequests(page))
+      .toEqual({
+        places: ["cafe-anchor", "museum", "tokyo-e2e"],
+        legs: 1,
+      });
     expect(await scroll(1)).toBeGreaterThan(0);
     await expect(table.getByRole("columnheader")).toHaveCount(21);
+    await expect(lastStop).toContainText("Test destination");
+    await expect
+      .poll(() => googleRequests(page))
+      .toEqual({
+        places: ["cafe-anchor", "museum", "museum-anchor", "tokyo-e2e"],
+        legs: 2,
+      });
     await expect(visits).toHaveCount(20);
     await expect(stop).toHaveCount(1);
     for (const fraction of [0.47, 1, 0]) {

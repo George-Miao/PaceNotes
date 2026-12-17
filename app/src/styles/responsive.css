@@ -34,14 +34,8 @@
       padding: var(--space-2);
       text-align: left;
     }
-    .planner-header-more-menu
-      .icon-button:not(.danger-icon)[data-highlighted]:not([data-disabled]) {
+    .planner-header-more-menu .icon-button[data-highlighted]:not([data-disabled]) {
       background: var(--hover-surface);
-    }
-    .planner-header-more-menu .danger-icon[data-highlighted] {
-      border-color: var(--danger);
-      color: #fff;
-      background: var(--danger-fill);
     }
   }
 
@@ -58,7 +52,7 @@
     .feature-grid {
       grid-template-columns: repeat(2, 1fr);
     }
-    .planner-header .sync-state {
+    .planner-header .sync-notice {
       display: none;
     }
   }

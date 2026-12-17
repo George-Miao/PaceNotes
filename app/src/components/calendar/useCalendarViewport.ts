@@ -2,17 +2,13 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } f
 import { calendarDayMinutes } from "~/features/trip/calendar-layout";
 import { clamp } from "./calendar-coordinates";
 
-export type TimeGuide = {
+type TimeGuide = {
   dayId: string;
   minute: number;
 };
 
-export function useCalendarViewport(
-  focusRequest: { dayId: string; serial: number } | null,
-  hasGesture: boolean,
-) {
+export function useCalendarViewport(focusRequest: { dayId: string; serial: number } | null) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [timeGuide, setTimeGuide] = useState<TimeGuide | null>(null);
 
   useEffect(() => {
     if (!focusRequest) return;
@@ -31,6 +27,12 @@ export function useCalendarViewport(
     });
     return () => window.cancelAnimationFrame(frame);
   }, [focusRequest]);
+
+  return scroller;
+}
+
+export function useCalendarTimeGuide(hasGesture: boolean) {
+  const [timeGuide, setTimeGuide] = useState<TimeGuide | null>(null);
 
   const updateTimeGuide = (event: ReactPointerEvent<HTMLElement>, dayId: string) => {
     if (event.pointerType === "touch" || hasGesture) {
@@ -51,5 +53,5 @@ export function useCalendarViewport(
     setTimeGuide((current) => (current?.dayId === dayId ? null : current));
   };
 
-  return { scroller, timeGuide, updateTimeGuide, clearTimeGuide };
+  return { timeGuide, updateTimeGuide, clearTimeGuide };
 }

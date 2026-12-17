@@ -113,6 +113,10 @@
   .itinerary-unit {
     min-width: 0;
   }
+  .itinerary-unit > .markdown-preview {
+    overflow: auto;
+    padding: var(--space-2);
+  }
   .planner [data-rfd-placeholder-context-id] {
     opacity: 0;
   }
@@ -224,6 +228,13 @@
     display: grid;
     min-width: 0;
   }
+  .entry-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+    min-width: 0;
+  }
   .entry-select,
   .entry-copy small {
     overflow: hidden;
@@ -242,9 +253,6 @@
     text-align: left;
     text-overflow: ellipsis;
     white-space: nowrap;
-    cursor: grab;
-  }
-  .lodging-boundary .entry-select {
     cursor: pointer;
   }
   .entry-select:focus-visible {
@@ -256,11 +264,12 @@
     content: "";
     border-radius: var(--radius-s);
   }
-  .itinerary-entry:not(.lodging-boundary) {
+  .itinerary-entry[data-rfd-draggable-id]:not(.lodging-boundary),
+  .entry-select[data-rfd-drag-handle-draggable-id] {
     cursor: grab;
   }
-  .itinerary-entry:not(.lodging-boundary):active,
-  .itinerary-entry:not(.lodging-boundary):active .entry-select {
+  .itinerary-entry[data-rfd-draggable-id]:not(.lodging-boundary):active,
+  .itinerary-entry:active .entry-select[data-rfd-drag-handle-draggable-id] {
     cursor: grabbing;
   }
   .itinerary-entry button:not(.entry-select) {

@@ -14,7 +14,7 @@ import {
 import { defaultTravelModeForPlacement } from "~/features/trip/place-placement";
 import type { ItineraryDrop } from "./ItineraryList";
 import { timeForPosition } from "./planner-schedule";
-import type { PlannerData } from "./usePlannerData";
+import type { PlanData } from "./usePlannerData";
 import type { PlannerTrip } from "./usePlannerSession";
 
 export function usePlannerSchedule(trip: PlannerTrip) {
@@ -67,7 +67,7 @@ export function usePlannerSchedule(trip: PlannerTrip) {
 
   const applyDayDrop = (
     { itemId, sourceId, sourceIndex, destinationId, destinationIndex }: ItineraryDrop,
-    { dayPlans, inboxItems, placeViews }: PlannerData,
+    { dayPlans, inboxItems, placeViews }: Pick<PlanData, "dayPlans" | "inboxItems" | "placeViews">,
     removeItem: (item: TripItem) => void,
   ) => {
     const source = dayPlans.find((plan) => `day:${plan.day.id}` === sourceId);

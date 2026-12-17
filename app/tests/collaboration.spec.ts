@@ -37,7 +37,7 @@ test("two open planners exchange a live item edit", async ({ browser, tripId }, 
   ).toBeVisible();
   await first.getByRole("button", { name: "Close editor" }).click();
   await expect(first.locator(".item-editor")).toHaveCount(0);
-  await expect(second.locator(".sync-state")).toContainText(/connected/i);
+  await expect(second.locator(".planner-header").getByRole("status")).toContainText(/connected/i);
   await expect(second.getByText("Meet at Tokyo Station", { exact: true })).toBeVisible();
   await first.getByRole("button", { name: "Meet at Tokyo Station", exact: true }).click();
   await second.getByRole("button", { name: "Meet at Tokyo Station", exact: true }).click();
@@ -209,8 +209,18 @@ test("hard deletion removes the shared trip", async ({ page, tripId }, testInfo)
   );
   await page.goto(`/trips/${tripId}`);
   await joinTripAs(page, "Deleting editor");
-  await page.getByRole("button", { name: "Delete trip" }).click();
+  await clickPlannerAction(page, "Trip settings");
+  const settings = page.getByRole("dialog", { name: "Trip settings" });
+  const remove = settings.getByRole("button", { name: "Delete trip" });
+  await settings.getByLabel("Trip time zone").fill("Europe/Paris");
+  await remove.click();
   const dialog = page.getByRole("dialog", { name: "Delete this trip?" });
+  await dialog.getByLabel("Trip title confirmation").fill("Shared Tokyo plan");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(settings.getByLabel("Trip time zone")).toHaveValue("Europe/Paris");
+  await remove.click();
+  await expect(dialog.getByRole("button", { name: "Delete trip" })).toBeDisabled();
   await expect(dialog.locator("p strong")).toHaveText("Shared Tokyo plan");
   await dialog.getByLabel("Trip title confirmation").fill("Shared Tokyo plan");
   await dialog.getByRole("button", { name: "Delete trip" }).click();

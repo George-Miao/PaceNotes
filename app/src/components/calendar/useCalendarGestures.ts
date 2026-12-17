@@ -41,7 +41,6 @@ import {
   stayPreviewForPointer,
 } from "./calendar-lodging-gestures";
 import { type SelectionGesture, useCalendarSelection } from "./useCalendarSelection";
-import { type TimeGuide, useCalendarViewport } from "./useCalendarViewport";
 
 type PointerPosition = Pick<PointerEvent, "pointerId" | "clientX" | "clientY">;
 
@@ -62,7 +61,7 @@ type GestureMessage =
 
 type CalendarGesturesInput = {
   days: readonly TripDay[];
-  focusRequest: { dayId: string; serial: number } | null;
+  scroller: RefObject<HTMLDivElement | null>;
   orderedItems: readonly TripItem[];
   layout: readonly { segments: readonly CalendarSegment[] }[];
   calendarStartHour: CalendarStartHour;
@@ -76,7 +75,6 @@ type CalendarGesturesInput = {
 };
 
 export type CalendarGestures = {
-  scroller: RefObject<HTMLDivElement | null>;
   gesture: Gesture | null;
   preview: Preview | null;
   groupPreviews: readonly Preview[];
@@ -87,7 +85,6 @@ export type CalendarGestures = {
   lodgingPreview: LodgingPreview | null;
   lodgingPointer: LodgingPointer | null;
   stayPreview: StayPreview | null;
-  timeGuide: TimeGuide | null;
   beginItemGesture: (
     event: ReactPointerEvent,
     segment: CalendarSegment,
@@ -99,8 +96,6 @@ export type CalendarGestures = {
   startStay: (event: ReactPointerEvent, stay: CalendarStay) => void;
   adjustItem: (segment: CalendarSegment, action: AdjustmentAction) => void;
   handleItemKey: (event: ReactKeyboardEvent<HTMLElement>, segment: CalendarSegment) => void;
-  updateTimeGuide: (event: ReactPointerEvent<HTMLElement>, dayId: string) => void;
-  clearTimeGuide: (dayId: string) => void;
   dismissForMenu: () => void;
   consumeSuppressedClick: () => boolean;
   selectItem: (itemId: string) => void;
@@ -109,7 +104,7 @@ export type CalendarGestures = {
 
 export function useCalendarGestures({
   days,
-  focusRequest,
+  scroller,
   orderedItems,
   layout,
   calendarStartHour,
@@ -175,10 +170,6 @@ export function useCalendarGestures({
     },
     setGesture,
   });
-  const { scroller, timeGuide, updateTimeGuide, clearTimeGuide } = useCalendarViewport(
-    focusRequest,
-    gesture !== null,
-  );
 
   useEffect(() => {
     if (!gesture || gesture.type === "selection") return;
@@ -517,7 +508,6 @@ export function useCalendarGestures({
   };
 
   return {
-    scroller,
     gesture,
     preview,
     groupPreviews,
@@ -528,7 +518,6 @@ export function useCalendarGestures({
     lodgingPreview,
     lodgingPointer,
     stayPreview,
-    timeGuide,
     beginItemGesture,
     beginItemInteraction,
     beginSelection,
@@ -536,8 +525,6 @@ export function useCalendarGestures({
     startStay,
     adjustItem,
     handleItemKey,
-    updateTimeGuide,
-    clearTimeGuide,
     dismissForMenu,
     consumeSuppressedClick,
     selectItem,

@@ -5,6 +5,7 @@ import {
   calendarMinuteForTime,
   rollingTimeForCalendarMinute,
 } from "~/features/trip/calendar-layout";
+import { useTripText } from "~/features/trip/language";
 import { clippedLodgingGuide } from "./calendar-coordinates";
 import type { CalendarProps } from "./Grid";
 import lodgingStyles from "./Lodging.module.css";
@@ -18,6 +19,7 @@ export function CalendarDragPreview({
   calendar: Pick<CalendarProps, "calendarStartHour" | "places">;
   gestures: CalendarGestures;
 }) {
+  const text = useTripText();
   if (gesture?.type === "item" && gesture.active && gesture.edge === "move" && dragPointer) {
     const itemDragStartMinute = calendarMinuteForTime(
       preview?.startTime ?? gesture.item.startTime ?? "08:00",
@@ -37,7 +39,7 @@ export function CalendarDragPreview({
       >
         <strong className={styles.blockTitle}>
           <Icon icon={iconForItem(gesture.item)} />
-          <span>{itemTitle(gesture.item, places)}</span>
+          <span>{itemTitle(gesture.item, places, text)}</span>
         </strong>
         <time>
           {rollingTimeForCalendarMinute(itemDragStartMinute, calendarStartHour)} -{" "}
@@ -62,7 +64,7 @@ export function CalendarDragPreview({
         aria-hidden="true"
       >
         <Icon icon={iconForItem(gesture.item)} />
-        <span>{itemTitle(gesture.item, places)}</span>
+        <span>{itemTitle(gesture.item, places, text)}</span>
       </div>
     );
   }

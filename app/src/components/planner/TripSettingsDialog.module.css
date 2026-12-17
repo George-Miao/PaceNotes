@@ -20,3 +20,7 @@
 .impact p {
   margin: 0;
 }
+
+.deleteTrip {
+  margin-inline-end: auto;
+}

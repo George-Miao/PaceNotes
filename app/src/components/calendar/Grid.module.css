@@ -20,10 +20,21 @@
   overscroll-behavior: contain;
 }
 
+.details,
 .root > :global(.item-editor) {
   min-height: 0;
   overflow: auto;
   max-height: min(45vh, 24rem);
+}
+
+.details {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-top: var(--line) solid var(--border);
+  background: var(--raised);
+  overflow-wrap: anywhere;
 }
 
 .root > :global(.item-editor) > :global(.item-editor-content) {

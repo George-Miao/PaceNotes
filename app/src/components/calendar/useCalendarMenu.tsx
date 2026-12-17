@@ -21,7 +21,7 @@ import {
 import { useTripText } from "~/features/trip/language";
 import type { CalendarStartHour, TripItem } from "~/features/trip/model";
 import { clamp, minutePercent } from "./calendar-coordinates";
-import type { CalendarProps } from "./Grid";
+import type { CalendarEditing } from "./Grid";
 import type {
   CalendarAddType,
   CalendarMenuState,
@@ -153,7 +153,7 @@ export type CalendarMenu = {
   };
   openEmpty: (event: ReactMouseEvent<HTMLFieldSetElement>, dayId: string) => void;
   addTrigger: (type: "all-day" | "empty", dayId: string, date: string) => ReactNode;
-  addItem: CalendarProps["onAddItem"];
+  addItem: CalendarEditing["onAddItem"];
   creationPopover: ReactNode;
 };
 
@@ -162,7 +162,8 @@ export function useCalendarMenu({
   creationPanel,
   onAddItem,
   dismissForMenu,
-}: Pick<CalendarProps, "calendarStartHour" | "creationPanel" | "onAddItem"> & {
+}: Pick<CalendarEditing, "creationPanel" | "onAddItem"> & {
+  calendarStartHour: CalendarStartHour;
   dismissForMenu: () => void;
 }): CalendarMenu {
   const [calendarMenu, setCalendarMenu] = useState<CalendarMenuState | null>(null);

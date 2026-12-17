@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { alternativeLines, comparisonLines } from "~/components/places/route-lines";
 import { buildMapTransports, buildRoutePlans } from "~/components/planner/planner-routes";
 import type { GooglePlaceView } from "~/features/google/google";
+import { RouteCacheContext } from "~/features/routing/context";
 import {
+  cachedRouteLeg,
   type MapStop,
   type MapTransport,
   type RouteLeg,
   type RouteLegPlan,
+  type RoutePair,
   routeCalculationKey,
   routePairs,
 } from "~/features/routing/route-legs";
@@ -41,19 +44,35 @@ export type MapAlternatives = RouteContext & {
   items: ItineraryItem[];
   choices: TripChoice[];
   displayed: OptionSelection;
+  previewed: ReadonlySet<string> | undefined;
   calendarStartHour: CalendarStartHour;
 };
 
-type Variant = { plans: RouteLegPlan[]; transports: MapTransport[] };
-const emptyVariant: Variant = { plans: [], transports: [] };
+type Variant = { pairs: RoutePair[]; transports: MapTransport[] };
+const emptyTransports: MapTransport[] = [];
 
-// The normal map previews each direct option change, including its ancestors.
+// Reproject visited options against the latest schedule so edits can't leave orphaned lines.
 export function* alternativePlans(
-  { items, choices, displayed, days, calendarStartHour, places, timeZone }: MapAlternatives,
+  {
+    items,
+    choices,
+    displayed,
+    previewed,
+    days,
+    calendarStartHour,
+    places,
+    timeZone,
+  }: MapAlternatives,
   language: TripLanguage,
 ): Generator<Variant> {
-  if (!places.size) return;
+  if (!places.size || !previewed?.size) return;
   const selection = resolveOptions(choices, displayed);
+  if (
+    !choices.some((choice) =>
+      choice.options.some(({ id }) => id !== selection[choice.id] && previewed.has(id)),
+    )
+  )
+    return;
   const visible = projectItems(items, choices, selection);
   const departures = new Map<string, string | null>();
   const now = Date.now();
@@ -78,21 +97,20 @@ export function* alternativePlans(
     }
     for (const choice of choiceBranch(choices, root.id)) {
       for (const option of choice.options) {
-        if (option.id === selection[choice.id]) continue;
+        if (option.id === selection[choice.id] || !previewed.has(option.id)) continue;
         const entries = projectItems(items, choices, selectOption(choices, selection, option.id));
-        const plans: RouteLegPlan[] = [];
-        for (const { from, to } of pairsFor(entries, affected)) {
+        const pairs = pairsFor(entries, affected).filter(({ from, to }) => {
           const id = routeCalculationKey(from, to, now);
-          if (seen.has(id)) continue;
+          if (seen.has(id)) return false;
           seen.add(id);
-          plans.push({ id, stops: [from, to] });
-        }
+          return true;
+        });
         const transports = buildMapTransports(entries, places, days).filter(({ id }) => {
           if (seenTransports.has(id)) return false;
           seenTransports.add(id);
           return true;
         });
-        yield { plans, transports };
+        yield { pairs, transports };
       }
     }
   }
@@ -103,6 +121,7 @@ export function useAlternativeLines(
     items,
     choices,
     displayed,
+    previewed,
     days,
     calendarStartHour,
     places,
@@ -113,41 +132,43 @@ export function useAlternativeLines(
   displayedTransports: MapTransport[],
 ) {
   const language = useTripLanguage();
+  const cache = useContext(RouteCacheContext);
   const source = useMemo(
-    () => ({ items, choices, displayed, days, calendarStartHour, places, timeZone }),
-    [items, choices, displayed, days, calendarStartHour, places, timeZone],
+    () => ({ items, choices, displayed, previewed, days, calendarStartHour, places, timeZone }),
+    [items, choices, displayed, previewed, days, calendarStartHour, places, timeZone],
   );
-  // Don't unsubscribe every overlay while the next set of options is being projected.
-  const [{ plans, transports }, setVariant] = useState(emptyVariant);
+  const [overlays, setOverlays] = useState({ legs: emptyLegs, transports: emptyTransports });
   useEffect(() => {
+    if (!cache) throw new Error("Route calculations need a trip");
     const generator = alternativePlans(source, language);
-    const variant: Variant = { plans: [], transports: [] };
+    const now = Date.now();
+    const legs = new Map<string, RouteLeg[]>();
+    const transports: MapTransport[] = [];
     let timer: number;
-    function nextBatch() {
+    const nextBatch = () => {
       const deadline = performance.now() + 8;
       do {
         const next = generator.next();
         if (next.done) {
-          if (!variant.transports.length) variant.transports = emptyVariant.transports;
-          setVariant(variant);
+          setOverlays({ legs, transports });
           return;
         }
-        variant.plans.push(...next.value.plans);
-        variant.transports.push(...next.value.transports);
+        for (const pair of next.value.pairs) {
+          const leg = cachedRouteLeg(pair, language, !anonymous, cache, now);
+          const day = legs.get(pair.planId);
+          if (day) day.push(leg);
+          else legs.set(pair.planId, [leg]);
+        }
+        transports.push(...next.value.transports);
       } while (performance.now() < deadline);
       timer = window.setTimeout(nextBatch, 0);
-    }
+    };
     nextBatch();
     return () => window.clearTimeout(timer);
-  }, [source, language]);
-  const legs = useRouteLegs(plans, language, !anonymous);
+  }, [source, language, anonymous, cache]);
   return useMemo(
-    () =>
-      alternativeLines(
-        { legs: displayedLegs, transports: displayedTransports },
-        { legs, transports },
-      ),
-    [displayedLegs, displayedTransports, legs, transports],
+    () => alternativeLines({ legs: displayedLegs, transports: displayedTransports }, overlays),
+    [displayedLegs, displayedTransports, overlays],
   );
 }
 
@@ -245,7 +266,7 @@ export function useComparisonRoutes({
       tripId: null,
       destination: undefined,
       stops,
-      transports: emptyVariant.transports,
+      transports: emptyTransports,
       routes: emptyLegs,
       dayRouteStops: emptyStops,
       dayFocus: null,

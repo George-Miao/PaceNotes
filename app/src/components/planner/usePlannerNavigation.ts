@@ -11,12 +11,13 @@ import type { TripSnapshot } from "~/features/trip/model";
 import type { ViewMode } from "./PanelResizer";
 
 type NavigationOptions = {
-  snapshot: Pick<TripSnapshot, "id" | "days">;
+  snapshot: Pick<TripSnapshot, "days">;
+  allowExpenses: boolean;
   view: ViewMode;
   setView: Dispatch<SetStateAction<ViewMode>>;
   closeEditor: () => void;
   finishDismissal: () => void;
-  cancelCreation: () => void;
+  cancelCreation: (() => void) | undefined;
 };
 
 function scrollToInbox(panel: HTMLDivElement | null, inbox: HTMLElement | null) {
@@ -71,6 +72,7 @@ function createDateCursor() {
 
 export function usePlannerNavigation({
   snapshot,
+  allowExpenses,
   view,
   setView,
   closeEditor,
@@ -111,12 +113,14 @@ export function usePlannerNavigation({
     const readView = () => {
       finishDismissal();
       const value = new URLSearchParams(window.location.search).get("view");
-      setPlannerContent(value === "calendar" || value === "expenses" ? value : "itinerary");
+      setPlannerContent(
+        value === "calendar" || (allowExpenses && value === "expenses") ? value : "itinerary",
+      );
     };
     readView();
     window.addEventListener("popstate", readView);
     return () => window.removeEventListener("popstate", readView);
-  }, [finishDismissal]);
+  }, [allowExpenses, finishDismissal]);
 
   useEffect(() => {
     const firstDay = snapshot.days[0]?.id;
@@ -294,7 +298,7 @@ export function usePlannerNavigation({
     setInboxActive(false);
     pendingInboxJump.current = false;
     mapDestinationDay.current = id;
-    cancelCreation();
+    cancelCreation?.();
     if (plannerContent === "expenses") {
       selectCalendarDay(id);
       if (!openItinerary) return;
@@ -357,7 +361,7 @@ export function usePlannerNavigation({
   };
   const jumpToInbox = () => {
     closeEditor();
-    cancelCreation();
+    cancelCreation?.();
     if (plannerContent !== "itinerary") changePlannerContent("itinerary");
     cancelDayJump();
     setNavigationDay(null);

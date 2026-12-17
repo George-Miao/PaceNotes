@@ -216,7 +216,7 @@ function buildMapStops(
     }
     if (!item.place) continue;
     const place = places.get(item.place.placeId);
-    if (place) add(item, key, place, itemTitle(item, places));
+    if (place) add(item, key, place, itemTitle(item, places, text));
   }
   return stops;
 }
@@ -289,7 +289,7 @@ export function buildRouteStops(
     const instant = departureTime(item, key);
     const label = endpoint
       ? place.displayName || item.title || text(endpoint)
-      : itemTitle(item, places);
+      : itemTitle(item, places, text);
     stops.push({
       id: key,
       placeId,

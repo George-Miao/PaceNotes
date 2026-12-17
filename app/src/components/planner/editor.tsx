@@ -3,8 +3,7 @@ import { noChoices } from "~/components/alternatives/useAlternatives";
 import { readTripDocument, updateTripItem } from "~/features/collaboration/document";
 import { itemTitle } from "~/features/google/item-title";
 import { optionOwners } from "~/features/trip/alternatives";
-import type { TripItem } from "~/features/trip/model";
-import { EditorPanel } from "./EditorPanel";
+import { EditorPanel, type EditorPosition } from "./EditorPanel";
 import { ItemEditorSkeleton } from "./ItemEditorSkeleton";
 import type { PlannerAlternatives } from "./usePlannerAlternatives";
 import type { PlannerData } from "./usePlannerData";
@@ -49,25 +48,29 @@ export function plannerEditor(
 ) {
   const { document, snapshot, owners, choices, displayed, paused, pausedRef, readDisplayed, text } =
     trip;
-  const { selected, selectedId, editorDay, editorBoundary, activateEditor, moveEditor } = selection;
+  const { activateEditor, moveEditor, exiting, finishExit } = selection;
   const { closeEditor, selectItem, editorPanel, dismissEditor } = selection;
-  const selectedOwner = selectedId ? owners.get(selectedId) : undefined;
-  const selectedOption = selectedOwner ? options.get(selectedOwner) : undefined;
-  const editorLodgingDate =
-    selected?.type === "lodging" && editorDay && editorBoundary
-      ? editorBoundary === "start"
-        ? editorDay
-        : (snapshot.days[snapshot.days.findIndex((day) => day.id === editorDay) + 1]?.date ?? null)
-      : null;
-  const editingPlaceId = selected?.place?.placeId;
-  const editingPlace = editingPlaceId ? placeViews.get(editingPlaceId) : undefined;
 
-  const renderEditor = () => {
+  const renderEditor = (position: EditorPosition, leaving: boolean) => {
+    const { id, dayId, boundary } = position;
+    const selected = snapshot.items[id];
     if (!selected) return null;
+    const selectedOwner = owners.get(id);
+    const selectedOption = selectedOwner ? options.get(selectedOwner) : undefined;
+    const editorLodgingDate =
+      selected.type === "lodging" && dayId && boundary
+        ? boundary === "start"
+          ? dayId
+          : (snapshot.days[snapshot.days.findIndex((day) => day.id === dayId) + 1]?.date ?? null)
+        : null;
+    const editingPlace = selected.place ? placeViews.get(selected.place.placeId) : undefined;
+
     return (
       <EditorPanel
-        key={`${selected.id}:${editorLodgingDate ?? ""}:${selectedOwner ?? ""}`}
+        key={`${id}:${dayId}:${boundary}:${selectedOwner ?? ""}`}
         ref={editorPanel}
+        exit={leaving ? position : null}
+        finishExit={finishExit}
         onClosed={closeEditor}
       >
         {(closing) => (
@@ -97,7 +100,7 @@ export function plannerEditor(
                 snapshot: ledger,
                 places: placeViews,
                 itemId: selected.id,
-                entryLabel: itemTitle(selected, placeViews),
+                entryLabel: itemTitle(selected, placeViews, text),
                 selectedFriendId,
               }}
               onSave={(patch) => {
@@ -120,10 +123,10 @@ export function plannerEditor(
                       ? "alternativeReservationTime"
                       : "alternativeFailure",
                   );
-                  closeEditor();
+                  if (!leaving) closeEditor();
                   return;
                 }
-                if (Object.hasOwn(patch, "dayId")) {
+                if (!leaving && Object.hasOwn(patch, "dayId")) {
                   const dayId = readDisplayed().items[selected.id]?.dayId ?? null;
                   moveEditor(dayId);
                 }
@@ -137,24 +140,28 @@ export function plannerEditor(
       </EditorPanel>
     );
   };
-  const renderEditorAfter = (
-    item: TripItem,
-    dayId: string | null,
-    boundary: "start" | "end" | null = null,
-  ) =>
-    selected?.id === item.id && editorDay === dayId && editorBoundary === boundary
-      ? renderEditor()
-      : null;
+
+  const panels = exiting.map((position) => ({
+    ...position,
+    panel: renderEditor(position, true),
+  }));
+  if (selection.selected) {
+    const position = {
+      id: selection.selected.id,
+      dayId: selection.editorDay,
+      boundary: selection.editorBoundary,
+    };
+    panels.push({ ...position, panel: renderEditor(position, false) });
+  }
 
   return {
-    selected,
-    selectedId,
-    editorDay,
+    selected: selection.selected,
+    selectedId: selection.selectedId,
     closeEditor,
     dismissEditor,
     selectItem,
-    renderEditor,
-    renderEditorAfter,
+    panels,
+    prepareEditor,
     removeItem,
   };
 }

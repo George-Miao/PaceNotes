@@ -7,11 +7,14 @@
   height: 1.75em;
   align-self: start;
   margin: calc(var(--calendar-lodging-offset) + 0.375em) 0.375em 0.375em;
-  touch-action: none;
   border: var(--line) solid var(--border-strong);
   border-radius: var(--radius-s);
   background: var(--muted-surface);
   cursor: pointer;
+}
+
+[data-calendar-editable] .lodging {
+  touch-action: none;
 }
 
 .lodgingResizing {

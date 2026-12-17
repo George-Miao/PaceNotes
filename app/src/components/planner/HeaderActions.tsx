@@ -2,17 +2,18 @@ import { Menu } from "@base-ui/react/menu";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { Icon } from "@iconify/react";
 import ellipsisIcon from "@iconify-icons/lucide/ellipsis";
+import { Fragment } from "react";
 
 type HeaderAction = {
   label: string;
   icon: typeof ellipsisIcon;
   shortcuts?: string;
   disabled?: boolean;
-  danger?: boolean;
+  separator?: boolean;
   onClick: () => void;
 };
 
-export function PlannerHeaderActions({
+export default function PlannerHeaderActions({
   moreLabel,
   actions,
 }: {
@@ -20,14 +21,13 @@ export function PlannerHeaderActions({
   actions: HeaderAction[];
 }) {
   const compact = useMediaQuery("(max-width: 72rem)", {});
-  const buttons = actions.map(({ label, icon, shortcuts, disabled, danger, onClick }) => {
-    const className = danger ? "icon-button danger-icon" : "icon-button";
-    return compact ? (
+  const buttons = actions.map(({ label, icon, shortcuts, disabled, separator, onClick }) =>
+    compact ? (
       <Menu.Item
         key={label}
         nativeButton
         render={<button type="button" />}
-        className={className}
+        className="icon-button"
         aria-keyshortcuts={shortcuts}
         disabled={disabled}
         onClick={onClick}
@@ -36,19 +36,21 @@ export function PlannerHeaderActions({
         {label}
       </Menu.Item>
     ) : (
-      <button
-        key={label}
-        type="button"
-        className={className}
-        aria-label={label}
-        aria-keyshortcuts={shortcuts}
-        disabled={disabled}
-        onClick={onClick}
-      >
-        <Icon icon={icon} aria-hidden="true" />
-      </button>
-    );
-  });
+      <Fragment key={label}>
+        {separator && <span className="planner-view-separator" aria-hidden="true" />}
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={label}
+          aria-keyshortcuts={shortcuts}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          <Icon icon={icon} aria-hidden="true" />
+        </button>
+      </Fragment>
+    ),
+  );
 
   if (!compact) return <div className="planner-header-inline-actions">{buttons}</div>;
 

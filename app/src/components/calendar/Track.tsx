@@ -70,7 +70,8 @@ export function CalendarTimeGutter({
   );
 }
 
-type TrackEditing<T extends ItineraryItem> = {
+type TrackInteractions<T extends ItineraryItem> = {
+  editable: boolean;
   fieldset: ComponentProps<"fieldset">;
   addTrigger: ReactNode;
   overflow: ReactNode;
@@ -87,7 +88,9 @@ type TrackEditing<T extends ItineraryItem> = {
   ) => {
     selected: boolean;
     dragging: boolean;
-    handlers: Pick<ComponentProps<"article">, "onPointerDown" | "onContextMenu" | "onKeyDown">;
+    handlers:
+      | Pick<ComponentProps<"article">, "onPointerDown" | "onContextMenu" | "onKeyDown">
+      | undefined;
     children: ReactNode;
   };
 };
@@ -98,11 +101,11 @@ type TrackProps<T extends ItineraryItem> = {
   places: ReadonlyMap<string, GooglePlaceView>;
   language: TripLanguage;
 } & (
-  | { range: CalendarRange; shared?: boolean; editing?: never }
+  | { range: CalendarRange; shared?: boolean; interactions?: never }
   | {
       range?: never;
       shared?: never;
-      editing: TrackEditing<T>;
+      interactions: TrackInteractions<T>;
     }
 );
 
@@ -129,25 +132,27 @@ export function CalendarTrack<T extends ItineraryItem>({
   language,
   range = fullDay,
   shared,
-  editing,
+  interactions,
 }: TrackProps<T>) {
   const text = createTripText(language);
   const duration = range.endMinute - range.startMinute;
   const content = (
     <>
-      {editing?.addTrigger}
+      {interactions?.addTrigger}
       {column.stays.map((stay) => {
         const endMinute =
-          editing?.stayPreview?.key === stay.key ? editing.stayPreview.endMinute : stay.endMinute;
-        const endPosition = editing
-          ? editing.stayPosition(endMinute)
+          interactions?.stayPreview?.key === stay.key
+            ? interactions.stayPreview.endMinute
+            : stay.endMinute;
+        const endPosition = interactions
+          ? interactions.stayPosition(endMinute)
           : minutePercent(endMinute - range.startMinute, duration);
         const leaveLabel = `${text("leaveAt")} ${rollingTimeForCalendarMinute(endMinute, calendarStartHour)}`;
         const label = (
           <>
             <Icon icon={bedDoubleIcon} aria-hidden="true" />
             <span className={styles.stayCopy}>
-              <span>{text("stayAt", { title: itemTitle(stay.item, places) })}</span>
+              <span>{text("stayAt", { title: itemTitle(stay.item, places, text) })}</span>
             </span>
           </>
         );
@@ -162,8 +167,8 @@ export function CalendarTrack<T extends ItineraryItem>({
               data-leave-time={timeForCalendarMinute(endMinute, calendarStartHour)}
               style={{ height: endPosition }}
             >
-              {editing ? (
-                editing.renderStay(stay, leaveLabel, label)
+              {interactions ? (
+                interactions.renderStay(stay, leaveLabel, label)
               ) : (
                 <div className={styles.staySelect}>
                   {label}
@@ -176,7 +181,7 @@ export function CalendarTrack<T extends ItineraryItem>({
                 className={`${styles.stayLeaveTime}${stay.conflict ? ` ${styles.stayLeaveConflict}` : ""}`}
                 data-calendar-stay-leave-id={stay.item.id}
                 data-calendar-stay-leave-date={stay.dayId}
-                aria-hidden={editing ? true : undefined}
+                aria-hidden={interactions?.editable}
                 style={{ top: endPosition }}
               >
                 {leaveLabel}
@@ -185,7 +190,7 @@ export function CalendarTrack<T extends ItineraryItem>({
           </Fragment>
         );
       })}
-      {editing?.previews?.map((segment) => (
+      {interactions?.previews?.map((segment) => (
         <div
           className={styles.dropPreview}
           data-calendar-drop-preview
@@ -194,12 +199,14 @@ export function CalendarTrack<T extends ItineraryItem>({
         >
           <strong className={styles.blockTitle}>
             <Icon icon={iconForItem(segment.item)} />
-            <span>{itemTitle(segment.item, places)}</span>
+            <span>{itemTitle(segment.item, places, text)}</span>
           </strong>
           <time>
             {rollingTimeForCalendarMinute(segment.startMinute, calendarStartHour)} -{" "}
             {rollingTimeForCalendarMinute(segment.endMinute, calendarStartHour)}
-            {editing.resize?.itemId === segment.item.id ? ` (${editing.resize.duration})` : null}
+            {interactions.resize?.itemId === segment.item.id
+              ? ` (${interactions.resize.duration})`
+              : null}
           </time>
         </div>
       ))}
@@ -236,7 +243,7 @@ export function CalendarTrack<T extends ItineraryItem>({
         );
       })}
       {column.segments.map((segment) => {
-        const title = itemTitle(segment.item, places);
+        const title = itemTitle(segment.item, places, text);
         const start = rollingTimeForCalendarMinute(segment.startMinute, calendarStartHour);
         const end = rollingTimeForCalendarMinute(segment.endMinute, calendarStartHour);
         const time = `${segment.provisional ? `${text("flexible")} · ` : ""}${start} - ${end}`;
@@ -250,7 +257,7 @@ export function CalendarTrack<T extends ItineraryItem>({
             <time>{time}</time>
           </>
         );
-        const controls = editing?.itemControls(
+        const controls = interactions?.itemControls(
           segment,
           title,
           label,
@@ -277,15 +284,15 @@ export function CalendarTrack<T extends ItineraryItem>({
           </article>
         );
       })}
-      {editing?.overflow}
+      {interactions?.overflow}
     </>
   );
-  return editing ? (
+  return interactions ? (
     <fieldset
       className={styles.dayTrack}
       data-calendar-day={column.day.id}
       data-calendar-track={column.day.id}
-      {...editing.fieldset}
+      {...interactions.fieldset}
     >
       {content}
     </fieldset>

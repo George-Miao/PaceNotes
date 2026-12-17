@@ -1,19 +1,35 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { GooglePlaceView } from "~/features/google/google";
 import { useGooglePlaceViews } from "~/features/google/use-place-views";
-import { itemsInOrder, placedItem } from "~/features/trip/alternatives";
+import { activeChoices, itemsInOrder, placedItem } from "~/features/trip/alternatives";
 import { buildDayPlans } from "~/features/trip/day-plan";
-import type { TripItem } from "~/features/trip/model";
+import type { TripItem, TripSnapshot } from "~/features/trip/model";
 import { placeReferences, usePlannerRoutes } from "./planner-routes";
 import type { PlannerTrip } from "./usePlannerSession";
 import { useTripCurrency } from "./useTripCurrency";
 
+export type PlannerPlan = Pick<
+  PlannerTrip,
+  "choices" | "displayed" | "owners" | "text" | "tripLanguage"
+> & {
+  snapshot: Pick<
+    TripSnapshot,
+    | "id"
+    | "days"
+    | "order"
+    | "items"
+    | "timeZone"
+    | "calendarStartHour"
+    | "distanceUnit"
+    | "destination"
+  >;
+  canonicalSnapshot: Pick<TripSnapshot, "items" | "order">;
+};
+
 export function usePlannerData(trip: PlannerTrip, selected: TripItem | null) {
-  const { canonicalSnapshot, snapshot, choices, document, paused, tripLanguage } = trip;
-  const orderedItems = useMemo(() => itemsInOrder(snapshot), [snapshot]);
-  const allItems = useMemo(
-    () => (canonicalSnapshot === snapshot ? orderedItems : itemsInOrder(canonicalSnapshot)),
-    [canonicalSnapshot, snapshot, orderedItems],
-  );
+  const { canonicalSnapshot, snapshot, choices, document, paused } = trip;
+  const plan = usePlanData(trip, selected, true);
+  useTripCurrency(document, snapshot, plan.placeViews, paused);
   const ledger = useMemo(() => {
     if (!choices.length) return snapshot;
     const items = { ...canonicalSnapshot.items, ...snapshot.items };
@@ -32,6 +48,19 @@ export function usePlannerData(trip: PlannerTrip, selected: TripItem | null) {
       ),
     [choices],
   );
+  return { ...plan, ledger, options };
+}
+
+export function usePlanData(
+  { canonicalSnapshot, snapshot, tripLanguage, choices, displayed }: PlannerPlan,
+  selected: TripItem | null,
+  allowMotis: boolean,
+) {
+  const orderedItems = useMemo(() => itemsInOrder(snapshot), [snapshot]);
+  const allItems = useMemo(
+    () => (canonicalSnapshot === snapshot ? orderedItems : itemsInOrder(canonicalSnapshot)),
+    [canonicalSnapshot, snapshot, orderedItems],
+  );
   const dayPlans = useMemo(
     () => buildDayPlans(orderedItems, snapshot.days, snapshot.calendarStartHour),
     [orderedItems, snapshot.days, snapshot.calendarStartHour],
@@ -49,7 +78,13 @@ export function usePlannerData(trip: PlannerTrip, selected: TripItem | null) {
     [allItems, selected, snapshot.destination.placeId],
   );
   const { places: placeViews, error: placeViewError } = useGooglePlaceViews(placeIds, tripLanguage);
-  useTripCurrency(document, snapshot, placeViews, paused);
+  const [preview, rememberPreview] = useRoutePreviews(
+    allItems,
+    choices,
+    displayed,
+    tripLanguage,
+    placeViews,
+  );
   const { stops, routeData, routeLegs, transports } = usePlannerRoutes(
     dayPlans,
     inboxItems,
@@ -57,17 +92,18 @@ export function usePlannerData(trip: PlannerTrip, selected: TripItem | null) {
     placeViews,
     snapshot,
     tripLanguage,
+    allowMotis,
   );
 
   return {
     orderedItems,
     allItems,
-    ledger,
-    options,
     dayPlans,
     inboxItems,
     placeViews,
     placeViewError,
+    preview,
+    rememberPreview,
     stops,
     routeData,
     routeLegs,
@@ -75,4 +111,64 @@ export function usePlannerData(trip: PlannerTrip, selected: TripItem | null) {
   };
 }
 
+type Preview = {
+  language: PlannerPlan["tripLanguage"];
+  options: ReadonlySet<string>;
+  places: ReadonlyMap<string, GooglePlaceView>;
+};
+
+// Only displayed and compared paths contribute to the main map's dashed overlays.
+// Retain references to their resolved stops, never a second copy of trip items.
+function useRoutePreviews(
+  items: TripItem[],
+  choices: PlannerPlan["choices"],
+  displayed: PlannerPlan["displayed"],
+  language: PlannerPlan["tripLanguage"],
+  placeViews: Preview["places"],
+) {
+  const [preview, setPreview] = useState<Preview>();
+  const remember = useCallback(
+    (ids: string[], views: Preview["places"]) => {
+      setPreview((current) => {
+        if (current?.language !== language)
+          return { language, options: new Set(ids), places: views };
+        // Most document edits and revisits don't add any data to the overlays.
+        if (ids.every((id) => current.options.has(id))) {
+          let changed = false;
+          for (const [id, view] of views) {
+            if (current.places.get(id) === view) continue;
+            changed = true;
+            break;
+          }
+          if (!changed) return current;
+        }
+        const options = new Set(ids);
+        for (const choice of choices)
+          for (const option of choice.options)
+            if (current.options.has(option.id)) options.add(option.id);
+        const places = new Map(views);
+        for (const item of items)
+          for (const id of placeReferences(item)) {
+            const view = current.places.get(id);
+            if (view && !places.has(id)) places.set(id, view);
+          }
+        return { language, options, places };
+      });
+    },
+    [items, choices, language],
+  );
+  useEffect(() => {
+    if (!choices.length) {
+      setPreview(undefined);
+      return;
+    }
+    const options = activeChoices(choices, displayed).map(
+      (choice) => displayed[choice.id] ?? choice.selectedId,
+    );
+    remember(options, placeViews);
+  }, [choices, displayed, placeViews, remember]);
+  return [preview?.language === language ? preview : undefined, remember] as const;
+}
+
+export type PlanData = ReturnType<typeof usePlanData>;
 export type PlannerData = ReturnType<typeof usePlannerData>;

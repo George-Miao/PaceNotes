@@ -8,7 +8,7 @@ import { itemForCreate } from "~/features/trip/model";
 import { defaultTravelModeForPlacement, nearestPlaceDay } from "~/features/trip/place-placement";
 import type { PlannerCreation } from "./creation";
 import type { PlannerAlternatives } from "./usePlannerAlternatives";
-import type { PlannerData } from "./usePlannerData";
+import type { PlanData, PlannerPlan } from "./usePlannerData";
 import type { PlannerTrip } from "./usePlannerSession";
 import type { PlannerSelection, PlannerView } from "./usePlannerView";
 
@@ -18,28 +18,27 @@ const TripMap = lazy(async () => {
   return { default: module.TripMap };
 });
 
-export function PlannerMap({
-  tripId,
-  trip,
-  data,
-  map,
-  selection,
-  additions,
-  changeAlternative,
-}: {
-  tripId: string;
+type MapEditing = {
   trip: PlannerTrip;
-  data: PlannerData;
-  map: PlannerView["map"];
-  selection: Pick<PlannerSelection, "selected" | "selectedId" | "closeEditor">;
   additions: Pick<PlannerCreation, "creation" | "searchPlaces" | "renderCreationSearch">;
-  changeAlternative: PlannerAlternatives["actions"]["change"];
-}) {
-  const { document, snapshot, displayed, choices, owners, readDisplayed, tripLanguage, text } =
-    trip;
+  changeAlternative: PlannerAlternatives["changeAlternative"];
+};
+
+type MapProps = {
+  trip: PlannerPlan;
+  searchLabel: string;
+  data: PlanData;
+  map: PlannerView["map"];
+  selection: PlannerSelection;
+  editing: MapEditing | null;
+};
+
+export function PlannerMap({ trip, data, map, selection, editing, searchLabel }: MapProps) {
+  const { snapshot, displayed, choices, text } = trip;
   const {
     orderedItems,
     allItems,
+    preview,
     placeViews,
     placeViewError,
     routeLegs,
@@ -47,20 +46,13 @@ export function PlannerMap({
     routeData,
     transports,
   } = data;
-  const {
-    mapPlaceId,
-    mapDayFocus,
-    mapDestinationDay,
-    selectMapPlace,
-    selectNewPlace,
-    setMapPlaceId,
-  } = map;
-  const { selectedId, selected, closeEditor } = selection;
-  const { creation, searchPlaces, renderCreationSearch } = additions;
+  const { mapPlaceId, mapDayFocus, selectMapPlace } = map;
+  const { selectedId, selected } = selection;
   const editingPlaceId = selected?.place?.placeId;
   const editingPlace = editingPlaceId ? placeViews.get(editingPlaceId) : undefined;
+  const editable = editing !== null;
   const mapPlacement = useMemo(() => {
-    if (!mapPlaceId) return null;
+    if (!mapPlaceId || !editable) return null;
     const item = orderedItems.find(
       (candidate) =>
         candidate.type === "place" &&
@@ -70,8 +62,77 @@ export function PlannerMap({
     if (!item?.dayId) return null;
     const dayIndex = snapshot.days.findIndex((day) => day.id === item.dayId);
     return dayIndex < 0 ? null : { itemId: item.id, dayNumber: dayIndex + 1 };
-  }, [mapPlaceId, orderedItems, snapshot.days]);
+  }, [mapPlaceId, orderedItems, snapshot.days, editable]);
+  const actions = editing ? mapActions(editing, data, map, selection) : null;
 
+  return (
+    <section className="map-panel" aria-label={text("map")}>
+      {editing ? (
+        <div className="map-search-tools">
+          <button
+            type="button"
+            className="secondary-button planner-search-button"
+            data-place-trigger
+            aria-label={searchLabel}
+            title={searchLabel}
+            aria-expanded={
+              editing.additions.creation?.type === "place" &&
+              editing.additions.creation.anchor === "top"
+            }
+            onClick={editing.additions.searchPlaces}
+          >
+            <Icon icon={searchIcon} />
+          </button>
+          {editing.additions.creation?.anchor === "top" ? (
+            <div className="map-global-search">{editing.additions.renderCreationSearch()}</div>
+          ) : null}
+        </div>
+      ) : null}
+      {placeViewError ? <p className="map-error">{text("somePlacesUnavailable")}</p> : null}
+      <Suspense
+        fallback={
+          <div className="map-shell">
+            <span className="spinner" />
+          </div>
+        }
+      >
+        <TripMap
+          tripId={editing ? snapshot.id : null}
+          alternatives={{
+            anonymous: !editing,
+            items: allItems,
+            choices,
+            displayed,
+            days: snapshot.days,
+            calendarStartHour: snapshot.calendarStartHour,
+            timeZone: snapshot.timeZone,
+            places: preview?.places ?? placeViews,
+            previewed: preview?.options,
+          }}
+          destination={placeViews.get(snapshot.destination.placeId)}
+          transports={transports}
+          stops={stops}
+          routes={routeLegs}
+          dayRouteStops={routeData.exportStops}
+          dayFocus={mapDayFocus}
+          selectedId={selectedId}
+          editingPlace={editingPlace}
+          selectedPlaceId={mapPlaceId}
+          editActions={actions && { placement: mapPlacement, ...actions }}
+          onSelectPlace={(placeId) => selectMapPlace(placeId, orderedItems)}
+        />
+      </Suspense>
+    </section>
+  );
+}
+
+function mapActions(
+  { trip, changeAlternative }: MapEditing,
+  { placeViews }: PlanData,
+  { mapDestinationDay, selectNewPlace, setMapPlaceId }: PlannerView["map"],
+  { selectedId, closeEditor }: PlannerSelection,
+) {
+  const { document, snapshot, displayed, owners, readDisplayed, tripLanguage } = trip;
   const addMapPlace = async (placeId: string) => {
     let targetPlace: GooglePlaceView | null = null;
     try {
@@ -155,60 +216,5 @@ export function PlannerMap({
     else setMapPlaceId(null);
   };
 
-  return (
-    <section className="map-panel" aria-label={text("map")}>
-      <div className="map-search-tools">
-        <button
-          type="button"
-          className="secondary-button planner-search-button"
-          data-place-trigger
-          aria-label={text("searchGooglePlaces")}
-          title={text("searchGooglePlaces")}
-          aria-expanded={creation?.type === "place" && creation.anchor === "top"}
-          onClick={searchPlaces}
-        >
-          <Icon icon={searchIcon} />
-        </button>
-        {creation?.anchor === "top" ? (
-          <div className="map-global-search">{renderCreationSearch()}</div>
-        ) : null}
-      </div>
-      {placeViewError ? <p className="map-error">{placeViewError}</p> : null}
-      <Suspense
-        fallback={
-          <div className="map-shell">
-            <span className="spinner" />
-          </div>
-        }
-      >
-        <TripMap
-          tripId={tripId}
-          alternatives={{
-            items: allItems,
-            choices,
-            displayed,
-            days: snapshot.days,
-            calendarStartHour: snapshot.calendarStartHour,
-            timeZone: snapshot.timeZone,
-            places: placeViews,
-          }}
-          destination={placeViews.get(snapshot.destination.placeId)}
-          transports={transports}
-          stops={stops}
-          routes={routeLegs}
-          dayRouteStops={routeData.exportStops}
-          dayFocus={mapDayFocus}
-          selectedId={selectedId}
-          editingPlace={editingPlace}
-          selectedPlaceId={mapPlaceId}
-          editActions={{
-            placement: mapPlacement,
-            add: addMapPlace,
-            remove: removeMapPlaceFromDay,
-          }}
-          onSelectPlace={(placeId) => selectMapPlace(placeId, orderedItems)}
-        />
-      </Suspense>
-    </section>
-  );
+  return { add: addMapPlace, remove: removeMapPlaceFromDay };
 }

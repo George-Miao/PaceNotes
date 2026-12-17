@@ -90,6 +90,7 @@ describe("alternative map paths", () => {
           items: [item("start"), ...managed.map((entry) => ({ ...entry, dayId: null }))],
           choices,
           displayed: {},
+          previewed: new Set(["b", "skip", "longer", "changed"]),
           days,
           timeZone: "Asia/Tokyo",
           calendarStartHour: 6,
@@ -108,7 +109,7 @@ describe("alternative map paths", () => {
         "en",
       ),
     ];
-    const pairs = routePairs(variants.flatMap((variant) => variant.plans));
+    const pairs = variants.flatMap((variant) => variant.pairs);
     expect(pairs.map(({ from, to }) => `${from.placeId}:${to.placeId}`).sort()).toEqual([
       "coast:long",
       "early:other",
@@ -127,6 +128,38 @@ describe("alternative map paths", () => {
     expect(variants.flatMap((variant) => variant.transports)).toMatchObject([
       { from: { placeId: "platform" }, to: { placeId: "coast" } },
     ]);
+  });
+
+  it("does not draw a shortcut for an unvisited skip or across an unresolved alternative", () => {
+    const via = item("via");
+    const missing = item("unresolved");
+    const variants = alternativePlans(
+      {
+        items: [item("start"), via, missing, item("end")],
+        choices: [
+          {
+            id: "detour",
+            name: "Detour",
+            dayId: first,
+            parentOptionId: null,
+            selectedId: "castle",
+            options: [
+              { id: "castle", name: "Castle", note: "", placements: [placement(via, 1)] },
+              { id: "museum", name: "Museum", note: "", placements: [placement(missing, 2)] },
+              { id: "skip", name: "Skip", note: "", placements: [] },
+            ],
+          },
+        ],
+        displayed: {},
+        previewed: new Set(["castle", "museum"]),
+        days,
+        timeZone: "Asia/Tokyo",
+        calendarStartHour: 6,
+        places: views("start", "via", "end"),
+      },
+      "en",
+    );
+    expect([...variants].flatMap((variant) => variant.pairs)).toEqual([]);
   });
 
   it("marks a missing intermediate connection unknown without inventing a shortcut or exporting the previous day", () => {

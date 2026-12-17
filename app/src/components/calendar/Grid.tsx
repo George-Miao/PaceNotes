@@ -1,11 +1,13 @@
 import { Icon } from "@iconify/react";
 import triangleAlertIcon from "@iconify-icons/lucide/triangle-alert";
-import { Fragment, type ReactNode, useMemo } from "react";
+import xIcon from "@iconify-icons/lucide/x";
+import { type ReactNode, type RefObject, useMemo } from "react";
 import { DayLabel } from "~/components/planner/DayLabel";
+import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
 import type { RouteLeg } from "~/features/routing/route-legs";
-import { buildCalendarLayout } from "~/features/trip/calendar-layout";
+import { buildCalendarLayout, type CalendarDayLayout } from "~/features/trip/calendar-layout";
 import { createTripText } from "~/features/trip/language";
 import type {
   CalendarStartHour,
@@ -24,10 +26,11 @@ import {
   CalendarMenus,
   type CalendarMenuPosition as MenuPosition,
 } from "./Menus";
-import { dropNote, NoteStack } from "./Notes";
+import { NoteStack, noteDropTarget } from "./Notes";
 import { CalendarTimeline } from "./Timeline";
-import { useCalendarGestures } from "./useCalendarGestures";
-import { useCalendarMenu } from "./useCalendarMenu";
+import { type CalendarGestures, useCalendarGestures } from "./useCalendarGestures";
+import { type CalendarMenu, useCalendarMenu } from "./useCalendarMenu";
+import { useCalendarViewport } from "./useCalendarViewport";
 
 export type CalendarProps = {
   days: readonly TripDay[];
@@ -38,15 +41,19 @@ export type CalendarProps = {
   places: ReadonlyMap<string, GooglePlaceView>;
   language: TripLanguage;
   calendarStartHour: CalendarStartHour;
+  focusRequest: { dayId: string; serial: number } | null;
+  selected: TripItem | null;
+  onSelect: (item: TripItem, dayId?: string) => void;
+  onClearSelection: () => void;
+  editing: CalendarEditing | null;
+};
+
+export type CalendarEditing = {
   editor: ReactNode;
   creationPanel: ReactNode;
-  focusRequest: { dayId: string; serial: number } | null;
-  selectedId: string | null;
-  onSelect: (item: TripItem, dayId?: string) => void;
   onChangeItem: (change: ItemChange) => { clamped: boolean };
   onMoveNote: (noteId: string, dayId: string, afterItemId: string | null) => void;
   onChangeLodging: (item: TripItem, lodging: Lodging) => { clamped: boolean };
-  onClearSelection: () => void;
   onChangeItems: (changes: readonly ItemChange[]) => { clamped: boolean };
   canReorderItem: (item: TripItem, delta: -1 | 1) => boolean;
   onReorderItem: (item: TripItem, delta: -1 | 1) => void;
@@ -61,67 +68,55 @@ export type CalendarProps = {
   ) => void;
 };
 
+type GridProps = {
+  calendar: CalendarProps;
+  layout: readonly CalendarDayLayout[];
+  scroller: RefObject<HTMLDivElement | null>;
+};
+
+export type CalendarControls = Pick<CalendarEditing, "onMoveNote" | "onChangeLodging"> & {
+  gestures: CalendarGestures;
+  menu: CalendarMenu;
+};
+
 export function Calendar(props: CalendarProps) {
-  const {
-    days,
-    orderedItems,
-    owners,
-    daySelectors,
-    legsByDay,
-    places,
-    language,
-    selectedId,
-    calendarStartHour,
-    editor,
-    creationPanel,
-    focusRequest,
-    onSelect,
-    onChangeItem,
-    onMoveNote,
-    onClearSelection,
-    onChangeLodging,
-    onChangeItems,
-    onDuplicateItem,
-    canReorderItem,
-    onReorderItem,
-    onDeleteItem,
-    onMakeFlexible,
-    onAddItem,
-  } = props;
+  const { days, orderedItems, legsByDay, calendarStartHour, focusRequest, editing } = props;
+  const scroller = useCalendarViewport(focusRequest);
+  const layout = useMemo(
+    () => buildCalendarLayout(days, orderedItems, legsByDay, calendarStartHour),
+    [calendarStartHour, days, legsByDay, orderedItems],
+  );
+  const grid = { calendar: props, layout, scroller };
+  return editing ? (
+    <EditableCalendar grid={grid} editing={editing} />
+  ) : (
+    <CalendarGrid {...grid} controls={null} />
+  );
+}
+
+function CalendarGrid({
+  calendar,
+  layout,
+  scroller,
+  controls,
+  children,
+}: GridProps & { controls: CalendarControls | null; children?: ReactNode }) {
+  const { days, owners, daySelectors, language, places, selected, onSelect, onClearSelection } =
+    calendar;
   const text = createTripText(language);
   const dayLabels = useMemo(
     () => days.map((day) => formatDay(day.date, language)),
     [days, language],
   );
-  const layout = useMemo(
-    () => buildCalendarLayout(days, orderedItems, legsByDay, calendarStartHour),
-    [calendarStartHour, days, legsByDay, orderedItems],
-  );
-  const gestures = useCalendarGestures({
-    focusRequest,
-    days,
-    orderedItems,
-    layout,
-    calendarStartHour,
-    selectedId,
-    onClearSelection,
-    onChangeItem,
-    onChangeItems,
-    onChangeLodging,
-    onCloseMenu: () => menu.close(),
-    onLongPressItem: (segment, x, y) => menu.openItem(segment, x, y),
-  });
-  const { scroller, selectionBox, limitMessage, adjustItem } = gestures;
-  const menu = useCalendarMenu({
-    calendarStartHour,
-    creationPanel,
-    onAddItem,
-    dismissForMenu: gestures.dismissForMenu,
-  });
-  const lodgingLayout = useCalendarLodgingLayout(props, gestures);
+  const lodgingLayout = useCalendarLodgingLayout(calendar, controls?.gestures);
 
   return (
-    <section className={styles.root} data-trip-calendar aria-label={text("tripCalendar")}>
+    <section
+      className={styles.root}
+      data-trip-calendar
+      data-calendar-editable={controls ? true : undefined}
+      aria-label={text("tripCalendar")}
+    >
       <div className={styles.scroller} ref={scroller}>
         <div
           className={`${styles.calendar}${daySelectors.size ? ` ${styles.hasChoices}` : ""}`}
@@ -134,35 +129,39 @@ export function Calendar(props: CalendarProps) {
         >
           <div className={styles.corner} aria-hidden="true" />
           {layout.map(({ day, noteGroups }, dayIndex) => {
-            const leading = noteGroups.find((group) => group.anchorItemId === null)?.notes ?? [];
+            const leading = noteGroups.find((group) => group.anchorItemId === null)?.notes;
             return (
-              <Fragment key={`header:${day.id}`}>
-                {/* biome-ignore lint/a11y/noStaticElementInteractions: This header accepts note drops but has no click action. */}
-                <header
-                  className={styles.dayHeader}
-                  data-calendar-day={day.id}
-                  data-calendar-day-header={day.id}
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={(event) => dropNote(event, day.id, null, onMoveNote)}
-                  style={{ gridColumn: dayIndex + 2, gridRow: 1 }}
-                >
-                  <span className={styles.dayHeading}>
-                    <DayLabel date={day.date} index={dayIndex}>
-                      {dayLabels[dayIndex]}
-                    </DayLabel>
-                    {lodgingLayout.missingDayIds.has(day.id) ? (
-                      <small className={styles.missingLodging}>
-                        <Icon icon={triangleAlertIcon} aria-hidden="true" />
-                        {text("noLodging")}
-                      </small>
-                    ) : null}
-                  </span>
-                  <NoteStack notes={leading} onSelect={onSelect} owners={owners} />
-                  {daySelectors.has(day.id) ? (
-                    <div className={styles.choices}>{daySelectors.get(day.id)}</div>
+              <header
+                key={`header:${day.id}`}
+                className={styles.dayHeader}
+                data-calendar-day={day.id}
+                data-calendar-day-header={day.id}
+                {...noteDropTarget(day.id, null, controls?.onMoveNote)}
+                style={{ gridColumn: dayIndex + 2, gridRow: 1 }}
+              >
+                <span className={styles.dayHeading}>
+                  <DayLabel date={day.date} index={dayIndex}>
+                    {dayLabels[dayIndex]}
+                  </DayLabel>
+                  {lodgingLayout.missingDayIds.has(day.id) ? (
+                    <small className={styles.missingLodging}>
+                      <Icon icon={triangleAlertIcon} aria-hidden="true" />
+                      {text("noLodging")}
+                    </small>
                   ) : null}
-                </header>
-              </Fragment>
+                </span>
+                {leading ? (
+                  <NoteStack
+                    notes={leading}
+                    onSelect={onSelect}
+                    owners={owners}
+                    draggable={!!controls}
+                  />
+                ) : null}
+                {daySelectors.has(day.id) ? (
+                  <div className={styles.choices}>{daySelectors.get(day.id)}</div>
+                ) : null}
+              </header>
             );
           })}
           <div className={styles.endHeader} aria-hidden="true" />
@@ -174,26 +173,83 @@ export function Calendar(props: CalendarProps) {
               key={`all-day:${day.id}`}
               style={{ gridColumn: dayIndex + 2, gridRow: 2 }}
             >
-              {menu.addTrigger("all-day", day.id, dayLabels[dayIndex] ?? day.date)}
+              {controls?.menu.addTrigger("all-day", day.id, dayLabels[dayIndex] ?? day.date)}
             </div>
           ))}
-          <CalendarLodging
-            calendar={props}
-            layout={lodgingLayout}
-            gestures={gestures}
-            menu={menu}
-          />
+          <CalendarLodging calendar={calendar} layout={lodgingLayout} controls={controls} />
           <div className={styles.endAllDay} aria-hidden="true" />
           <CalendarTimeline
-            calendar={props}
+            calendar={calendar}
             layout={layout}
             dayLabels={dayLabels}
-            gestures={gestures}
-            menu={menu}
+            controls={controls}
           />
           <div className={styles.endTrack} aria-hidden="true" />
         </div>
       </div>
+      {!controls && selected ? (
+        <section className={styles.details} key={selected.id} data-calendar-details={selected.id}>
+          <div className="section-heading">
+            <h2>{itemTitle(selected, places, text)}</h2>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={text("closeDialog")}
+              onClick={onClearSelection}
+            >
+              <Icon icon={xIcon} aria-hidden="true" />
+            </button>
+          </div>
+          {selected.details.trim() ? <MarkdownPreview source={selected.details} /> : null}
+        </section>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+function EditableCalendar({ grid, editing }: { grid: GridProps; editing: CalendarEditing }) {
+  const { calendar, layout, scroller } = grid;
+  const { days, orderedItems, calendarStartHour, language, places, onSelect, selected } = calendar;
+  const text = createTripText(language);
+  const {
+    editor,
+    creationPanel,
+    onChangeItem,
+    onMoveNote,
+    onChangeLodging,
+    onChangeItems,
+    onDuplicateItem,
+    canReorderItem,
+    onReorderItem,
+    onDeleteItem,
+    onMakeFlexible,
+    onAddItem,
+  } = editing;
+  const gestures = useCalendarGestures({
+    scroller,
+    days,
+    orderedItems,
+    layout,
+    calendarStartHour,
+    selectedId: selected?.id ?? null,
+    onClearSelection: calendar.onClearSelection,
+    onChangeItem,
+    onChangeItems,
+    onChangeLodging,
+    onCloseMenu: () => menu.close(),
+    onLongPressItem: (segment, x, y) => menu.openItem(segment, x, y),
+  });
+  const { selectionBox, limitMessage, adjustItem } = gestures;
+  const menu = useCalendarMenu({
+    calendarStartHour,
+    creationPanel,
+    onAddItem,
+    dismissForMenu: gestures.dismissForMenu,
+  });
+
+  return (
+    <CalendarGrid {...grid} controls={{ gestures, menu, onMoveNote, onChangeLodging }}>
       {editor}
       {selectionBox ? (
         <div
@@ -203,12 +259,12 @@ export function Calendar(props: CalendarProps) {
           aria-hidden="true"
         />
       ) : null}
-      <CalendarDragPreview calendar={props} gestures={gestures} />
+      <CalendarDragPreview calendar={calendar} gestures={gestures} />
       <CalendarMenus
         menu={menu.state}
         language={language}
         commands={{
-          titleForItem: (item) => itemTitle(item, places),
+          titleForItem: (item) => itemTitle(item, places, text),
           canReorderItem,
           item: (segment, action) => {
             if (action === "duplicate") onDuplicateItem(segment.item);
@@ -234,6 +290,6 @@ export function Calendar(props: CalendarProps) {
           {text(limitMessage)}
         </p>
       ) : null}
-    </section>
+    </CalendarGrid>
   );
 }

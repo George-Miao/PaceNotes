@@ -177,7 +177,7 @@ test("guest can plan without a tripmate and choose one later", async ({ page }) 
     await join.getByRole("button", { name: "Later" }).click();
     const guest = page.getByRole("button", { name: "Guest", exact: true });
     await expect(guest).toBeVisible();
-    await expect(guest.locator("svg")).toBeVisible();
+    await expect(guest).toHaveText("Guest");
     await expect(join).toHaveCount(0);
 
     const title = page.getByLabel("Trip title", { exact: true });

@@ -1,5 +1,4 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
@@ -7,7 +6,6 @@ import { setTripSettings, validateTripSettings } from "~/features/collaboration/
 import { rebaseTripCurrency } from "~/features/expense/rebase.functions";
 import { financialFingerprint } from "~/features/expense/revision";
 import { saveUiLanguage } from "~/features/trip/browser-language";
-import { deleteTrip } from "~/features/trip/trip.functions";
 import type { PlannerSession, PlannerTrip } from "./usePlannerSession";
 import type { PlannerNavigation } from "./usePlannerView";
 
@@ -16,21 +14,14 @@ const TripSettingsDialog = lazy(() =>
     default: TripSettingsDialog,
   })),
 );
-const emphasizedTitleToken = "\uE000";
 
 export function useTripDialogs(
   { document, snapshot, canonicalSnapshot, paused, text }: PlannerTrip,
   { tripId, signedIn, title, uiLanguage, setUiLanguage }: PlannerSession["settings"],
   { currentDay, setNavigationDay, setActiveDay }: PlannerNavigation,
 ) {
-  const navigate = useNavigate();
   const [shareOpen, setShareOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [deleteText, setDeleteText] = useState("");
-  const [deleteBodyBeforeTitle, deleteBodyAfterTitle] = text("deleteTripBody", {
-    title: emphasizedTitleToken,
-  }).split(emphasizedTitleToken);
 
   const share = async () => {
     const firstShare = localStorage.getItem(`pacenotes-shared-${tripId}`) !== "true";
@@ -48,14 +39,14 @@ export function useTripDialogs(
   return {
     controls: {
       share,
-      openDelete: () => setDeleteOpen(true),
       openSettings: () => setSettingsOpen(true),
     },
     settingsDialog: settingsOpen ? (
       <Suspense fallback={null}>
         <TripSettingsDialog
           snapshot={canonicalSnapshot}
-          publicViewTripId={signedIn ? tripId : null}
+          title={title}
+          signedIn={signedIn}
           paused={paused}
           settings={{
             startDate: snapshot.startDate,
@@ -95,64 +86,23 @@ export function useTripDialogs(
         />
       </Suspense>
     ) : null,
-    confirmations: (
-      <>
-        {shareOpen ? (
-          <Modal
-            title={text(signedIn ? "share" : "shareTitle")}
-            onClose={() => setShareOpen(false)}
-          >
-            <p>{text(signedIn ? "webEditors" : "shareBody")}</p>
-            <div className={modalStyles.actions}>
-              <Dialog.Close className="ghost-button">{text("cancel")}</Dialog.Close>
-              <Dialog.Close className="primary-button" onClick={confirmShare}>
-                {text("copyLink")}
-              </Dialog.Close>
-            </div>
-          </Modal>
-        ) : null}
-        {deleteOpen ? (
-          <Modal
-            title={text("deleteTripTitle")}
-            onClose={() => {
-              setDeleteOpen(false);
-              setDeleteText("");
-            }}
-          >
-            <p>
-              {deleteBodyBeforeTitle}
-              <strong>{title}</strong>
-              {deleteBodyAfterTitle}
-            </p>
-            <input
-              value={deleteText}
-              onChange={(event) => setDeleteText(event.target.value)}
-              aria-label={text("tripTitleConfirmation")}
-            />
-            <div className={modalStyles.actions}>
-              <Dialog.Close className="ghost-button">{text("cancel")}</Dialog.Close>
-              <button
-                type="button"
-                className="danger-button"
-                disabled={deleteText !== title}
-                onClick={async () => {
-                  await deleteTrip({ data: { id: tripId } });
-                  await navigate({ to: "/" });
-                }}
-              >
-                {text("deleteTrip")}
-              </button>
-            </div>
-          </Modal>
-        ) : null}
-      </>
-    ),
+    shareDialog: shareOpen ? (
+      <Modal title={text(signedIn ? "share" : "shareTitle")} onClose={() => setShareOpen(false)}>
+        <p>{text(signedIn ? "webEditors" : "shareBody")}</p>
+        <div className={modalStyles.actions}>
+          <Dialog.Close className="ghost-button">{text("cancel")}</Dialog.Close>
+          <Dialog.Close className="primary-button" onClick={confirmShare}>
+            {text("copyLink")}
+          </Dialog.Close>
+        </div>
+      </Modal>
+    ) : null,
   };
 }
 
 export type TripDialogControls = ReturnType<typeof useTripDialogs>["controls"];
 
-async function copyOrShare(title: string): Promise<void> {
+export async function copyOrShare(title: string): Promise<void> {
   if (navigator.share) {
     try {
       await navigator.share({ title, url: location.href });

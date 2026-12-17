@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { createTripText } from "~/features/trip/language";
 import type { TripLanguage } from "~/features/trip/model";
 import { type GooglePlaceView, resolvePlannerPlaces } from "./google";
 import { useGoogleTripId } from "./use-google-trip-id";
@@ -8,7 +7,7 @@ const emptyPlaces = new Map<string, GooglePlaceView>();
 type PlaceViews = {
   language: TripLanguage;
   places: ReadonlyMap<string, GooglePlaceView>;
-  error: string | null;
+  error: boolean;
 };
 
 export function useGooglePlaceViews(
@@ -16,7 +15,7 @@ export function useGooglePlaceViews(
   language: TripLanguage,
 ): {
   places: ReadonlyMap<string, GooglePlaceView>;
-  error: string | null;
+  error: boolean;
 } {
   const [views, setViews] = useState<PlaceViews>();
   const tripId = useGoogleTripId();
@@ -38,9 +37,7 @@ export function useGooglePlaceViews(
       for (const result of settled) {
         if (result.status === "fulfilled") places.set(result.value.placeId, result.value);
       }
-      const error = settled.some((result) => result.status === "rejected")
-        ? createTripText(language)("somePlacesUnavailable")
-        : null;
+      const error = settled.some((result) => result.status === "rejected");
       setViews({ language, places, error });
     };
     void load();
@@ -49,5 +46,5 @@ export function useGooglePlaceViews(
     };
   }, [placeIdKey, language, tripId]);
 
-  return placeIdKey && views?.language === language ? views : { places: emptyPlaces, error: null };
+  return placeIdKey && views?.language === language ? views : { places: emptyPlaces, error: false };
 }

@@ -1,5 +1,6 @@
 @layer modules {
   .planner {
+    --nav-slot: 2.625rem;
     --panel-width: 44%;
     --sheet-height: 48dvh;
     display: grid;
@@ -10,7 +11,6 @@
     background: var(--surface);
   }
   .planner-header {
-    --nav-slot: 2.625rem;
     --nav-gap: clamp(var(--space-6), 10vw - 6rem, 3rem);
     --separator-width: calc(2 * var(--space-1) + var(--line));
     display: grid;
@@ -26,68 +26,108 @@
     min-width: 0;
     align-items: center;
   }
+  .planner-header-title h1 {
+    min-width: 0;
+    margin: 0;
+    padding-inline: 0.375rem;
+    overflow: hidden;
+    font-size: 0.875rem;
+    font-weight: 750;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .planner-header-title input:not(:focus) {
     text-overflow: ellipsis;
+  }
+  .planner-header[data-read-only] .planner-header-title {
+    container-type: inline-size;
+  }
+  .planner-read-only {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-m);
+    color: var(--muted);
+    background: var(--muted-surface);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .planner-read-only svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+  @container (width < 16rem) {
+    .planner-read-only {
+      padding-inline: var(--space-1);
+    }
+    .planner-read-only span {
+      position: absolute;
+      width: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
   .planner-header-actions {
     display: flex;
     grid-column: -2;
     justify-self: end;
     align-items: center;
-    gap: 0.125rem;
+    gap: var(--space-1);
+  }
+  .planner-header-actions .secondary-button {
+    margin-inline: var(--space-1);
+    border-color: transparent;
+    border-radius: var(--radius-m);
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+  }
+  .planner-header-actions .secondary-button:hover {
+    background: var(--hover-surface);
   }
   .planner-header-inline-actions {
     display: flex;
-    min-width: 0;
     align-items: center;
     gap: var(--space-1);
+    margin-inline-start: var(--space-1);
   }
-  .planner-header .brand,
-  .planner-header .planner-share-button {
+  .planner-header .brand {
     flex: none;
     width: var(--nav-slot);
     justify-content: center;
+  }
+  .planner-header:not([data-read-only]) .planner-share-button {
+    margin-inline-end: max(0px, var(--nav-slot) / 2 - 1rem);
   }
   .planner-header .brand-mark {
     width: 1.5rem;
     height: 1.5rem;
   }
-  .planner-header-more-trigger svg,
-  .planner-share-button svg,
+  :where(.planner-header[data-read-only]) .icon-button svg,
   .planner-view-tools svg,
   .places-tab svg {
     width: 1.125rem;
     height: 1.125rem;
   }
-  .sync-state {
-    display: inline-flex;
-    min-width: 0;
-    align-items: center;
-    gap: var(--space-1);
+  .sync-notice {
     color: var(--muted);
     font-size: 0.6875rem;
     white-space: nowrap;
   }
-  .sync-state-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sync-state i {
-    width: 0.375rem;
-    flex: none;
-    height: 0.375rem;
+  .sync-state {
+    width: 0.4375rem;
+    height: 0.4375rem;
     border-radius: 50%;
-    background: currentColor;
-  }
-  .sync-state.state-synced {
-    color: var(--success);
+    background: var(--success);
   }
   .sync-state.state-connecting {
-    color: var(--warning);
+    background: var(--warning);
   }
   .sync-state.state-offline {
-    color: var(--danger);
+    background: var(--danger);
   }
   .presence-stack {
     display: flex;
@@ -108,21 +148,34 @@
     font-weight: 800;
   }
   .presence-stack > button {
+    position: relative;
     z-index: 1;
+  }
+  .presence-stack > button:not(.guest-presence) .sync-state {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    box-shadow: 0 0 0 2px var(--raised);
   }
   .presence-stack > button:hover {
     border-color: var(--border-strong);
   }
   .presence-stack > .guest-presence {
+    display: inline-flex;
+    width: auto;
+    height: 2rem;
+    align-items: center;
+    gap: 0.375rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-m);
     color: var(--muted);
     background: var(--muted-surface);
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
   }
   .presence-stack > .guest-presence:hover {
     background: var(--hover-surface);
-  }
-  .guest-presence svg {
-    width: 1rem;
-    height: 1rem;
   }
 
   .planner-tabs {
@@ -133,17 +186,20 @@
   .planner-header > :not(.planner-header-title, .planner-tabs, .planner-header-actions) {
     grid-column: 1 / -1;
   }
-  .planner-view-tools {
+  .planner-view-tools,
+  .planner-source-tabs {
     display: flex;
     align-items: center;
   }
   .planner-view-separator,
+  .planner-header-inline-actions::after,
   .planner-view-tools::after {
     height: 1.5rem;
     flex: none;
     margin-inline: var(--space-1);
     border-inline-start: var(--line) solid var(--border);
   }
+  .planner-header-inline-actions::after,
   .planner-view-tools::after {
     content: "";
   }
@@ -204,16 +260,25 @@
     transform: scaleX(-1);
   }
   @media (width > 48rem) {
+    .planner-header[data-read-only] {
+      --tool-count: 3;
+      --title-space: 16rem;
+    }
     .date-strip {
       /* Match the wider side, keep a gap on both sides, then fit whole dates. */
-      --side: calc(max(10rem, var(--actions-width, 22rem)) + var(--nav-gap) + var(--space-2));
-      --tools: calc(4 * var(--nav-slot) + 2 * var(--separator-width));
+      --side: calc(
+        max(var(--title-space, 10rem), var(--actions-width, 22rem)) +
+        var(--nav-gap) +
+        var(--space-2)
+      );
+      --tools: calc(var(--tool-count, 4) * var(--nav-slot) + 2 * var(--separator-width));
       --available: calc(100vw - 2 * var(--side) - var(--tools));
-      max-width: max(4 * var(--nav-slot), round(down, var(--available), var(--nav-slot)));
+      max-width: max(3 * var(--nav-slot), round(down, var(--available), var(--nav-slot)));
     }
   }
   .date-tabs button,
-  .planner-view-tools button {
+  .planner-view-tools button,
+  .planner-source-tabs button {
     display: grid;
     flex: none;
     width: calc(var(--nav-slot) - var(--space-1));
@@ -244,7 +309,8 @@
     outline-offset: -2px;
   }
   .date-tabs button:hover:not(.active),
-  .planner-view-tools button:hover:not(:disabled, [aria-pressed="true"]) {
+  .planner-view-tools button:hover:not(:disabled, [aria-pressed="true"]),
+  .planner-source-tabs button:hover:not([aria-selected="true"]) {
     color: var(--ink);
     background: var(--hover-surface);
   }

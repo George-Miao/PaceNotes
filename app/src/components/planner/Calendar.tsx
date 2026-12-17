@@ -1,4 +1,6 @@
 import { lazy, type ReactNode, Suspense } from "react";
+import type { ItemChange } from "~/components/calendar/calendar-item-gestures";
+import type { CalendarEditing } from "~/components/calendar/Grid";
 import {
   addTripItem,
   applyCalendarItemChange,
@@ -11,51 +13,33 @@ import { useUiLanguage } from "~/features/trip/language";
 import type { Lodging, TripItem } from "~/features/trip/model";
 import type { PlannerCreation } from "./creation";
 import type { PlannerEditor } from "./editor";
-import type { PlannerAlternatives } from "./usePlannerAlternatives";
-import type { PlannerData } from "./usePlannerData";
+import type { PlanAlternatives } from "./usePlannerAlternatives";
+import type { PlanData, PlannerPlan } from "./usePlannerData";
 import type { PlannerSchedule } from "./usePlannerSchedule";
 import type { PlannerTrip } from "./usePlannerSession";
-import type { PlannerNavigation } from "./usePlannerView";
+import type { PlannerNavigation, PlannerSelection } from "./usePlannerView";
 
 const Calendar = lazy(() =>
   import("~/components/calendar/Grid").then(({ Calendar }) => ({ default: Calendar })),
 );
 
-type CalendarChange = {
-  item: TripItem;
-  dayId: string;
-  startTime: string | null;
-  durationMinutes: number;
-  orderBeforeId?: string | null;
-  extendThrough?: string;
-};
-
-export function PlannerCalendar({
-  trip,
-  data,
-  navigation,
-  editor,
-  additions,
-  renderSelectors,
-  timing,
-}: {
+type Editing = {
   trip: PlannerTrip;
-  data: PlannerData;
-  navigation: Pick<PlannerNavigation, "calendarFocusRequest" | "selectCalendarDay">;
   editor: PlannerEditor;
   additions: PlannerCreation;
-  renderSelectors: PlannerAlternatives["renderSelectors"];
   timing: Pick<PlannerSchedule, "schedule" | "moveVisible">;
-}) {
-  const uiLanguage = useUiLanguage();
-  const { document, snapshot, displayed, choices, owners, readDisplayed } = trip;
-  const { dayPlans, orderedItems, routeLegs, placeViews } = data;
-  const { calendarFocusRequest, selectCalendarDay } = navigation;
-  const { selectedId, selectItem, dismissEditor, renderEditor, removeItem } = editor;
+};
+
+function calendarEditing(
+  { trip, editor, additions, timing }: Editing,
+  dayPlans: PlanData["dayPlans"],
+  selectCalendarDay: PlannerNavigation["selectCalendarDay"],
+): CalendarEditing {
+  const { document, snapshot, displayed, owners, readDisplayed } = trip;
   const { creation, renderCreationSearch, addCalendarItem } = additions;
   const { schedule, moveVisible } = timing;
 
-  const changeCalendarItems = (changes: readonly CalendarChange[]) => {
+  const changeCalendarItems = (changes: readonly ItemChange[]) => {
     let working = snapshot;
     const mutations: CalendarItemChange[] = [];
     // A group gesture writes once, only after every new local time is valid.
@@ -88,7 +72,6 @@ export function PlannerCalendar({
     };
     return prepareNext();
   };
-  const changeCalendarItem = (change: CalendarChange) => changeCalendarItems([change]);
   const makeCalendarItemFlexible = (item: TripItem) => {
     applyCalendarItemChange(
       document,
@@ -165,6 +148,42 @@ export function PlannerCalendar({
   const moveCalendarItem = (item: TripItem, delta: -1 | 1) =>
     moveVisible(item.id, delta, calendarItemsFor(item));
 
+  return {
+    editor: editor.panels.map(({ panel }) => panel),
+    creationPanel: creation?.anchor === "day" ? renderCreationSearch() : null,
+    onChangeItems: changeCalendarItems,
+    onChangeItem: (change) => changeCalendarItems([change]),
+    onMoveNote: moveCalendarNote,
+    canReorderItem: canMoveCalendarItem,
+    onReorderItem: moveCalendarItem,
+    onDuplicateItem: duplicateCalendarItem,
+    onMakeFlexible: makeCalendarItemFlexible,
+    onDeleteItem: editor.removeItem,
+    onAddItem: addCalendarItem,
+    onChangeLodging: changeCalendarLodging,
+  };
+}
+
+export function PlannerCalendar({
+  trip,
+  data,
+  navigation,
+  editing,
+  selection,
+  renderSelectors,
+}: {
+  trip: PlannerPlan;
+  data: PlanData;
+  navigation: Pick<PlannerNavigation, "calendarFocusRequest" | "selectCalendarDay">;
+  editing: Editing | null;
+  selection: Pick<PlannerSelection, "selectedId" | "selectItem" | "closeEditor">;
+  renderSelectors: PlanAlternatives["renderSelectors"];
+}) {
+  const uiLanguage = useUiLanguage();
+  const { snapshot, displayed, choices, owners } = trip;
+  const { dayPlans, orderedItems, routeLegs, placeViews } = data;
+  const { calendarFocusRequest, selectCalendarDay } = navigation;
+  const { selectedId, selectItem, closeEditor } = selection;
   const calendarSelectors = new Map<string, ReactNode>();
   if (choices.length) {
     const byDay = new Map<string, TripChoice[]>();
@@ -189,10 +208,9 @@ export function PlannerCalendar({
         places={placeViews}
         language={uiLanguage}
         calendarStartHour={snapshot.calendarStartHour}
-        editor={renderEditor()}
-        creationPanel={creation?.anchor === "day" ? renderCreationSearch() : null}
+        editing={editing ? calendarEditing(editing, dayPlans, selectCalendarDay) : null}
         focusRequest={calendarFocusRequest}
-        selectedId={selectedId}
+        selected={selectedId ? (snapshot.items[selectedId] ?? null) : null}
         onSelect={(item, dayId) =>
           selectItem(
             item.id,
@@ -200,17 +218,7 @@ export function PlannerCalendar({
             item.type === "lodging" && dayId ? "start" : null,
           )
         }
-        onClearSelection={dismissEditor}
-        onChangeItems={changeCalendarItems}
-        onChangeItem={changeCalendarItem}
-        onMoveNote={moveCalendarNote}
-        canReorderItem={canMoveCalendarItem}
-        onReorderItem={moveCalendarItem}
-        onDuplicateItem={duplicateCalendarItem}
-        onMakeFlexible={makeCalendarItemFlexible}
-        onDeleteItem={removeItem}
-        onAddItem={addCalendarItem}
-        onChangeLodging={changeCalendarLodging}
+        onClearSelection={editing ? editing.editor.dismissEditor : closeEditor}
       />
     </Suspense>
   );

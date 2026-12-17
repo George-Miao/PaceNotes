@@ -198,15 +198,16 @@ test("credentials protect external reads, expire on revocation, and never replac
             idempotencyKey: randomUUID(),
             item: {
               id: day === "14" ? lastStopId : randomUUID(),
-              type: "note",
+              type: day === "03" ? "reservation" : "note",
               title: `Itinerary day ${day}`,
               dayId: `2027-05-${day}`,
-              startTime: null,
-              durationMinutes: 0,
-              details: "",
+              startTime: day === "03" ? "10:00" : null,
+              durationMinutes: day === "03" ? 60 : 0,
+              details: day === "03" ? "Museum visit\n\nMeet at the **east entrance**." : "",
               place: null,
               transport: null,
-              reservation: null,
+              reservation:
+                day === "03" ? { provider: "Private booking", confirmation: "PRIVATE-42" } : null,
               lodging: null,
               travelMode: "WALKING",
             },
@@ -395,7 +396,12 @@ test("credentials protect external reads, expire on revocation, and never replac
     try {
       await guest.route("https://maps.googleapis.com/**", (route) => route.abort());
       const visitor = await guest.newPage();
-      await visitor.goto(tripUrl);
+      const syncRequests: string[] = [];
+      visitor.on("websocket", (socket) => {
+        const { pathname } = new URL(socket.url());
+        if (pathname === "/sync") syncRequests.push(pathname);
+      });
+      await visitor.goto(`${tripUrl}?view=expenses`);
       await expect(
         visitor.getByRole("link", { name: "Sign in", exact: true }).first(),
       ).toBeVisible();
@@ -416,6 +422,42 @@ test("credentials protect external reads, expire on revocation, and never replac
         (await http.get(filePath, { headers: { Authorization: `Bearer ${key}` } })).status(),
       ).toBe(401);
       expect((await http.get("/mcp")).status()).toBe(401);
+
+      const header = visitor.locator(".planner-header");
+      await expect(header.getByRole("button", { name: "Expenses" })).toHaveCount(0);
+      await expect(header.getByRole("button", { name: "Trip settings" })).toHaveCount(0);
+      await expect(header.getByRole("textbox")).toHaveCount(0);
+      await expect(visitor.locator(".map-panel")).toBeVisible();
+      await expect(
+        visitor.locator(
+          ".entry-actions, [data-rfd-draggable-id], [data-place-trigger], .leg-mode, .status-pill",
+        ),
+      ).toHaveCount(0);
+      const booking = visitor
+        .locator(".itinerary-entry")
+        .getByRole("button", { name: "Itinerary day 03", exact: true });
+      await booking.click();
+      await expect(visitor.locator(".markdown-preview strong")).toHaveText("east entrance");
+      await expect(visitor.locator(".item-editor")).toHaveCount(0);
+      await booking.click();
+      await expect(visitor.locator(".markdown-preview")).toHaveCount(0);
+      await header.getByRole("button", { name: "Calendar", exact: true }).click();
+      const calendar = visitor.getByRole("region", { name: "Trip calendar" });
+      await expect(calendar).toBeVisible();
+      await expect(calendar.locator('[draggable="true"]')).toHaveCount(0);
+      await expect(
+        calendar.getByRole("button", { name: /^Add (lodging|calendar item)/ }),
+      ).toHaveCount(0);
+      const block = calendar
+        .locator("[data-calendar-item-id]")
+        .filter({ hasText: "Itinerary day 03" });
+      await expect(block.getByRole("button")).toHaveCount(1);
+      await block.getByRole("button").click();
+      await expect(calendar.locator("[data-calendar-details] strong")).toHaveText("east entrance");
+      await expect(calendar.getByRole("textbox")).toHaveCount(0);
+      await expect(visitor.locator("body")).not.toContainText("PRIVATE-42");
+      await expect(visitor.locator("body")).not.toContainText("Private booking");
+      await header.getByRole("button", { name: "Itinerary", exact: true }).click();
 
       const lastStop = visitor.getByText("Itinerary day 14", { exact: true });
       await expect(lastStop).toBeVisible();
@@ -490,6 +532,7 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
       expect((await http.get(image)).status()).toBe(404);
+      expect(syncRequests).toEqual([]);
     } finally {
       await guest.close();
     }

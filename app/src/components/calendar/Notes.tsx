@@ -10,10 +10,12 @@ export function NoteStack({
   notes,
   onSelect,
   owners,
+  draggable,
 }: {
   notes: readonly TripItem[];
   owners: ReadonlyMap<string, string>;
   onSelect: (item: TripItem) => void;
+  draggable: boolean;
 }) {
   if (notes.length === 0) return null;
   return (
@@ -23,7 +25,7 @@ export function NoteStack({
         return (
           <button
             type="button"
-            draggable
+            draggable={draggable || undefined}
             key={note.id}
             {...mapEntry(note)}
             aria-label={note.title}
@@ -33,8 +35,10 @@ export function NoteStack({
               event.stopPropagation();
               onSelect(note);
             }}
-            onDragStart={(event) =>
-              event.dataTransfer.setData("application/x-pacenotes-note", note.id)
+            onDragStart={
+              draggable
+                ? (event) => event.dataTransfer.setData("application/x-pacenotes-note", note.id)
+                : undefined
             }
           >
             <Icon icon={stickyNoteIcon} />
@@ -48,13 +52,18 @@ export function NoteStack({
   );
 }
 
-export function dropNote(
-  event: DragEvent,
+export function noteDropTarget(
   dayId: string,
   afterItemId: string | null,
-  onMove: (noteId: string, dayId: string, afterItemId: string | null) => void,
+  onMove?: (noteId: string, dayId: string, afterItemId: string | null) => void,
 ) {
-  event.preventDefault();
-  const noteId = event.dataTransfer.getData("application/x-pacenotes-note");
-  if (noteId) onMove(noteId, dayId, afterItemId);
+  if (!onMove) return;
+  return {
+    onDragOver: (event: DragEvent) => event.preventDefault(),
+    onDrop: (event: DragEvent) => {
+      event.preventDefault();
+      const noteId = event.dataTransfer.getData("application/x-pacenotes-note");
+      if (noteId) onMove(noteId, dayId, afterItemId);
+    },
+  };
 }
