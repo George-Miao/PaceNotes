@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type postgres from "postgres";
+import { z } from "zod";
 import { sql } from "../../db/client";
 import { type AuthConfig, authConfig } from "./config.server";
 
@@ -13,12 +14,14 @@ export type PublicClient = {
   redirect_uris: string[];
   allows_refresh: boolean;
 };
-export type GrantEntry = {
-  id: string;
-  name: string;
-  redirect_uri: string | null;
-  expiresAt: number;
-};
+const grantEntry = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  redirect_uri: z.url().nullable(),
+  expiresAt: z.number(),
+  active: z.boolean(),
+});
+export type GrantEntry = z.infer<typeof grantEntry>;
 
 const tokenPattern =
   /^pn_(key|access|refresh|code)_([a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12})\.[A-Za-z\d_-]{43}$/;
@@ -59,7 +62,7 @@ export async function getClient(id: string): Promise<PublicClient | null> {
   return client ?? null;
 }
 
-async function lockAdmittedAccount(
+export async function lockAdmittedAccount(
   tx: Tx,
   account: string,
   authority: Authority,
@@ -185,12 +188,18 @@ export async function createKey(
   });
 }
 
-export async function listGrants(account: string, authority: Authority): Promise<GrantEntry[]> {
-  return sql<GrantEntry[]>`SELECT g.id, g.name, c.redirect_uri,
-      floor(extract(epoch FROM g.expires_at) * 1000)::double precision AS "expiresAt"
+export async function listGrants(
+  account: string,
+  authority: Authority,
+  db: postgres.ISql = sql,
+): Promise<GrantEntry[]> {
+  const rows = await db`SELECT g.id, g.name, c.redirect_uri,
+      floor(extract(epoch FROM g.expires_at) * 1000)::double precision AS "expiresAt",
+      g.expires_at > now() AS active
     FROM auth_external_grants g
     LEFT JOIN auth_oauth_codes c ON c.grant_id = g.id
     WHERE g.account_id = ${account} AND g.resource = ${authority.origin} ORDER BY g.created_at DESC, g.id`;
+  return rows.map((row) => grantEntry.parse(row));
 }
 
 export async function revokeGrant(

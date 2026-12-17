@@ -1,6 +1,27 @@
 import type { Messages } from "./en";
 
 export const de: Messages = {
+  grantGohan: "Gohan",
+  grantGohanConnect: "Gohan verbinden",
+  grantGohanReplace: "Verbindung ersetzen",
+  grantGohanConnected: "Verbunden als:",
+  grantGohanAuthor: "Gohan-Konto:",
+  grantGohanReplaces: "Ersetzt:",
+  grantGohanTelegram: "Mit Telegram anmelden",
+  grantGohanSettings: "Gohan-Einstellungen öffnen",
+  grantGohanToken: "Gohan-Token",
+  grantGohanVerify: "Identität prüfen",
+  grantGohanDisconnect: "Verbindung trennen",
+  grantGohanResume: "Diese API-Schlüssel und Apps verwenden dann dieses Gohan-Konto:",
+  grantGohanNoAccess: "Du hast keine aktiven API-Schlüssel oder autorisierten Apps.",
+  grantGohanScope:
+    "Solange Gohan verbunden ist, können alle API-Schlüssel und autorisierten Apps private Bewertungen und Fotos ansehen, deine Wunschliste bearbeiten und in deinem Namen Restaurants hinzufügen.",
+  grantGohanExpired:
+    "Ungültiges oder abgelaufenes Gohan-Token. Erstelle in den Gohan-Einstellungen ein neues.",
+  grantGohanStale:
+    "Die Bestätigung ist abgelaufen oder der Zugriff wurde geändert. Prüfe das Token erneut.",
+  grantGohanFailed:
+    "Die Änderung konnte nicht bestätigt werden. Lade die Seite neu und versuche es erneut.",
   grantAccount: "Konto",
   grantApiKey: "API-Schlüssel",
   grantConsent: "Anwendung autorisieren",
@@ -13,8 +34,6 @@ export const de: Messages = {
   grantCredentials: "API-Schlüssel und verbundene Anwendungen",
   grantExistingKeys: "Vorhandene API-Schlüssel",
   grantNoKeys: "Noch keine API-Schlüssel.",
-  grantKeyScope:
-    "Dieser Schlüssel kann Reisen erstellen und jede Reise bearbeiten, deren Link er kennt.",
   grantNewKey: "API-Schlüssel erstellen",
   grantName: "Schlüsselname",
   grantDays: "Gültigkeit (Tage)",
@@ -57,7 +76,18 @@ export const de: Messages = {
   webSignInTrip: "Melde dich an, um diese Reise zu öffnen.",
   webEditors: "Wer angemeldet ist und den Link hat, kann die Reise bearbeiten oder löschen.",
   webPublicItinerary: "Öffentlicher Reiseplan",
-  webReadOnly: "Reiseplan (nur lesen)",
+  gohanErrorDisabled: "Gohan ist nicht aktiviert.",
+  gohanErrorConnect: "Verbinde dein Gohan-Konto, um fortzufahren.",
+  gohanErrorForbidden: "Dein Konto hat keinen Zugriff auf Gohan.",
+  gohanErrorUnavailable: "Gohan ist nicht verfügbar. Versuche es später erneut.",
+  gohanErrorQuota: "Das Anfragelimit von Gohan ist erreicht. Versuche es später erneut.",
+  gohanErrorInvalid: "Gohan konnte diese Daten nicht annehmen.",
+  gohanErrorConflict:
+    "Der Eintrag oder die Anfrage hat sich geändert. Aktualisiere zuerst die Ansicht.",
+  gohanErrorUncertain:
+    "Die Änderung konnte nicht bestätigt werden. Prüfe zuerst Gohan, bevor du es erneut versuchst.",
+  gohanErrorMissing: "Dieses Restaurant ist nicht mehr auf Gohan.",
+  webReadOnly: "Nur lesen",
   webAccountPrivacy:
     "Für die Anmeldung speichert dieser Server deinen Identitätsanbieter und deine Kontokennung. Dein Browser erhält ein Sitzungscookie. API-Schlüssel und App-Freigaben gehören zu deinem Konto, nicht zu einer Reise.",
   webPrivateSharing:

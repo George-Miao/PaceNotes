@@ -1,6 +1,26 @@
 import type { Messages } from "./en";
 
 export const es: Messages = {
+  grantGohan: "Gohan",
+  grantGohanConnect: "Conectar Gohan",
+  grantGohanReplace: "Sustituir la conexión",
+  grantGohanConnected: "Conexión activa como:",
+  grantGohanAuthor: "Cuenta de Gohan:",
+  grantGohanReplaces: "Sustituye a:",
+  grantGohanTelegram: "Iniciar sesión con Telegram",
+  grantGohanSettings: "Abrir ajustes de Gohan",
+  grantGohanToken: "Token de Gohan",
+  grantGohanVerify: "Verificar identidad",
+  grantGohanDisconnect: "Desconectar",
+  grantGohanResume: "Estas claves de API y aplicaciones usarán esta cuenta de Gohan:",
+  grantGohanNoAccess: "No tienes claves de API activas ni aplicaciones autorizadas.",
+  grantGohanScope:
+    "Mientras Gohan esté conectado, todas las claves de API y aplicaciones autorizadas podrán ver reseñas y fotos privadas, editar tu lista de deseos y añadir restaurantes en tu nombre.",
+  grantGohanExpired:
+    "El token de Gohan no es válido o ha caducado. Crea otro en los ajustes de Gohan.",
+  grantGohanStale:
+    "La confirmación ha caducado o el acceso ha cambiado. Vuelve a verificar el token.",
+  grantGohanFailed: "No se pudo confirmar el cambio. Actualiza la página y vuelve a intentarlo.",
   grantAccount: "Cuenta",
   grantApiKey: "Clave de API",
   grantConsent: "Autorizar una aplicación",
@@ -13,8 +33,6 @@ export const es: Messages = {
   grantCredentials: "Claves de API y aplicaciones conectadas",
   grantExistingKeys: "Claves de API existentes",
   grantNoKeys: "Aún no hay claves de API.",
-  grantKeyScope:
-    "Esta clave permite crear viajes y editar cualquier viaje del que se tenga el enlace.",
   grantNewKey: "Crear una clave de API",
   grantName: "Nombre de la clave",
   grantDays: "Validez (días)",
@@ -58,7 +76,17 @@ export const es: Messages = {
   webEditors:
     "Cualquier persona que haya iniciado sesión y tenga el enlace puede editar o eliminar el viaje.",
   webPublicItinerary: "Itinerario público",
-  webReadOnly: "Itinerario de solo lectura",
+  gohanErrorDisabled: "Gohan no está habilitado.",
+  gohanErrorConnect: "Conecta tu cuenta de Gohan para continuar.",
+  gohanErrorForbidden: "Tu cuenta no tiene acceso a Gohan.",
+  gohanErrorUnavailable: "Gohan no está disponible. Inténtalo más tarde.",
+  gohanErrorQuota: "Se alcanzó el límite de solicitudes de Gohan. Inténtalo más tarde.",
+  gohanErrorInvalid: "Gohan no pudo aceptar estos datos.",
+  gohanErrorConflict: "La ficha o la solicitud ha cambiado. Actualiza antes de continuar.",
+  gohanErrorUncertain:
+    "No se pudo confirmar el cambio. Comprueba Gohan antes de volver a intentarlo.",
+  gohanErrorMissing: "Este restaurante ya no está en Gohan.",
+  webReadOnly: "Solo lectura",
   webAccountPrivacy:
     "Para iniciar sesión, este servidor guarda el proveedor de identidad y el identificador de tu cuenta. El navegador recibe una cookie de sesión. Las claves de API y los permisos de aplicaciones pertenecen a tu cuenta, no a un viaje.",
   webPrivateSharing:

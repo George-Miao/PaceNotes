@@ -14,7 +14,7 @@ import {
 } from "./grants.server";
 import { getSession } from "./session.server";
 
-const responseHeaders = {
+export const responseHeaders = {
   "Cache-Control": "no-store",
   Pragma: "no-cache",
   "Referrer-Policy": "no-referrer",
@@ -75,7 +75,7 @@ export async function grantResponse(
 function redirect(location: string): Response {
   return new Response(null, { status: 303, headers: { ...responseHeaders, Location: location } });
 }
-function unavailable(): Response {
+export function unavailable(): Response {
   return new Response(null, { status: 404, headers: responseHeaders });
 }
 function publicMethod(request: Request, allowed: "GET" | "POST"): Response | null {
@@ -167,7 +167,7 @@ function uniqueFields(text: string): URLSearchParams | null {
   }
   return params;
 }
-async function form(request: Request): Promise<URLSearchParams | null> {
+export async function form(request: Request): Promise<URLSearchParams | null> {
   const body = await boundedBody(request, "application/x-www-form-urlencoded");
   return body === null ? null : uniqueFields(body);
 }
@@ -222,7 +222,7 @@ export async function register(request: Request, address: string): Promise<Respo
   );
 }
 
-function webGuard(request: Request, origin: string): Response | null {
+export function webGuard(request: Request, origin: string): Response | null {
   if (request.method !== "POST" && request.method !== "GET") {
     return new Response(null, { status: 405, headers: { ...responseHeaders, Allow: "GET, POST" } });
   }
@@ -231,7 +231,7 @@ function webGuard(request: Request, origin: string): Response | null {
   if (request.headers.has("authorization")) return rejectionPage(request, 401);
   return null;
 }
-function login(request: Request, path: string): Response {
+export function login(request: Request, path: string): Response {
   return request.method === "POST"
     ? rejectionPage(request, 401)
     : redirect(`/auth/login?${new URLSearchParams({ returnTo: path })}`);
@@ -293,9 +293,10 @@ export async function authorize(request: Request): Promise<Response> {
   const session = await getSession(request.headers);
   if (!session) return login(request, path);
   if (request.method === "GET") return consentPage(request, path, client.name, uri);
-  const decision = (await form(request))?.get("decision");
-  if (decision === "deny") return reject("access_denied");
-  if (decision !== "allow") return reject("invalid_request");
+  const submitted = await form(request);
+  if (submitted?.get("decision") === "deny") return reject("access_denied");
+  if (submitted?.get("decision") !== "allow" || submitted.size !== 1)
+    return reject("invalid_request");
   const code = await approveClient(session.id, client, uri, challenge, config);
   return code ? authorizationResult(uri, state, config.origin, { code }) : reject("access_denied");
 }
@@ -337,6 +338,17 @@ export async function token(request: Request): Promise<Response> {
   return pair ? Response.json(pair, { headers: publicHeaders }) : failure("invalid_grant");
 }
 
+const newKey = z.strictObject({
+  action: z.literal("create"),
+  name,
+  days: z
+    .string()
+    .regex(/^\d{1,3}$/)
+    .transform(Number)
+    .pipe(z.int().min(1).max(365))
+    .default(90),
+});
+
 export async function account(request: Request): Promise<Response> {
   const config = authConfig();
   if (!config) return unavailable();
@@ -351,12 +363,9 @@ export async function account(request: Request): Promise<Response> {
     if (request.headers.get("X-PaceNotes-Action") !== "keys") return rejectionPage(request, 400);
     const fields = await form(request);
     if (fields?.get("action") === "create" && enabled) {
-      const label = name.safeParse(fields.get("name"));
-      const input = fields.get("days") ?? "90";
-      const days = Number(input);
-      if (!label.success || !/^\d{1,3}$/.test(input) || days < 1 || days > 365)
-        return rejectionPage(request, 400, "grantInvalidKey");
-      issued = await createKey(session.id, label.data, days, config);
+      const key = newKey.safeParse(Object.fromEntries(fields));
+      if (!key.success) return rejectionPage(request, 400, "grantInvalidKey");
+      issued = await createKey(session.id, key.data.name, key.data.days, config);
       if (!issued) return rejectionPage(request, 403);
     } else if (fields?.get("action") === "revoke") {
       const selected = id.safeParse(fields.get("id"));

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { gohanAccount } from "./gohan.server";
 import {
   account,
   authorizationMetadata,
@@ -22,6 +23,8 @@ vi.mock("../../db/client", () => ({
 beforeEach(() => {
   config.mockReturnValue({ origin, admissionPolicy: "test" });
   vi.stubEnv("PACENOTES_EXTERNAL_ENABLED", "true");
+  vi.stubEnv("PACENOTES_GOHAN_URL", "https://gohan.example");
+  vi.stubEnv("PACENOTES_GOHAN_ENCRYPTION_KEY", "ab".repeat(32));
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -73,6 +76,7 @@ it.each([null, "null", "https://other.example"])(
   async (sender) => {
     for (const [path, handler] of [
       ["/auth/account", account],
+      ["/auth/gohan", gohanAccount],
       ["/oauth/authorize", authorize],
     ] as const) {
       const response = await handler(
@@ -86,6 +90,27 @@ it.each([null, "null", "https://other.example"])(
     }
   },
 );
+
+it("requires a browser login for Gohan even when external access is disabled", async () => {
+  vi.stubEnv("PACENOTES_EXTERNAL_ENABLED", "false");
+  const url = `${origin}/auth/gohan`;
+  const response = await gohanAccount(new Request(url));
+  expect(response.headers.get("location")).toBe("/auth/login?returnTo=%2Fauth%2Fgohan");
+  const denied = await gohanAccount(
+    new Request(url, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Authorization: "Bearer pn_key_value",
+        "X-PaceNotes-Action": "gohan",
+      },
+      body: new URLSearchParams({ action: "disconnect" }),
+    }),
+  );
+  expect(denied.status).toBe(401);
+  vi.stubEnv("PACENOTES_GOHAN_ENCRYPTION_KEY", "");
+  expect((await gohanAccount(new Request(url))).status).toBe(404);
+});
 
 it("does not accept an external bearer as a browser identity", async () => {
   const response = await account(

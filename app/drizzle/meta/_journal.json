@@ -71,6 +71,13 @@
       "when": 1787616000009,
       "tag": "0009_entry_files",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1787616000010,
+      "tag": "0010_gohan",
+      "breakpoints": true
     }
   ]
 }

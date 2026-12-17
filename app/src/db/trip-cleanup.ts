@@ -11,4 +11,5 @@ export async function cleanTripStorage(close?: (id: string) => Promise<void>): P
   }
   await sql`DELETE FROM external_idempotency WHERE expires_at <= now()`;
   await sql`DELETE FROM creation_events WHERE created_at < now() - interval '1 hour'`;
+  await sql`DELETE FROM gohan_pending WHERE expires_at <= now()`;
 }

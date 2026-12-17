@@ -10,7 +10,7 @@ import { zhCN } from "./translations/zh-CN";
 import { zhTW } from "./translations/zh-TW";
 
 type TripTextKey = keyof typeof en;
-type TripText = (key: TripTextKey, values?: Record<string, string | number>) => string;
+export type TripText = (key: TripTextKey, values?: Record<string, string | number>) => string;
 
 const translations: Record<TripLanguage, typeof en> = {
   en,

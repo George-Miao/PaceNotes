@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SiteFrame } from "../../components/pages/SiteFrame";
 import { AccountAction } from "../../components/ui/AccountAction";
 import appCss from "../../styles/app.css?url";
+import { gohanConnectable } from "../gohan/config.server";
 import { requestLanguage } from "../trip/browser-language";
 import { createTripText, UiLanguageProvider } from "../trip/language";
 import type { TripLanguage } from "../trip/model";
@@ -31,6 +32,11 @@ function accountNavigation(label: string) {
         <a href="/auth/account">
           <AccountAction action="keys" />
         </a>
+        {gohanConnectable() && (
+          <a href="/auth/gohan">
+            <AccountAction action="gohan" />
+          </a>
+        )}
         <form method="post" action="/auth/logout">
           <button type="submit">
             <AccountAction action="logout" />
@@ -41,7 +47,7 @@ function accountNavigation(label: string) {
   );
 }
 
-function page(
+export function page(
   lang: TripLanguage,
   title: string,
   content: ReactNode,
@@ -49,10 +55,12 @@ function page(
     callbackOrigin,
     status = 200,
     account = false,
+    heading = title,
   }: {
     callbackOrigin?: string;
     status?: number;
     account?: boolean;
+    heading?: ReactNode;
   } = {},
 ): Response {
   const nonce = randomBytes(16).toString("base64");
@@ -72,7 +80,7 @@ function page(
             <UiLanguageProvider language={lang}>
               <SiteFrame account={accountNavigation(createTripText(lang)("grantAccount"))}>
                 <main>
-                  <h1>{title}</h1>
+                  <h1>{heading}</h1>
                   {content}
                 </main>
               </SiteFrame>
@@ -142,6 +150,7 @@ export function consentPage(
         </dd>
       </dl>
       <p>{text("grantPermissions")}</p>
+      {gohanConnectable() && <p>{text("grantGohanScope")}</p>}
       <form method="post" action={path}>
         <button type="submit" name="decision" value="deny">
           {text("grantDeny")}
@@ -165,7 +174,7 @@ export function accountPage(request: Request, entries: GrantEntry[], enabled: bo
       <p
         role="alert"
         hidden
-        id="key-error"
+        id="account-error"
         data-invalid={text("grantInvalidKey")}
         data-failed={text("grantRequestFailed")}
       />
@@ -174,8 +183,12 @@ export function accountPage(request: Request, entries: GrantEntry[], enabled: bo
           <h2 id="create-key">{text("grantNewKey")}</h2>
           {enabled ? (
             <>
-              <p>{text("grantKeyScope")}</p>
-              <form method="post" action="/auth/account" data-key-action="">
+              <form
+                method="post"
+                action="/auth/account"
+                data-account-action="keys"
+                data-create-key=""
+              >
                 <input type="hidden" name="action" value="create" />
                 <label>
                   {text("grantName")}
@@ -189,7 +202,7 @@ export function accountPage(request: Request, entries: GrantEntry[], enabled: bo
                   {text("grantNewKey")}
                 </button>
               </form>
-              <p>{text("grantFreshness")}</p>
+              <p data-freshness="">{text("grantFreshness")}</p>
             </>
           ) : (
             <p>{text("grantDisabled")}</p>
@@ -233,7 +246,7 @@ function ExistingKeys({ lang, entries }: { lang: TripLanguage; entries: GrantEnt
             const expires = new Date(entry.expiresAt).toISOString();
             const revoke = text("grantRevoke", { name: entry.name });
             return (
-              <li key={entry.id}>
+              <li key={entry.id} data-credential="">
                 <div>
                   <strong>
                     <bdi>{entry.name}</bdi>
@@ -244,11 +257,11 @@ function ExistingKeys({ lang, entries }: { lang: TripLanguage; entries: GrantEnt
                       <code dir="ltr">{new URL(entry.redirect_uri).host}</code>
                     </div>
                   )}
-                  <div>
-                    {text("grantExpires")} <time dateTime={expires}>{expires}</time>
-                  </div>
                 </div>
-                <form method="post" action="/auth/account" data-key-action="">
+                <div>
+                  {text("grantExpires")} <time dateTime={expires}>{expires}</time>
+                </div>
+                <form method="post" action="/auth/account" data-account-action="keys">
                   <input type="hidden" name="action" value="revoke" />
                   <input type="hidden" name="id" value={entry.id} />
                   <button

@@ -113,5 +113,6 @@ export const dataMigrations = pgTable("data_migrations", {
   completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export * from "./gohan-schema.js";
 export * from "./grants-schema.js";
 export * from "./identity-schema.js";

@@ -54,8 +54,11 @@ describe.skipIf(!database)("PostgreSQL trip storage", () => {
       "0000_initial.sql",
       "0001_google_place_ids.sql",
       "0002_external_access.sql",
+      "0003_auth_identity.sql",
+      "0004_auth_grants.sql",
       "0005_trip_public_view.sql",
       "0009_entry_files.sql",
+      "0010_gohan.sql",
     ]) {
       await sql
         .unsafe(await readFile(new URL(`../../drizzle/${file}`, import.meta.url), "utf8"))

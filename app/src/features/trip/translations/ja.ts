@@ -1,6 +1,25 @@
 import type { Messages } from "./en";
 
 export const ja: Messages = {
+  grantGohan: "Gohan",
+  grantGohanConnect: "Gohan と連携",
+  grantGohanReplace: "連携を変更",
+  grantGohanConnected: "連携中のアカウント：",
+  grantGohanAuthor: "Gohan アカウント：",
+  grantGohanReplaces: "変更前：",
+  grantGohanTelegram: "Telegram でログイン",
+  grantGohanSettings: "Gohan の設定を開く",
+  grantGohanToken: "Gohan トークン",
+  grantGohanVerify: "本人情報を確認",
+  grantGohanDisconnect: "連携を解除",
+  grantGohanResume: "次の API キーとアプリがこの Gohan アカウントを使用します：",
+  grantGohanNoAccess: "有効な API キーや承認済みのアプリはありません。",
+  grantGohanScope:
+    "Gohan との連携中は、すべての API キーと承認済みのアプリが、非公開のレビューや写真の閲覧、行きたいお店のリストの編集、あなたの名前でのお店の追加を行えます。",
+  grantGohanExpired:
+    "Gohan トークンが無効か期限切れです。Gohan の設定で新しいトークンを作成してください。",
+  grantGohanStale: "確認の期限が切れたか権限が変更されました。もう一度トークンを確認してください。",
+  grantGohanFailed: "変更を確認できませんでした。ページを再読み込みしてもう一度お試しください。",
   grantAccount: "アカウント",
   grantApiKey: "API キー",
   grantConsent: "アプリへのアクセスを許可",
@@ -13,7 +32,6 @@ export const ja: Messages = {
   grantCredentials: "API キーと接続済みアプリ",
   grantExistingKeys: "既存の API キー",
   grantNoKeys: "API キーはまだありません。",
-  grantKeyScope: "このキーで旅行を作成し、リンクが分かる旅行を編集できます。",
   grantNewKey: "API キーを作成",
   grantName: "キーの名前",
   grantDays: "有効期間（日）",
@@ -55,7 +73,16 @@ export const ja: Messages = {
   webSignInTrip: "この旅行を開くにはログインしてください。",
   webEditors: "ログインした人は、旅行のリンクがあれば旅行を編集または削除できます。",
   webPublicItinerary: "旅程を公開",
-  webReadOnly: "閲覧専用の旅程",
+  gohanErrorDisabled: "Gohan は有効になっていません。",
+  gohanErrorConnect: "続行するには Gohan アカウントを連携してください。",
+  gohanErrorForbidden: "このアカウントでは Gohan にアクセスできません。",
+  gohanErrorUnavailable: "Gohan を利用できません。しばらくしてからもう一度お試しください。",
+  gohanErrorQuota: "Gohan のリクエスト上限に達しました。しばらくしてからもう一度お試しください。",
+  gohanErrorInvalid: "Gohan がこのデータを受け付けませんでした。",
+  gohanErrorConflict: "店舗情報またはリクエストが変更されました。更新してから続行してください。",
+  gohanErrorUncertain: "変更を確認できませんでした。再試行する前に Gohan で確認してください。",
+  gohanErrorMissing: "この店舗は Gohan から削除されました。",
+  webReadOnly: "閲覧専用",
   webAccountPrivacy:
     "このサーバーはログインのために認証プロバイダーとアカウント識別子を保存し、ブラウザーにセッション Cookie を発行します。API キーやアプリの認可は旅行ではなくアカウントに紐づきます。",
   webPrivateSharing:
