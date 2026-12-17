@@ -396,17 +396,33 @@ test("calendar colors the full stay when departure conflicts", async ({ page }) 
     await joinTripAs(page, "Calendar conflict editor");
     const stay = page.locator('[data-calendar-stay-id="conflict-hotel"]');
     await expect(stay).toHaveAttribute("data-calendar-stay-conflict", "true");
-    const geometry = await stay.evaluate(async (element) => {
-      const track = element.parentElement;
-      if (!track) return null;
-      track.style.height = "1001px";
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const bottom = element.getBoundingClientRect().bottom * window.devicePixelRatio;
-      track.style.removeProperty("height");
-      return { bottom, roundedBottom: Math.round(bottom) };
+    const hours = page.locator("[data-calendar-hour-lines]");
+    await hours.evaluate((canvas) => {
+      canvas.parentElement?.style.setProperty("--calendar-track-height", "1001px");
     });
-    expect(geometry).not.toBeNull();
-    expect(Math.abs((geometry?.bottom ?? 0) - (geometry?.roundedBottom ?? 0))).toBeLessThan(0.01);
+    // The hour grid and stay must resize together. Check the intended pixel before
+    // the browser quantizes CSS layout units on fractional-density displays.
+    await expect
+      .poll(() =>
+        stay.evaluate((element) => {
+          const track = element.parentElement;
+          if (!track || !(element instanceof HTMLElement)) throw new Error("Missing stay track");
+          const { top, height } = track.getBoundingClientRect();
+          const departure = top + (height * (4 * 60 + 45)) / (24 * 60);
+          const expected = Math.round(departure * devicePixelRatio);
+          const edge = (top + Number.parseFloat(element.style.height)) * devicePixelRatio;
+          return {
+            height,
+            aligned: Math.abs(edge - expected) < 0.01,
+            painted:
+              Math.round(element.getBoundingClientRect().bottom * devicePixelRatio) === expected,
+          };
+        }),
+      )
+      .toEqual({ height: 1001, aligned: true, painted: true });
+    await hours.evaluate((canvas) => {
+      canvas.parentElement?.style.removeProperty("--calendar-track-height");
+    });
     const appearance = await stay.evaluate((element) => {
       const original = getComputedStyle(element);
       const color = original.color;

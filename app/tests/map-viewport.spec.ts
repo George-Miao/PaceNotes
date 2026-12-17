@@ -9,7 +9,7 @@ import { test } from "./support/fixtures";
 import { joinTripAs } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
-test("route updates do not replay an old day map focus", async ({ page }) => {
+test("route updates do not replay an old day map focus", async ({ page }, testInfo) => {
   const first = itemForCreate("place", "2027-04-10", {
     id: "focus-first",
     title: "Cafe anchor",
@@ -53,7 +53,15 @@ test("route updates do not replay an old day map focus", async ({ page }) => {
     await page.getByRole("button", { name: "Map location: Cafe", exact: true }).click();
     const details = page.getByRole("dialog", { name: "Place details", exact: true });
     await details.getByRole("button", { name: "Add to trip" }).click();
-    await expect(details.getByRole("button", { name: "Remove from day 1" })).toBeVisible();
+    await expect(page.locator(`[data-day-id="${first.dayId}"] .itinerary-entry`)).toHaveCount(2);
+    if (testInfo.project.name === "mobile") {
+      await expect(details.getByRole("tab", { name: "Edit", exact: true })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    } else {
+      await expect(details.getByRole("button", { name: "Remove from day 1" })).toBeVisible();
+    }
     await page.waitForTimeout(700);
 
     expect(await fitBoundsCalls()).toBe(callsAfterFocus);
