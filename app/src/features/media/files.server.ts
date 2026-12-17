@@ -52,29 +52,55 @@ export async function storeFile(
   return id;
 }
 
-async function purge(id: string) {
-  // Keep the tombstone on provider failure. The periodic task can finish the deletion.
+// Revoke access and reserve the next attempt together. Return the exact timestamp as
+// a token so a stalled worker cannot clear a newer claim when it finally finishes.
+const claim = sql`SET trip_id = NULL, purge_ready_at = clock_timestamp() + interval '2 minutes'`;
+const claimedFile = z.object({ id: fileId, lease: z.string() });
+let nextWarning = 0;
+
+async function purge(row: unknown) {
+  const { id, lease } = claimedFile.parse(row);
   try {
     await removeObject(id);
   } catch {
-    console.error("Entry file cleanup failed");
+    // Keep the tombstone for retry, without logging every object during an outage.
+    const now = performance.now();
+    if (now >= nextWarning) {
+      nextWarning = now + 60_000;
+      console.error("Entry file cleanup failed");
+    }
     return;
   }
-  await sql`DELETE FROM entry_files WHERE id = ${id} AND trip_id IS NULL`;
+  await sql`DELETE FROM entry_files
+    WHERE id = ${id} AND trip_id IS NULL AND purge_ready_at = ${lease}`;
 }
 
 export async function retireFile(tripId: string, itemId: string, id: string) {
-  const retired = await sql`
-    UPDATE entry_files SET trip_id = NULL WHERE trip_id = ${tripId} AND item_id = ${itemId}
-      AND id = ${id} AND delete_after IS NOT NULL`;
-  if (retired.count) await purge(id);
+  const [retired] = await sql`
+    UPDATE entry_files ${claim} WHERE trip_id = ${tripId} AND item_id = ${itemId}
+      AND id = ${id} AND delete_after IS NOT NULL
+    RETURNING id, purge_ready_at::text AS lease`;
+  if (retired) await purge(retired);
 }
 
 export async function cleanEntryFiles() {
-  const rows = await sql`
-    UPDATE entry_files SET trip_id = NULL WHERE id IN (
-      SELECT id FROM entry_files WHERE trip_id IS NULL OR delete_after <= now()
-      ORDER BY delete_after NULLS FIRST LIMIT 100 FOR UPDATE SKIP LOCKED
-    ) RETURNING id`;
-  for (const row of rows) await purge(fileId.parse(row.id));
+  // Start only one parallel batch at a time. Leave room for a 30s provider timeout
+  // before the next minute's cleanup, and put failed attempts behind waiting files.
+  const deadline = performance.now() + 30_000;
+  let remaining = 100;
+  while (remaining > 0 && performance.now() < deadline) {
+    const limit = Math.min(remaining, 5);
+    const rows = await sql`
+      WITH due AS (
+        SELECT id FROM entry_files
+        WHERE (trip_id IS NULL OR delete_after <= now()) AND purge_ready_at <= now()
+        ORDER BY purge_ready_at, id LIMIT ${limit} FOR UPDATE SKIP LOCKED
+      )
+      UPDATE entry_files f ${claim} FROM due WHERE f.id = due.id
+      RETURNING f.id, f.purge_ready_at::text AS lease`;
+    if (!rows.length) return;
+    await Promise.all(rows.map(purge));
+    if (rows.length < limit) return;
+    remaining -= rows.length;
+  }
 }

@@ -50,10 +50,14 @@ export const entryFiles = pgTable(
     deleteAfter: timestamp("delete_after", { withTimezone: true }).default(
       sql`now() + interval '1 day'`,
     ),
+    purgeReadyAt: timestamp("purge_ready_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("entry_files_trip_idx").on(table.tripId),
     index("entry_files_expiry_idx").on(table.deleteAfter),
+    index("entry_files_purge_idx")
+      .on(table.purgeReadyAt, table.id)
+      .where(sql`${table.tripId} IS NULL OR ${table.deleteAfter} IS NOT NULL`),
   ],
 );
 
