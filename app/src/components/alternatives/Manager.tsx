@@ -32,6 +32,7 @@ import {
   type ItemAction,
   OptionItems,
   useCatalog,
+  useItemTitles,
 } from "./Items";
 import styles from "./Manager.module.css";
 
@@ -40,7 +41,7 @@ type ManagerProps = {
   panel: AlternativePanel;
   items: ItineraryItem[];
   days: TripDay[];
-  places?: ReadonlyMap<string, GooglePlaceView>;
+  places: ReadonlyMap<string, GooglePlaceView>;
   close: () => void;
 };
 
@@ -194,6 +195,10 @@ function ManageChoice({ choice, actions, catalog, close }: ViewProps & { choice:
   const text = useTripText();
   const { change, choices, displayed, open } = actions;
   const [edit, setEdit] = useState<Edit>();
+  const title = useItemTitles(
+    catalog,
+    edit ? [] : choice.options.flatMap((option) => option.placements.map((p) => p.itemId)),
+  );
   const cancel = () => setEdit(undefined);
   if (edit && change) {
     if (edit.kind === "rename" || edit.kind === "addOption") {
@@ -316,6 +321,7 @@ function ManageChoice({ choice, actions, catalog, close }: ViewProps & { choice:
             choice={choice}
             catalog={catalog}
             option={option}
+            title={title}
             selected={selected && choice.selectedId === option.id}
             showing={active && displayed[choice.id] === option.id}
             edit={setEdit}
@@ -340,6 +346,7 @@ function OptionSection({
   choice,
   option,
   catalog,
+  title,
   actions,
   selected,
   showing,
@@ -347,6 +354,7 @@ function OptionSection({
 }: Omit<ViewProps, "close"> & {
   choice: TripChoice;
   option: TripOption;
+  title: (id: string) => string;
   selected: boolean;
   showing: boolean;
   edit: (edit: Edit) => void;
@@ -402,7 +410,7 @@ function OptionSection({
           )}
         </div>
       )}
-      <OptionItems catalog={catalog} option={option} {...(change && { edit })} />
+      <OptionItems catalog={catalog} option={option} title={title} {...(change && { edit })} />
       {!children.length && !option.placements.length && <small>{text("alternativeEmpty")}</small>}
       {children.map((child) => (
         <button

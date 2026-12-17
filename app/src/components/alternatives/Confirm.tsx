@@ -6,7 +6,7 @@ import type { TripChoice, TripOption } from "~/features/trip/alternatives";
 import { useTripText } from "~/features/trip/language";
 import { removalImpact } from "./alternative-impact";
 import type { AlternativeActions } from "./Controls";
-import type { Catalog, ItemAction } from "./Items";
+import { type Catalog, type ItemAction, useItemTitles } from "./Items";
 import styles from "./Manager.module.css";
 
 function Confirm({
@@ -70,6 +70,7 @@ export function ConfirmRemoval({
     choice,
     option,
   );
+  const title = useItemTitles(catalog, inbox);
   return (
     <Confirm
       title={
@@ -101,7 +102,7 @@ export function ConfirmRemoval({
         </p>
       )}
       {inbox.length > 0 && (
-        <p>{text("alternativeInbox", { names: inbox.map(catalog.title).join(", ") })}</p>
+        <p>{text("alternativeInbox", { names: inbox.map(title).join(", ") })}</p>
       )}
     </Confirm>
   );
@@ -120,7 +121,8 @@ export function ConfirmItem({
   const text = useTripText();
   const { itemId, optionId } = action;
   const separate = action.kind === "separate";
-  const name = catalog.title(itemId);
+  const title = useItemTitles(catalog, [itemId]);
+  const name = title(itemId);
   const others = catalog.owners.get(itemId)?.filter((owner) => owner.id !== optionId);
   return (
     <Confirm

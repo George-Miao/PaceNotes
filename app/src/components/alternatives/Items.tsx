@@ -9,13 +9,14 @@ import { Dropdown } from "~/components/ui/Dropdown";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import type { GooglePlaceView } from "~/features/google/google";
+import { useGooglePlaceViews } from "~/features/google/use-place-views";
 import {
   canShareItem,
   type Placement,
   type TripChoice,
   type TripOption,
 } from "~/features/trip/alternatives";
-import { useTripText } from "~/features/trip/language";
+import { useTripLanguage, useTripText } from "~/features/trip/language";
 import type { ItineraryItem, TripDay } from "~/features/trip/model";
 import type { AlternativeActions } from "./Controls";
 import styles from "./Manager.module.css";
@@ -30,14 +31,14 @@ export type Catalog = {
   byId: ReadonlyMap<string, ItineraryItem>;
   common: Entry[];
   days: TripDay[];
-  title: (id: string) => string;
+  places: ReadonlyMap<string, GooglePlaceView>;
 };
 
 export function useCatalog(
   choices: TripChoice[],
   items: ItineraryItem[],
   days: TripDay[],
-  places?: ReadonlyMap<string, GooglePlaceView>,
+  places: ReadonlyMap<string, GooglePlaceView>,
 ): Catalog {
   const text = useTripText();
   return useMemo(() => {
@@ -64,14 +65,31 @@ export function useCatalog(
         common.push({ itemId: id, position, dayId, startTime, lodging });
       }
     });
-    function title(id: string) {
-      const item = byId.get(id);
-      if (!item) return text("expenseItineraryItem");
-      const place = item.place ?? item.transport?.from ?? item.transport?.to;
-      return item.title || (place && places?.get(place.placeId)?.displayName) || text(item.type);
-    }
-    return { sources, owners, byId, common, days, title };
+    return { sources, owners, byId, common, days, places };
   }, [choices, items, days, places, text]);
+}
+
+// Management only needs the first place that supplies an otherwise missing title.
+export function useItemTitles({ byId, places }: Catalog, ids: string[]) {
+  const text = useTripText();
+  const missing: string[] = [];
+  const titlePlaces = new Map<string, string>();
+  for (const id of ids) {
+    const item = byId.get(id);
+    if (!item || item.title) continue;
+    const place = item.place ?? item.transport?.from ?? item.transport?.to;
+    if (!place) continue;
+    titlePlaces.set(id, place.placeId);
+    if (!places.has(place.placeId)) missing.push(place.placeId);
+  }
+  const { places: resolved } = useGooglePlaceViews(missing, useTripLanguage());
+  return (id: string) => {
+    const item = byId.get(id);
+    if (!item) return text("expenseItineraryItem");
+    if (item.title) return item.title;
+    const place = titlePlaces.get(id);
+    return (place && (places.get(place) ?? resolved.get(place))?.displayName) || text(item.type);
+  };
 }
 
 export function DateField({
@@ -99,14 +117,14 @@ export function DateField({
   );
 }
 
-function EntryLabel({ catalog, entry }: { catalog: Catalog; entry: Entry }) {
+function EntryLabel({ catalog, entry, title }: { catalog: Catalog; entry: Entry; title: string }) {
   const item = catalog.byId.get(entry.itemId);
   if (!item) return null;
   return (
     <span className={styles.entry}>
       {entry.startTime && <time>{entry.startTime}</time>}
       <Icon icon={iconForItem(item)} />
-      <span>{catalog.title(item.id)}</span>
+      <span>{title}</span>
       {entry.lodging && (
         <small>
           {entry.lodging.startDate} - {entry.lodging.endDate}
@@ -129,6 +147,10 @@ export function ItemPicker({
 }) {
   const text = useTripText();
   const name = useId();
+  const title = useItemTitles(
+    catalog,
+    entries.map((entry) => entry.itemId),
+  );
   const groups = useMemo(() => {
     const byDay = new Map<string | null, Entry[]>();
     for (const entry of entries) {
@@ -152,22 +174,25 @@ export function ItemPicker({
       rows && (
         <fieldset key={dayId ?? ""}>
           <legend>{label}</legend>
-          {rows.map((row) => (
-            <label className={styles.check} key={row.itemId}>
-              <input
-                type={typeof selection === "string" ? "radio" : "checkbox"}
-                name={name}
-                aria-label={catalog.title(row.itemId)}
-                checked={
-                  typeof selection === "string"
-                    ? selection === row.itemId
-                    : selection.has(row.itemId)
-                }
-                onChange={() => onChange(row.itemId)}
-              />
-              <EntryLabel catalog={catalog} entry={row} />
-            </label>
-          ))}
+          {rows.map((row) => {
+            const label = title(row.itemId);
+            return (
+              <label className={styles.check} key={row.itemId}>
+                <input
+                  type={typeof selection === "string" ? "radio" : "checkbox"}
+                  name={name}
+                  aria-label={label}
+                  checked={
+                    typeof selection === "string"
+                      ? selection === row.itemId
+                      : selection.has(row.itemId)
+                  }
+                  onChange={() => onChange(row.itemId)}
+                />
+                <EntryLabel catalog={catalog} entry={row} title={label} />
+              </label>
+            );
+          })}
         </fieldset>
       )
     );
@@ -303,10 +328,12 @@ export type ItemAction = { kind: "remove" | "separate"; optionId: string; itemId
 export function OptionItems({
   catalog,
   option,
+  title,
   edit,
 }: {
   catalog: Catalog;
   option: TripOption;
+  title: (id: string) => string;
   edit?: (action: ItemAction) => void;
 }) {
   const text = useTripText();
@@ -323,7 +350,7 @@ export function OptionItems({
           return (
             <li key={itemId} className={styles.item}>
               <div id={description}>
-                <EntryLabel catalog={catalog} entry={entry} />
+                <EntryLabel catalog={catalog} entry={entry} title={title(itemId)} />
                 <small>
                   {entry.dayId} -{" "}
                   {others?.length

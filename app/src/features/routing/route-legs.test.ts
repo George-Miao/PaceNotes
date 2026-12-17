@@ -3,6 +3,7 @@ import * as planner from "~/features/google/planner.functions";
 import * as google from "~/features/google/route-adapter";
 import { type MapStop, motisRouteBatchSchema } from "./model";
 import {
+  cachedRouteLeg,
   type RouteCache,
   readMotisLegs,
   readRouteLegs,
@@ -72,6 +73,14 @@ describe("MOTIS leg batches", () => {
     expect(await second).toMatchObject([
       { fromId: "linked", toId: "copy", color: "green", durationMinutes: 1 },
     ]);
+    const now = Date.now();
+    expect(cachedRouteLeg(copy, "en", true, cache, now)).toMatchObject({
+      color: "green",
+      durationMinutes: 1,
+    });
+    expect(cachedRouteLeg(copy, "en", false, cache, now).state).toBe("unavailable");
+    expect(cachedRouteLeg(copy, "en", true, cache, now + 60 * 60_000).state).toBe("unavailable");
+    expect(compute).not.toHaveBeenCalled();
     expect(await readRouteLegs([pair], "en", false, cache, signal)).toMatchObject([
       { durationMinutes: 3 },
     ]);

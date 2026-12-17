@@ -12,8 +12,9 @@ import { convertExpense } from "~/features/expense/exchange.functions";
 import type { Expense, ExpenseCategory, Split } from "~/features/expense/model";
 import { currencyDigits, formatMoney, revalueAtRate } from "~/features/expense/money";
 import type { GooglePlaceView } from "~/features/google/google";
+import { useGooglePlaceViews } from "~/features/google/use-place-views";
 import { optionOwners } from "~/features/trip/alternatives";
-import { useTripText, useUiLanguage } from "~/features/trip/language";
+import { useTripLanguage, useTripText, useUiLanguage } from "~/features/trip/language";
 import type { TripSnapshot } from "~/features/trip/model";
 import { CurrencyAmountInput } from "./CurrencyAmountInput";
 import { initialExpenseDraft } from "./expense-draft";
@@ -77,14 +78,18 @@ export function ExpenseEditor({
     ),
   );
   const [categoryEdited, setCategoryEdited] = useState(Boolean(expense));
+  const linkedItem = draft.itemId ? snapshot.items[draft.itemId] : undefined;
+  const placeId = linkedItem?.place?.placeId;
+  const { places: linkedPlaces } = useGooglePlaceViews(
+    !categoryEdited && placeId && !places.has(placeId) ? [placeId] : [],
+    useTripLanguage(),
+  );
+  const linkedPlace = placeId ? (places.get(placeId) ?? linkedPlaces.get(placeId)) : undefined;
   useEffect(() => {
-    if (expense || categoryEdited || !draft.itemId) return;
-    const item = snapshot.items[draft.itemId];
-    const place = item?.place ? places.get(item.place.placeId) : undefined;
-    if (item?.place && !place) return;
-    const category = defaultExpenseCategory(item, place);
+    if (categoryEdited || !linkedItem || (linkedItem.place && !linkedPlace)) return;
+    const category = defaultExpenseCategory(linkedItem, linkedPlace);
     setDraft((current) => (current.category === category ? current : { ...current, category }));
-  }, [expense, categoryEdited, draft.itemId, places, snapshot.items]);
+  }, [categoryEdited, linkedItem, linkedPlace]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const currency = snapshot.currency ?? "USD";
@@ -106,8 +111,6 @@ export function ExpenseEditor({
   ];
   const historicPayer = expense ? snapshot.friends[expense.payerId] : undefined;
   const payers = [...active, ...(historicPayer?.archived ? [historicPayer] : [])];
-  const linkedItem = draft.itemId ? snapshot.items[draft.itemId] : null;
-  const linkedPlace = linkedItem?.place ? places.get(linkedItem.place.placeId) : undefined;
   const itemOptions: DropdownOption[] = addingFromEntry
     ? []
     : [
@@ -246,7 +249,7 @@ export function ExpenseEditor({
         category:
           expense || categoryEdited
             ? draft.category
-            : defaultExpenseCategory(linkedItem ?? undefined, linkedPlace),
+            : defaultExpenseCategory(linkedItem, linkedPlace),
         amountMinor: amount,
         currency: draft.currency,
         payerId: draft.payerId,

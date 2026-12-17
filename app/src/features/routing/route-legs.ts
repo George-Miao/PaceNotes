@@ -53,6 +53,7 @@ export function routePairs(plans: RouteLegPlan[]): RoutePair[] {
 type Batch = { controller: AbortController; readers: number };
 type Calculation = {
   promise: Promise<ComputedRoute | null>;
+  route?: ComputedRoute;
   batch: Batch | null;
   expires: number;
 };
@@ -84,6 +85,20 @@ export function routeRequestKey(
   now: number,
 ): string {
   return `${allowMotis}:${language}:${routeCalculationKey(pair.from, pair.to, now)}`;
+}
+
+// An inactive overlay may reuse geometry, but must never start or prolong a request.
+export function cachedRouteLeg(
+  pair: RoutePair,
+  language: TripLanguage,
+  allowMotis: boolean,
+  cache: RouteCache,
+  now: number,
+): RouteLeg {
+  const entry = cache.get(routeRequestKey(pair, language, allowMotis, now));
+  return entry?.route && entry.expires > now
+    ? readyLeg(pair, entry.route)
+    : emptyLeg(pair, "unavailable");
 }
 
 export async function readRouteLegs(
@@ -120,7 +135,8 @@ export async function readRouteLegs(
         pair,
         finish(route) {
           pending.batch = null;
-          if (!route && cache.get(key) === pending) cache.delete(key);
+          if (route) pending.route = route;
+          else if (cache.get(key) === pending) cache.delete(key);
           resolve(route);
         },
       });
