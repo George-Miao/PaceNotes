@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { sql } from "../../db/client";
 import { authConfig } from "../auth/config.server";
@@ -7,6 +6,8 @@ import { isCover } from "../media/jpeg.server";
 import { googleQueue, reserveGoogleRequest } from "./budget.server";
 import { googleCache } from "./cache.server";
 import { googleServerKey } from "./key.server";
+import { photoName } from "./planner-model";
+import { seal, unseal } from "./sealed.server";
 
 const day = 86_400_000;
 const maxBytes = 2 * 1024 * 1024;
@@ -20,29 +21,32 @@ const headers = {
   "Referrer-Policy": "no-referrer",
 };
 type Image = { bytes: Buffer<ArrayBuffer>; type: string };
-const images = googleCache<Image | null>(1024, day, undefined, {
+const imageSchema = z
+  .object({
+    bytes: z.custom<Buffer<ArrayBuffer>>(
+      (value) =>
+        Buffer.isBuffer(value) && value.buffer instanceof ArrayBuffer && value.length <= maxBytes,
+    ),
+    type: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  })
+  .refine(({ bytes, type }) => validImage(bytes, type));
+const images = googleCache<Image | null>("photo", imageSchema, 1024, day, undefined, {
   max: 64 * 1024 * 1024,
   size: (image) => image?.bytes.length ?? 0,
 });
 
-// Nitro routes and TanStack functions can be built into different modules.
-// Only issue handles for photos returned by the authorized Places lookup.
-type Grant = { tripId: string; name: string; expires: number };
-const shared = globalThis as typeof globalThis & { __paceNotesPlacePhotos?: Map<string, Grant> };
-const grants = shared.__paceNotesPlacePhotos ?? new Map<string, Grant>();
-shared.__paceNotesPlacePhotos = grants;
-function ticket(key: string, tripId: string, name: string) {
-  return createHmac("sha256", key).update(`photo:${tripId}:${name}`).digest("base64url");
-}
+// A browser may request a lazy image long after the process that issued its URL has exited.
+const purpose = "photo-ticket:v1";
+const grantSchema = z.object({
+  tripId: z.string().min(1).max(32),
+  name: photoName,
+  expires: z.int(),
+});
+type Grant = z.infer<typeof grantSchema>;
+
 export function grantPhoto(key: string, tripId: string, name: string) {
-  const id = ticket(key, tripId, name);
-  grants.delete(id);
-  grants.set(id, { tripId, name, expires: Date.now() + day });
-  if (grants.size > 20_480) {
-    const oldest = grants.keys().next().value;
-    if (oldest) grants.delete(oldest);
-  }
-  return `/place-photo/${id}`;
+  const ticket = seal(key, purpose, { tripId, name, expires: Date.now() + day });
+  return `/place-photo/${ticket.toString("base64url")}`;
 }
 
 const media = z.object({
@@ -121,17 +125,18 @@ async function allowed(request: Request, tripId: string) {
 export async function placePhotoRequest(request: Request, id: string | undefined) {
   const missing = () => new Response(null, { status: 404, headers });
   const key = googleServerKey();
-  const grant = id && grants.get(id);
   const site = request.headers.get("sec-fetch-site");
   if (
     request.method !== "GET" ||
     (site && site !== "same-origin" && site !== "none") ||
     !key ||
-    !grant ||
-    grant.expires <= Date.now() ||
-    id !== ticket(key, grant.tripId, grant.name)
+    !id ||
+    id.length > 4096 ||
+    !/^[A-Za-z0-9_-]+$/.test(id)
   )
     return missing();
+  const grant = unseal(key, purpose, Buffer.from(id, "base64url"), grantSchema);
+  if (!grant || grant.expires <= Date.now()) return missing();
   try {
     if (!(await allowed(request, grant.tripId))) return missing();
     const image = await images(key, grant.name, () => {

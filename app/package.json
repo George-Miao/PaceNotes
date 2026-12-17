@@ -36,6 +36,7 @@
     "@hocuspocus/server": "4.6.0",
     "@iconify-icons/lucide": "2.0.2",
     "@iconify/react": "6.0.2",
+    "@redis/client": "6.4.0",
     "@tanstack/react-router": "1.170.32",
     "@tanstack/react-start": "1.168.49",
     "drizzle-orm": "0.45.2",

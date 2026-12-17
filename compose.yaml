@@ -16,9 +16,27 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql
 
+  valkey:
+    image: valkey/valkey:9.2.2-alpine
+    command: [
+      "valkey-server",
+      "--save", "",
+      "--appendonly", "no",
+      "--maxmemory", "256mb",
+      "--maxmemory-policy", "allkeys-lru",
+      "--hide-user-data-from-log", "yes",
+      "--commandlog-execution-slower-than", "-1",
+      "--commandlog-request-larger-than", "-1",
+      "--commandlog-reply-larger-than", "-1"
+    ]
+    networks: [cache]
+    read_only: true
+    tmpfs: [/data]
+    restart: unless-stopped
+
   web:
     image: ghcr.io/george-miao/pacenotes:latest
-    networks: [default, database]
+    networks: [default, database, cache]
     environment:
       DATABASE_URL: postgres://pacenotes:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/pacenotes
       RATE_LIMIT_SALT: ${RATE_LIMIT_SALT:?Generate RATE_LIMIT_SALT with openssl rand -hex 32}
@@ -38,6 +56,7 @@ services:
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:?GOOGLE_MAPS_API_KEY is required}
       GOOGLE_MAP_ID: ${GOOGLE_MAP_ID:?GOOGLE_MAP_ID is required}
       GOOGLE_MAPS_SERVER_API_KEY: ${GOOGLE_MAPS_SERVER_API_KEY:-}
+      PACENOTES_GOOGLE_CACHE_URL: ${PACENOTES_GOOGLE_CACHE_URL:-redis://valkey:6379}
       PACENOTES_GOOGLE_MAP_PREVIEWS: ${PACENOTES_GOOGLE_MAP_PREVIEWS:-false}
       PACENOTES_UPLOADS_ENABLED: ${PACENOTES_UPLOADS_ENABLED:-true}
       PACENOTES_S3_BUCKET: ${PACENOTES_S3_BUCKET:-}
@@ -62,6 +81,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      valkey:
+        condition: service_started
+        required: false
     restart: unless-stopped
 
   motis:
@@ -71,6 +93,8 @@ services:
 
 networks:
   database:
+    internal: true
+  cache:
     internal: true
 
 volumes:

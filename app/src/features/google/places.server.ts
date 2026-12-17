@@ -57,8 +57,21 @@ const placeSearchResponse = z.strictObject({
 });
 const zoneResponse = z.object({ timeZone: z.object({ id: z.string().refine(validTimeZone) }) });
 const dayMs = 86_400_000;
-const searches = googleCache<z.infer<typeof placeSearchResponse>>(512, dayMs);
-const zones = googleCache<string>(2048, 7 * dayMs);
+const searches = googleCache(
+  "search",
+  z.object({
+    places: z.array(
+      z.object({
+        placeId: z.string(),
+        displayName: z.string(),
+        formattedAddress: z.string().nullable(),
+      }),
+    ),
+  }),
+  512,
+  dayMs,
+);
+const zones = googleCache("zone", zoneResponse.shape.timeZone.shape.id, 2048, 7 * dayMs);
 
 export async function searchPlaces(query: string, language?: string) {
   const key = serverKey();

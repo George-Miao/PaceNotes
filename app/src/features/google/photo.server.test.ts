@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { googleCache } from "./cache.server";
 import { grantPhoto, placePhotoRequest } from "./photo.server";
 
@@ -67,6 +68,22 @@ it("shares one photo download between authorized viewers, but checks each new re
   expect(fetch).toHaveBeenCalledTimes(4);
 });
 
+it("serves lazy photo URLs after a restart without bypassing the current access check", async () => {
+  const url = grantPhoto("photo-server", "photo-trip", "places/pond/photos/thirty");
+  const fetch = vi.fn(async (target: string) =>
+    target === photoUri ? image() : Response.json({ photoUri }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  expect((await request(url)).status).toBe(200);
+  vi.resetModules();
+  const { placePhotoRequest: restarted } = await import("./photo.server");
+  const read = () => restarted(new Request(`https://example.org${url}`), url.split("/").at(-1));
+  access.editor = false;
+  expect((await read()).status).toBe(404);
+  access.editor = true;
+  expect(Buffer.from(await (await read()).arrayBuffer())).toEqual(png);
+});
+
 it("never contacts arbitrary hosts or retains invalid or oversized photo bytes", async () => {
   const fetch = vi
     .fn()
@@ -97,7 +114,7 @@ it("never contacts arbitrary hosts or retains invalid or oversized photo bytes",
 });
 
 it("evicts the least recently used bytes without retaining an oversized result", async () => {
-  const images = googleCache<string>(10, 60_000, undefined, {
+  const images = googleCache("test", z.string(), 10, 60_000, undefined, {
     max: 5,
     size: (value) => value.length,
   });

@@ -14,6 +14,7 @@ const view = {
   tripLanguage: "en",
   days: [day, next].map((date) => ({ id: date, date })),
   calendarStartHour: 6,
+  distanceUnit: "metric",
   timeZone: "Asia/Tokyo",
   destinationPlaceId: "city",
 } as const;

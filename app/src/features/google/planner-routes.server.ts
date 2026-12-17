@@ -13,8 +13,23 @@ const capacity = 1024;
 const queue = googleQueue();
 const modes = { DRIVING: "DRIVE", WALKING: "WALK", TRANSIT: "TRANSIT" };
 const cacheable = (route: Result) => route !== null && route.path.length <= 1024;
-const staticRoutes = googleCache<Result>(capacity, 86_400_000, cacheable);
-const liveRoutes = googleCache<Result>(capacity, 5 * 60_000, cacheable);
+const cachedRoute = z.object({
+  durationMillis: z.number().nonnegative(),
+  distanceMeters: z.number().int().nonnegative().nullable(),
+  geometryQuality: z.literal("detailed"),
+  path: z
+    .array(
+      z.object({
+        lat: z.number().min(-90).max(90),
+        lng: z.number().min(-180).max(180),
+        altitude: z.literal(0),
+      }),
+    )
+    .min(2)
+    .max(1024),
+});
+const staticRoutes = googleCache<Result>("route", cachedRoute, capacity, 86_400_000, cacheable);
+const liveRoutes = googleCache<Result>("live", cachedRoute, capacity, 5 * 60_000, cacheable);
 const pending = new Map<string, Promise<Result>>();
 
 const routes = z.object({
@@ -115,36 +130,46 @@ export async function plannerRoutes(
   language: TripLanguage,
   input: readonly PlannerLeg[],
 ): Promise<(ComputedRoute | null)[]> {
-  const groups: Pending[][] = [];
-  const results = input.map((leg) => {
-    const live = leg.mode === "TRANSIT" || !!leg.departureTime;
-    const cache = live ? liveRoutes : staticRoutes;
+  const misses: Pending[] = [];
+  const results: Promise<Result>[] = [];
+  const lookups: Promise<unknown>[] = [];
+  for (const [index, leg] of input.entries()) {
+    const cache = leg.mode === "TRANSIT" || leg.departureTime ? liveRoutes : staticRoutes;
     const id = JSON.stringify([language, leg.from, leg.to, leg.mode, leg.departureTime]);
-    // The cache reserves each miss synchronously, before any group is dispatched.
-    return cache(
+    const request = cache.reserve(
       key,
       id,
       () => {
-        if (pending.size >= capacity) return Promise.resolve(null);
         const { promise, resolve } = Promise.withResolvers<Result>();
-        const request = { leg, finish: resolve };
-        const group = groups.at(-1);
-        const previous = group?.at(-1)?.leg;
-        if (
-          !live &&
-          group &&
-          group.length < maxLegs &&
-          previous?.to === leg.from &&
-          previous.mode === leg.mode &&
-          !previous.departureTime
-        )
-          group.push(request);
-        else groups.push([request]);
+        misses[index] = { leg, finish: resolve };
         return promise;
       },
       pending,
     );
-  });
+    if (request?.ready) lookups.push(request.ready);
+    results.push(request?.result ?? Promise.resolve(null));
+  }
+
+  // Cache reads can finish in any order. Only batch contiguous misses in itinerary order.
+  if (lookups.length) await Promise.all(lookups);
+  const groups: Pending[][] = [];
+  for (const request of misses) {
+    if (!request) continue;
+    const { leg } = request;
+    const group = groups.at(-1);
+    const previous = group?.at(-1)?.leg;
+    if (
+      leg.mode !== "TRANSIT" &&
+      !leg.departureTime &&
+      group &&
+      group.length < maxLegs &&
+      previous?.to === leg.from &&
+      previous.mode === leg.mode &&
+      !previous.departureTime
+    )
+      group.push(request);
+    else groups.push([request]);
+  }
 
   if (groups.length) {
     const signal = AbortSignal.timeout(8_000);

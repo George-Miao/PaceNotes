@@ -2,9 +2,8 @@ import { z } from "zod";
 import type { TripLanguage } from "../trip/model";
 import { googleQueue, reserveGoogleRequest } from "./budget.server";
 import { googleCache } from "./cache.server";
-import type { PlannerPlace } from "./planner-model";
+import { type PlannerPlace, photoName } from "./planner-model";
 
-const places = googleCache<PlannerPlace | null>(2_048, 86_400_000);
 const placeIdPattern = /^[A-Za-z0-9_-]{1,255}$/;
 const fieldMask = [
   "id",
@@ -31,7 +30,7 @@ const author = z.object({
     .catch(null),
 });
 const photo = z.object({
-  name: z.string().regex(/^places\/[A-Za-z0-9_-]{1,255}\/photos\/[A-Za-z0-9_-]{1,2048}$/),
+  name: photoName,
   authorAttributions: z.array(author).max(8).default([]),
 });
 const placeResponse = z.object({
@@ -50,6 +49,19 @@ const placeResponse = z.object({
   photos: z.array(photo).max(10).default([]),
 });
 
+const cachedPlace = z.object({
+  placeId: placeResponse.shape.id,
+  displayName: text.nullable(),
+  ...placeResponse.shape.location.shape,
+  countryCode: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable(),
+  primaryType: type.nullable(),
+  types,
+  photos: placeResponse.shape.photos,
+});
+const places = googleCache<PlannerPlace | null>("place", cachedPlace, 2_048, 86_400_000);
 const queue = googleQueue();
 
 async function loadPlace(

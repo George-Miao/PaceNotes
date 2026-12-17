@@ -4,6 +4,7 @@ import { googleCache } from "./cache.server";
 import { googleServerKey } from "./key.server";
 import { type MapLeg, type MapPlan, previewMapSize } from "./preview-plan.server";
 
+const points = z.array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]));
 const routes = z.strictObject({
   routes: z
     .array(
@@ -11,10 +12,7 @@ const routes = z.strictObject({
         polyline: z.object({
           geoJsonLinestring: z.object({
             type: z.literal("LineString"),
-            coordinates: z
-              .array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]))
-              .min(2)
-              .max(50_000),
+            coordinates: points.min(2).max(50_000),
           }),
         }),
       }),
@@ -30,11 +28,19 @@ const maximumUrl = 16_384;
 type RouteRequest = { day: number; body: string };
 type MapImage = { png: Buffer; complete: boolean };
 const geometry = googleCache<Point[] | null>(
+  "geometry",
+  points.max(4096),
   256,
   dayMs,
   (points) => points !== null && points.length <= 4096,
 );
-const maps = googleCache<MapImage | null>(64, dayMs, (image) => !!image?.complete);
+const maps = googleCache<MapImage | null>(
+  "preview",
+  z.object({ png: z.instanceof(Buffer), complete: z.literal(true) }),
+  64,
+  dayMs,
+  (image) => !!image?.complete,
+);
 let active = 0;
 const requests = new Map<string, { start: number; count: number }>();
 class MapUnavailable extends Error {}

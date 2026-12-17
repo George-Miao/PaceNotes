@@ -3,6 +3,9 @@ import { tripKey } from "../media/model";
 import { placeReferenceSchema, travelModeSchema, tripLanguageSchema } from "../trip/model";
 
 const placeId = placeReferenceSchema.shape.placeId.regex(/^[A-Za-z0-9_-]+$/);
+export const photoName = z
+  .string()
+  .regex(/^places\/[A-Za-z0-9_-]{1,255}\/photos\/[A-Za-z0-9_-]{1,2048}$/);
 const request = z.strictObject({ tripId: tripKey, language: tripLanguageSchema });
 export const plannerPlaceRequest = request.extend({ ids: z.array(placeId).min(1).max(500) });
 const leg = z

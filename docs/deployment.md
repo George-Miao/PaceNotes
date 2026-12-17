@@ -114,7 +114,9 @@ docker compose config --quiet
 docker compose up -d
 ```
 
-The stack starts PostgreSQL and waits for it to become healthy. Only the web service can reach the database on the internal Compose network. The web service will apply database migrations before serving HTTP and `/sync` WebSocket traffic on port 3000.
+The stack starts PostgreSQL and a private, memory-only Valkey cache. Restarting the web service keeps cached Google results until they expire. Restarting Valkey clears them. Outside Compose, set `PACENOTES_GOOGLE_CACHE_URL` to a private Valkey instance with persistence and command logging disabled, or leave it unset for an in-process cache.
+
+Only the web service can reach the database on the internal Compose network. It waits for PostgreSQL to become healthy and applies database migrations before serving HTTP and `/sync` WebSocket traffic on port 3000.
 
 Put a reverse proxy with TLS in front of the web process:
 
