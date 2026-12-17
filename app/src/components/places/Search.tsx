@@ -1,9 +1,12 @@
-import { useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
+import { useGohan } from "~/features/gohan/context";
 import type { GooglePlaceSelection } from "~/features/google/google";
 import { useTripText } from "~/features/trip/language";
 import { addDateDays } from "~/features/trip/temporal";
 import { GooglePlacePicker } from "./GooglePlacePicker";
 import styles from "./Search.module.css";
+
+const Picker = lazy(() => import("~/components/gohan/Picker"));
 
 type PlaceSchedule =
   | {
@@ -23,29 +26,39 @@ type PlaceSchedule =
 export function PlaceSearch({
   bias,
   title,
+  scope,
   schedule,
   onAdd,
 }: {
   bias?: { latitude: number; longitude: number } | undefined;
   title: string;
+  scope?: ReactNode;
   schedule?: PlaceSchedule;
-  onAdd: (place: GooglePlaceSelection) => Promise<void>;
+  onAdd: (place: GooglePlaceSelection, gohanUrl?: string) => Promise<void>;
 }) {
   const text = useTripText();
+  const gohan = useGohan();
+  const browse = gohan && schedule?.type !== "lodging";
   const pending = useRef(false);
-  const [selectedPlace, setSelectedPlace] = useState<GooglePlaceSelection | null>(null);
+  const [selectedPlace, setSelectedPlace] = useState<{
+    place: GooglePlaceSelection;
+    link: string | undefined;
+    generation: number | undefined;
+  } | null>(null);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const add = async (place: GooglePlaceSelection) => {
+  if (selectedPlace?.link && selectedPlace.generation !== gohan?.generation) setSelectedPlace(null);
+
+  const add = async (place: GooglePlaceSelection, link?: string) => {
     if (pending.current) return;
     setError(null);
     pending.current = true;
     setPlacing(true);
     try {
-      await onAdd(place);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : text("couldNotAddPlace"));
+      await onAdd(place, link);
+    } catch {
+      setError(text("couldNotAddPlace"));
     } finally {
       pending.current = false;
       setPlacing(false);
@@ -70,15 +83,31 @@ export function PlaceSearch({
       setError(text("checkoutAfterCheckin"));
       return;
     }
-    await add(selectedPlace);
+    await add(selectedPlace.place, selectedPlace.link);
   };
 
+  const select = (place: GooglePlaceSelection, link?: string) => {
+    setError(null);
+    if (schedule) setSelectedPlace({ place, link, generation: gohan?.generation });
+    else void add(place, link);
+  };
+  const google = (
+    <GooglePlacePicker autoFocus label={text("searchGooglePlaces")} bias={bias} onSelect={select} />
+  );
+
   return (
-    <section className="place-search" aria-labelledby="place-search-title" aria-busy={placing}>
+    <section
+      className={`place-search ${styles.search}`}
+      role={browse ? "dialog" : undefined}
+      aria-labelledby="place-search-title"
+      aria-busy={placing}
+      data-gohan-picking={gohan?.pick ? "" : undefined}
+    >
       <div className="section-heading">
         <h2 id="place-search-title">{title}</h2>
-        <span>Google Places</span>
+        {!browse && <span>{text("googlePlaces")}</span>}
       </div>
+      {scope}
       {schedule?.type === "reservation" ? (
         <div className={styles.schedule}>
           <label className="field">
@@ -119,20 +148,23 @@ export function PlaceSearch({
         </div>
       ) : null}
       <div inert={placing}>
-        <GooglePlacePicker
-          autoFocus
-          label={text("searchGooglePlaces")}
-          bias={bias}
-          onSelect={(place) => {
-            setError(null);
-            if (!schedule) {
-              setSelectedPlace(null);
-              void add(place);
-              return;
-            }
-            setSelectedPlace(place);
-          }}
-        />
+        {browse ? (
+          <Suspense fallback={<span className="spinner" />}>
+            <Picker
+              gohan={gohan}
+              selected={selectedPlace}
+              onPick={select}
+              onReset={() => {
+                setError(null);
+                setSelectedPlace(null);
+              }}
+            >
+              {google}
+            </Picker>
+          </Suspense>
+        ) : (
+          google
+        )}
       </div>
       {schedule ? (
         <div className={styles.actions}>

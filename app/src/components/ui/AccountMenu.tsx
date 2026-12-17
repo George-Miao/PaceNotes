@@ -1,12 +1,14 @@
 import { Menu } from "@base-ui/react/menu";
 import { Icon } from "@iconify/react";
 import userIcon from "@iconify-icons/lucide/user";
+import { useLoaderData } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTripText } from "~/features/trip/language";
 import { AccountAction } from "./AccountAction";
 
 export default function AccountMenu() {
   const text = useTripText();
+  const { gohanConnectable } = useLoaderData({ from: "__root__" });
   const [failed, setFailed] = useState(false);
   async function signOut() {
     try {
@@ -37,6 +39,11 @@ export default function AccountMenu() {
             <Menu.LinkItem href="/auth/account">
               <AccountAction action="keys" />
             </Menu.LinkItem>
+            {gohanConnectable && (
+              <Menu.LinkItem href="/auth/gohan">
+                <AccountAction action="gohan" />
+              </Menu.LinkItem>
+            )}
             <Menu.Item
               nativeButton
               render={<button type="button" />}

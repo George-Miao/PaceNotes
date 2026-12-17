@@ -1,0 +1,22 @@
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  font-size: 0.8125rem;
+}
+
+.filters > label {
+  grid-column: 1 / -1;
+}
+
+.wanted {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.5rem;
+  cursor: pointer;
+}
+
+.wanted input {
+  accent-color: var(--accent-strong);
+}

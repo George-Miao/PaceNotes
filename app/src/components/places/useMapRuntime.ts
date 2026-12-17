@@ -4,7 +4,7 @@ import { readPublicConfig } from "~/features/config/public-config";
 import { loadMapsLibrary, loadMarkerLibrary } from "~/features/google/google";
 import { RouteCacheContext } from "~/features/routing/context";
 import type { RouteCache } from "~/features/routing/route-legs";
-import { useTripLanguage, useTripText } from "~/features/trip/language";
+import { useTripLanguage } from "~/features/trip/language";
 import type { TripLanguage } from "~/features/trip/model";
 import type { MapRuntime } from "./TripMap";
 
@@ -33,15 +33,13 @@ export function useMapRuntime(
 ) {
   const scope = useContext(RouteCacheContext);
   const language = useTripLanguage();
-  const text = useTripText();
   const hostRef = useRef<HTMLDivElement>(null);
   const camera = useRef<Camera>({ focused: false, fitted: false, dayFocus: null });
   const [active, setActive] = useState<MapView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<"mapUnavailable" | "transportLocationsUnavailable" | null>(
+    null,
+  );
   const selectPlace = useEffectEvent(onSelectPlace);
-  const reportError = useEffectEvent((cause: unknown) => {
-    setError(cause instanceof Error ? cause.message : text("mapUnavailable"));
-  });
 
   useEffect(() => {
     const host = hostRef.current;
@@ -119,8 +117,8 @@ export function useMapRuntime(
         camera.current = view.camera;
         setError(null);
         setActive(view);
-      } catch (cause) {
-        if (!disposed) reportError(cause);
+      } catch {
+        if (!disposed) setError("mapUnavailable");
       }
     };
     // List mode hides the panel. Wait for a usable size so the first fit is not lost.

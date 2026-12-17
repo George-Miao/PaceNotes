@@ -241,6 +241,11 @@ test("an unplanned map place opens its details from expenses", async ({ page }) 
     await page.getByRole("button", { name: "Map location: Museum", exact: true }).click();
     const details = page.getByRole("dialog", { name: "Place details" });
     await expect(details.getByRole("heading", { name: "City Museum" })).toBeVisible();
+    await expect(details.getByRole("tab", { name: "Google Places" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(details.getByRole("tab", { name: "Gohan" })).toHaveCount(0);
     await expect(details.getByRole("button", { name: "Add to trip" })).toBeVisible();
   } finally {
     await db.delete(trips).where(eq(trips.id, id));

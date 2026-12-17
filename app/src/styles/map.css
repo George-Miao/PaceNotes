@@ -20,22 +20,32 @@
     box-shadow: var(--shadow);
     pointer-events: none;
   }
-  .map-number-marker {
+  .map-number-marker,
+  .map-marker-stack-pin {
+    position: relative;
+    isolation: isolate;
     display: grid;
     width: 2rem;
     height: 2rem;
     place-items: center;
-    border: 3px solid var(--raised);
-    border-radius: 50% 50% 50% 0;
+    padding: 0;
+    border: 0;
     color: var(--marker-text-color, #fff);
-    background: var(--marker-color);
+    background: transparent;
     font-size: 0.6875rem;
     font-weight: 800;
-    transform: rotate(-45deg);
-    box-shadow: var(--shadow);
   }
-  .map-number-marker span {
-    transform: rotate(45deg);
+  .map-number-marker::before,
+  .map-marker-stack-pin::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 3px solid var(--raised);
+    border-radius: 50% 50% 50% 0;
+    background: var(--marker-color);
+    box-shadow: var(--shadow);
+    content: "";
+    transform: rotate(-45deg);
   }
   .map-number-marker.is-selected {
     width: 2.4rem;
@@ -52,21 +62,6 @@
     bottom: calc(var(--stack-index) * 0.18rem);
     left: calc(var(--stack-index) * 0.5rem);
     z-index: var(--stack-index);
-    display: grid;
-    width: 2rem;
-    height: 2rem;
-    place-items: center;
-    border: 3px solid var(--raised);
-    border-radius: 50% 50% 50% 0;
-    color: var(--marker-text-color, #fff);
-    background: var(--marker-color);
-    font-size: 0.6875rem;
-    font-weight: 800;
-    transform: rotate(-45deg);
-    box-shadow: var(--shadow);
-  }
-  .map-marker-stack-pin > span {
-    transform: rotate(45deg);
   }
   .map-number-marker.is-hovered,
   .map-marker-stack-pin.is-hovered {

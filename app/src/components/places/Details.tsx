@@ -55,7 +55,6 @@ function PlaceDetailsContent({
           document.createElement("gmp-place-rating"),
           document.createElement("gmp-place-summary"),
           document.createElement("gmp-place-reviews"),
-          document.createElement("gmp-place-attribution"),
         );
         details.append(request, content);
         details.addEventListener("gmp-load", () => setStatus("ready"), { signal });

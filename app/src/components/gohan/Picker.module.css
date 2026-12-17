@@ -1,0 +1,72 @@
+.picker,
+.browse {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 0.8125rem;
+}
+
+.actions,
+.match {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.match {
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.actions button,
+.match button {
+  margin-inline-start: auto;
+}
+
+.results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(14rem, 36dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.results button {
+  min-height: 2.25rem;
+  border: 0;
+  border-top: var(--line) solid var(--border);
+  padding: var(--space-2) var(--space-1);
+  background: transparent;
+  text-align: left;
+}
+
+.results button:hover {
+  background: var(--hover-surface);
+}
+
+.results button:focus-visible {
+  outline-offset: -2px;
+}
+
+.results strong {
+  margin-inline-end: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.results small {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  padding: var(--space-3);
+  gap: var(--space-1);
+  color: var(--muted);
+}

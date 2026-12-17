@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent, useMemo } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 import type { MapAlternatives } from "~/components/alternatives/alternative-routes";
+import { GohanLayer, useGohanLayer } from "~/components/gohan/Layer";
 import { placeReferences } from "~/components/planner/planner-routes";
 import type { GooglePlaceView } from "~/features/google/google";
 import type { MapStop, MapTransport, RouteLeg } from "~/features/routing/route-legs";
@@ -113,8 +114,10 @@ export function TripMap({
     map.fitBounds(bounds, 56);
   });
 
+  const layer = useGohanLayer(comparing ? null : runtime, stops);
   useMapMarkers({
     runtime,
+    layer,
     hostRef,
     stops,
     comparing,
@@ -190,9 +193,42 @@ export function TripMap({
 
   useTransportLines(runtime, transports, setError);
 
+  const detailsRef = useRef<HTMLElement>(null);
+  const restaurantUrl = layer?.gohan.selected?.url;
+  const focusRestaurant = useEffectEvent((map: google.maps.Map) => {
+    if (!layer?.gohan.selected) return;
+    const restaurant = layer.gohan.selected;
+    const host = hostRef.current;
+    const panel = detailsRef.current;
+    if (layer.pins && host && panel) {
+      // A merged pin is at the itinerary stop, not necessarily at Gohan's coordinates.
+      for (const [stop, badge] of layer.pins.badges) {
+        if (badge.url !== restaurant.url) continue;
+        const bounds = new google.maps.LatLngBounds();
+        bounds.extend({ lat: stop.latitude, lng: stop.longitude });
+        map.panToBounds(bounds, {
+          top: 56,
+          right: 40,
+          bottom: host.clientHeight - panel.offsetTop + 16,
+          left: 40,
+        });
+        return;
+      }
+    }
+    // Standalone pins and search results may have no corresponding trip stop.
+    map.panTo({ lat: restaurant.lat, lng: restaurant.lng });
+  });
+  useEffect(() => {
+    if (!runtime || !restaurantUrl) return;
+    focusRestaurant(runtime.map);
+    camera.current.focused = true;
+    camera.current.fitted = true;
+  }, [runtime, restaurantUrl, camera]);
+
   return (
     <div className="map-shell">
       <section ref={hostRef} style={{ height: "100%" }} aria-label={text("tripMap")} />
+      {layer ? <GohanLayer {...layer} /> : null}
       {runtime && alternatives?.choices.length ? (
         <AlternativeLines
           runtime={runtime}
@@ -201,20 +237,21 @@ export function TripMap({
           transports={transports}
         />
       ) : null}
-      {selectedPlaceId ? (
+      {selectedPlaceId || !comparing ? (
         <MapPlaceDetails
+          ref={detailsRef}
           placeId={selectedPlaceId}
+          countryHint={
+            (selectedPlaceId ? alternatives?.places.get(selectedPlaceId)?.countryCode : null) ??
+            destination?.countryCode ??
+            null
+          }
           autoFocus={selectedId === null}
           editActions={editActions}
           onClose={() => onSelectPlace(null)}
         />
       ) : null}
-      {error ? (
-        <div className="map-error">
-          <strong>{text("mapUnavailable")}</strong>
-          <span>{error}</span>
-        </div>
-      ) : null}
+      {error ? <div className="map-error">{text(error)}</div> : null}
     </div>
   );
 }

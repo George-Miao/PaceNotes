@@ -26,6 +26,7 @@ export async function mockGoogle(page: Page, cluster = false) {
       ["cafe", { latitude: 35.001, longitude: 139 }],
       ["museum-anchor", { latitude: 36, longitude: 140 }],
       ["museum", { latitude: 36.001, longitude: 140 }],
+      ["ramen-shop", { latitude: 38, longitude: 142 }],
       ["no-detail-start", { latitude: 37, longitude: 141 }],
       ["no-detail-end", { latitude: 37.1, longitude: 141.1 }],
     ]);
@@ -40,6 +41,9 @@ export async function mockGoogle(page: Page, cluster = false) {
         }));
       }
       displayName: string;
+      addressComponents?: { types: string[]; shortText: string }[];
+      primaryType?: string;
+      primaryTypeDisplayName?: string;
       location: { lat: () => number; lng: () => number };
       private language: string;
       get requestedLanguage() {
@@ -61,7 +65,24 @@ export async function mockGoogle(page: Page, cluster = false) {
         const location = mockPlaceLocations.get(id) ?? { latitude: 35.6762, longitude: 0 };
         this.location = { lat: () => location.latitude, lng: () => location.longitude };
       }
-      async fetchFields(): Promise<void> {
+      async fetchFields({ fields }: { fields: string[] }): Promise<void> {
+        if (this.id === "ramen-shop") {
+          if (fields.includes("addressComponents")) {
+            this.addressComponents = [{ types: ["country"], shortText: "JP" }];
+          }
+          if (fields.includes("primaryType")) this.primaryType = "ramen_restaurant";
+          if (fields.includes("displayName") && this.language === "ja")
+            this.displayName = "麺処 山川";
+          if (fields.includes("primaryTypeDisplayName")) {
+            this.primaryTypeDisplayName =
+              this.language === "ja" ? "ラーメン屋" : "Ramen restaurant";
+          }
+        } else if (this.id === "museum" && fields.includes("primaryTypeDisplayName")) {
+          this.addressComponents = [{ types: ["country"], shortText: "TW" }];
+          this.primaryType = "museum";
+          this.primaryTypeDisplayName = "Museum";
+          this.displayName = this.language === "zh-TW" ? "市立博物館" : "City Museum";
+        }
         const scope = globalThis as typeof globalThis & { __pacenotesPlaceLookups?: string[] };
         scope.__pacenotesPlaceLookups ??= [];
         scope.__pacenotesPlaceLookups.push(this.id);
@@ -140,6 +161,10 @@ export async function mockGoogle(page: Page, cluster = false) {
         scope.__pacenotesMapFitBoundsCalls = (scope.__pacenotesMapFitBoundsCalls ?? 0) + 1;
         scope.__pacenotesMapFitBoundsPoints = bounds.points.map((point) => ({ ...point }));
       }
+      panToBounds(bounds: MockLatLngBounds): void {
+        const [point] = bounds.points;
+        if (point) this.panTo(point);
+      }
       panTo(center: MockCenter): void {
         this.center = center;
         const scope = globalThis as typeof globalThis & {
@@ -152,6 +177,11 @@ export async function mockGoogle(page: Page, cluster = false) {
       }
       getCenter() {
         return { lat: () => this.center.lat, lng: () => this.center.lng };
+      }
+      getBounds() {
+        return {
+          contains: ({ lat, lng }: MockCenter) => Math.abs(lat) <= 90 && Math.abs(lng) <= 180,
+        };
       }
       getZoom() {
         return this.zoom;

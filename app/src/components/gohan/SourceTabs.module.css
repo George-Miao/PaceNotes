@@ -1,0 +1,56 @@
+.icons {
+  position: relative;
+}
+
+.icons button:focus-visible {
+  outline-offset: -2px;
+}
+
+.indicator {
+  position: absolute;
+  bottom: calc(-1 * (var(--space-1) + var(--line)));
+  left: 0;
+  width: var(--active-tab-width);
+  height: 2px;
+  border-radius: var(--radius-s);
+  background: var(--accent-ink);
+  transform: translateX(var(--active-tab-left));
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .indicator {
+    transition: transform var(--transition);
+  }
+
+  .icons button {
+    transition: background-color var(--transition);
+  }
+}
+
+.tabs {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  padding: 0.1875rem;
+  border-radius: var(--radius-m);
+  background: var(--muted-surface);
+}
+
+.tabs button {
+  flex: 1;
+  min-height: 2rem;
+  border: var(--line) solid transparent;
+  border-radius: var(--radius-s);
+  color: var(--muted);
+  background: transparent;
+  font-size: 0.75rem;
+  font-weight: 680;
+}
+
+.tabs button[aria-selected="true"] {
+  border-color: var(--border);
+  color: var(--accent-ink);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}

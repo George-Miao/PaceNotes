@@ -4,7 +4,6 @@ import {
   useAlternativeLines,
 } from "~/components/alternatives/alternative-routes";
 import type { MapStop, MapTransport, RouteLeg } from "~/features/routing/route-legs";
-import { useTripText } from "~/features/trip/language";
 import { type ComparisonLine, legPath, type MapLine } from "./route-lines";
 import type { MapRuntime } from "./TripMap";
 
@@ -74,9 +73,8 @@ export function useMapLines(runtime: MapRuntime | null, routes: ReadonlyMap<stri
 export function useTransportLines(
   runtime: MapRuntime | null,
   transports: MapTransport[],
-  setError: (error: string) => void,
+  setError: (error: "transportLocationsUnavailable") => void,
 ) {
-  const text = useTripText();
   useEffect(() => {
     if (!runtime) return;
     const lines: google.maps.Polyline[] = [];
@@ -97,13 +95,13 @@ export function useTransportLines(
             }),
           );
       }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : text("transportLocationsUnavailable"));
+    } catch {
+      setError("transportLocationsUnavailable");
     }
     return () => {
       for (const line of lines) line.setMap(null);
     };
-  }, [runtime, transports, text, setError]);
+  }, [runtime, transports, setError]);
 }
 
 export function AlternativeLines({

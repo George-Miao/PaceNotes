@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { AlternativeActions } from "~/components/alternatives/Controls";
 import scopeStyles from "~/components/alternatives/EntryScope.module.css";
-import { PlaceSearch } from "~/components/places/Search";
 import { addTripItem, addTripItemWithNextTravelMode } from "~/features/collaboration/document";
 import type { GooglePlaceSelection } from "~/features/google/google";
 import type { RouteLeg } from "~/features/routing/route-legs";
@@ -15,6 +14,10 @@ import type { PlannerData } from "./usePlannerData";
 import type { PlannerSchedule } from "./usePlannerSchedule";
 import type { PlannerTrip } from "./usePlannerSession";
 import type { PlannerNavigation } from "./usePlannerView";
+
+const PlaceSearch = lazy(() =>
+  import("~/components/places/Search").then(({ PlaceSearch }) => ({ default: PlaceSearch })),
+);
 
 const emptyItems: TripItem[] = [];
 const emptyLegs: RouteLeg[] = [];
@@ -46,15 +49,19 @@ export function useCreationDraft(paused: boolean, timePrompt: PlannerSchedule["t
           (target) =>
             target instanceof Element &&
             (target.matches("gmp-place-autocomplete") ||
-              target.closest(".place-search, [data-place-trigger], .pac-container")),
+              target.closest(
+                ".place-search, [data-place-trigger], .pac-container, [data-gohan-panel]",
+              )),
         );
-      if (!keepsSearchOpen) cancelCreation();
+      if (!keepsSearchOpen && !document.querySelector("[data-gohan-picking]")) cancelCreation();
     };
     const dismissOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || document.querySelector("[data-gohan-picking]")) return;
       if (
         event.target instanceof Element &&
-        event.target.closest('[role="combobox"][aria-expanded="true"]')
+        event.target.closest(
+          '[role="combobox"][aria-expanded="true"], [role="listbox"], [data-gohan-panel]',
+        )
       )
         return;
       event.preventDefault();
@@ -166,7 +173,7 @@ export function plannerCreation(
     else beginPlace(type, dayId, "", false, "day", optionId);
   };
 
-  const addPlace = async (place: GooglePlaceSelection) => {
+  const addPlace = async (place: GooglePlaceSelection, gohanUrl?: string) => {
     if (!creation || creationEpoch.current !== creation.token) return;
     const target = creation;
     const finishCreation = () => {
@@ -178,6 +185,7 @@ export function plannerCreation(
     const placementDay = creationType === "lodging" ? target.checkInDate : target.dayId;
     const item = itemForCreate(creationType, placementDay, {
       place: place.reference,
+      ...(gohanUrl ? { gohanUrl } : {}),
       travelMode: snapshot.defaultTravelMode,
       ...(creationType === "reservation"
         ? {
@@ -204,13 +212,45 @@ export function plannerCreation(
       });
       return;
     }
+    placeOnDay(place, item, placementDay, target.optionId, finishCreation);
+  };
+
+  const addRestaurant = (
+    place: GooglePlaceSelection,
+    gohanUrl: string,
+    dayId: string | null,
+    showItem: (item: TripItem) => void,
+  ) => {
+    const item = itemForCreate("place", dayId, {
+      place: place.reference,
+      gohanUrl,
+      travelMode: snapshot.defaultTravelMode,
+    });
+    if (dayId) {
+      placeOnDay(place, item, dayId, undefined, (added) => {
+        if (added) showItem(added);
+      });
+    } else {
+      schedule(item, (resolved) => {
+        addTripItem(document, resolved, undefined, displayed);
+        showItem(resolved);
+      });
+    }
+  };
+
+  const placeOnDay = (
+    place: GooglePlaceSelection,
+    item: TripItem,
+    placementDay: string,
+    optionId: string | undefined,
+    finish: (added: TripItem | null) => void,
+  ) => {
     const latestSnapshot = readDisplayed();
     if (
       !latestSnapshot.days.some((day) => day.id === placementDay) ||
-      (target.optionId &&
-        !latestSnapshot.choices?.some((c) => c.options.some((o) => o.id === target.optionId)))
+      (optionId && !latestSnapshot.choices?.some((c) => c.options.some((o) => o.id === optionId)))
     ) {
-      finishCreation();
+      finish(null);
       return;
     }
     const placementPlan = dayPlans.find((plan) => plan.day.id === placementDay);
@@ -276,7 +316,7 @@ export function plannerCreation(
       beforeIndex >= 0 ? beforeIndex : lastDayIndex >= 0 ? lastDayIndex + 1 : latestOrder.length;
     schedule(placedItem, (resolved) => {
       const adjustedNext =
-        target.optionId && nextTravelMode && owners.get(nextTravelMode.id) !== target.optionId
+        optionId && nextTravelMode && owners.get(nextTravelMode.id) !== optionId
           ? null
           : nextTravelMode;
       addTripItemWithNextTravelMode(
@@ -285,9 +325,9 @@ export function plannerCreation(
         adjustedNext,
         destinationIndex,
         displayed,
-        target.optionId,
+        optionId,
       );
-      finishCreation();
+      finish(resolved);
     });
   };
 
@@ -296,13 +336,15 @@ export function plannerCreation(
     const target = creation;
     const scope = target.optionId ? options.get(target.optionId) : null;
     return (
-      <>
-        {scope ? (
-          <strong className={scopeStyles.scope}>
-            {text("alternativeDayOnly", { option: scope.name })}
-          </strong>
-        ) : null}
+      <Suspense key={target.token} fallback={<span className="spinner" />}>
         <PlaceSearch
+          scope={
+            scope ? (
+              <strong className={scopeStyles.scope}>
+                {text("alternativeDayOnly", { option: scope.name })}
+              </strong>
+            ) : null
+          }
           title={
             target.type === "place"
               ? text("addPlace")
@@ -347,12 +389,13 @@ export function plannerCreation(
                 }
               : {})}
         />
-      </>
+      </Suspense>
     );
   };
 
   return {
     creation,
+    addRestaurant,
     cancelCreation,
     addMenuDay,
     setAddMenuDay,
