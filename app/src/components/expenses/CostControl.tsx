@@ -1,9 +1,9 @@
 import { Icon } from "@iconify/react";
 import slidersIcon from "@iconify-icons/lucide/sliders-horizontal";
 import trashIcon from "@iconify-icons/lucide/trash-2";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type * as Y from "yjs";
-import { removeExpense, upsertExpense } from "~/features/collaboration/document";
+import { beginExpenseEdit, type ExpenseEdit } from "~/features/collaboration/document";
 import { defaultExpenseCategory } from "~/features/expense/category";
 import { convertExpense } from "~/features/expense/exchange.functions";
 import type { Expense } from "~/features/expense/model";
@@ -15,11 +15,21 @@ import type { TripSnapshot } from "~/features/trip/model";
 import styles from "./CostControl.module.css";
 import { CurrencyAmountInput } from "./CurrencyAmountInput";
 
-// The full expense form loads only after the details popover opens.
-const ExpenseEditor = lazy(async () => {
-  const module = await import("./Editor");
-  return { default: module.ExpenseEditor };
-});
+export type CostDialog =
+  | { kind: "details"; edit: ExpenseEdit; initialDescription: string; onSaved: () => void }
+  | {
+      kind: "failure";
+      reason: "expenseChanged" | "expenseSaveFailed";
+      description: string;
+      amount: string;
+      currency: string;
+    };
+
+type CostDraft = {
+  edit: ExpenseEdit;
+  currency: string;
+  amount: string;
+};
 
 function decimalAmount(amountMinor: number, currency: string): string {
   const digits = currencyDigits(currency);
@@ -35,6 +45,8 @@ export function ExpenseCostControl({
   itemId,
   entryLabel,
   selectedFriendId,
+  openCostDialog,
+  closing,
 }: {
   document: Y.Doc;
   snapshot: TripSnapshot;
@@ -42,52 +54,64 @@ export function ExpenseCostControl({
   itemId: string;
   entryLabel: string;
   selectedFriendId: string | null;
+  openCostDialog: (dialog: CostDialog) => void;
+  closing: boolean;
 }) {
   const text = useTripText();
+  const visibleControl = useRef<HTMLDivElement>(null);
   const expense = Object.values(snapshot.expenses).find((entry) => entry.itemId === itemId);
-  const savedAmountMinor = expense?.amountMinor;
-  const savedCurrency = expense?.currency;
-  const [currency, setCurrency] = useState(expense?.currency ?? snapshot.currency ?? "");
-  const [amount, setAmount] = useState(
-    expense ? decimalAmount(expense.amountMinor, expense.currency) : "",
-  );
+  const [draft, setDraft] = useState<CostDraft | null>(null);
+  const currency = draft?.currency ?? expense?.currency ?? snapshot.currency ?? "";
+  const amount =
+    draft?.amount ?? (expense ? decimalAmount(expense.amountMinor, expense.currency) : "");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const [error, setError] = useState<string | null>(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  useEffect(() => {
-    setCurrency(savedCurrency ?? snapshot.currency ?? "");
-    setAmount(
-      savedAmountMinor === undefined || savedCurrency === undefined
-        ? ""
-        : decimalAmount(savedAmountMinor, savedCurrency),
-    );
-  }, [savedAmountMinor, savedCurrency, snapshot.currency]);
+  const [error, setError] = useState<Parameters<typeof text>[0] | null>(null);
+  const conflict =
+    error === "expenseChanged" ||
+    (draft !== null && (!draft.edit.isCurrent() || draft.edit.original?.id !== expense?.id));
+  const begin = () => draft?.edit ?? beginExpenseEdit(document, expense ?? null, itemId);
+  const discardDraft = () => {
+    setDraft((current) => (current === draft ? null : current));
+    setError(null);
+  };
+  const edit = (currency: string, amount: string) => {
+    const next = { edit: begin(), currency, amount };
+    setDraft(next);
+    setError(null);
+    return next;
+  };
 
-  async function save(nextCurrency = currency, nextAmount = amount) {
-    if (!nextAmount.trim() || !nextCurrency || !snapshot.currency || busyRef.current) return;
+  async function save({ edit, currency, amount }: CostDraft) {
+    if (!amount.trim() || !currency || busyRef.current || conflict) return;
+    const { original: expense, tripCurrency } = edit;
+    const report = (reason: "expenseChanged" | "expenseSaveFailed") =>
+      openCostDialog({ kind: "failure", reason, description: entryLabel, amount, currency });
     if (!selectedFriendId || snapshot.friends[selectedFriendId]?.archived) {
-      setError(text("costChooseIdentityBeforeAdding"));
+      setError("costChooseIdentityBeforeAdding");
       return;
     }
     try {
-      const minor = toMinor(nextAmount, nextCurrency);
+      const minor = toMinor(amount, currency);
       if (minor <= 0) {
-        setError(text("costPositive"));
+        setError("costPositive");
         return;
       }
-      if (expense?.amountMinor === minor && expense.currency === nextCurrency) return;
+      if (expense?.amountMinor === minor && expense.currency === currency) {
+        setDraft(null);
+        return;
+      }
       if (expense?.split.kind === "exact" || expense?.split.kind === "mixed") {
-        setError(text("costSpecifiedShares"));
+        setError("costSpecifiedShares");
         return;
       }
       if (expense?.split.kind === "equal" && minor < expense.split.friendIds.length) {
-        setError(text("costNotEnoughForShares"));
+        setError("costNotEnoughForShares");
         return;
       }
       const item = snapshot.items[itemId];
       if (!expense && item?.place && !places.has(item.place.placeId)) {
-        setError(text("costPlaceDetails"));
+        setError("costPlaceDetails");
         return;
       }
       busyRef.current = true;
@@ -95,19 +119,14 @@ export function ExpenseCostControl({
       setError(null);
       const date = expense ? expense.date : (item?.dayId ?? null);
       const conversion =
-        expense && expense.currency === nextCurrency && !expense.conversion.stale
+        expense && expense.currency === currency && !expense.conversion.stale
           ? {
               ...expense.conversion,
-              amountMinor: revalueAtRate(
-                minor,
-                nextCurrency,
-                snapshot.currency,
-                expense.conversion.rate,
-              ),
+              amountMinor: revalueAtRate(minor, currency, tripCurrency, expense.conversion.rate),
             }
-          : await convertExpense(minor, nextCurrency, snapshot.currency, date);
+          : await convertExpense(minor, currency, tripCurrency, date);
       const next: Expense = expense
-        ? { ...expense, amountMinor: minor, currency: nextCurrency, conversion }
+        ? { ...expense, amountMinor: minor, currency, conversion }
         : {
             id: crypto.randomUUID(),
             description: entryLabel,
@@ -116,7 +135,7 @@ export function ExpenseCostControl({
               item?.place ? places.get(item.place.placeId) : undefined,
             ),
             amountMinor: minor,
-            currency: nextCurrency,
+            currency,
             payerId: selectedFriendId,
             split: { kind: "payer" },
             itemId,
@@ -124,44 +143,47 @@ export function ExpenseCostControl({
             followsItemDate: !optionOwners(snapshot.choices ?? [], itemId).length,
             conversion,
           };
-      upsertExpense(document, next, snapshot.currency);
+      if (edit.save(next)) setDraft(null);
+      else if (visibleControl.current) setError("expenseChanged");
+      else report("expenseChanged");
     } catch (cause) {
+      if (!visibleControl.current) return report("expenseSaveFailed");
       switch (cause instanceof Error ? cause.message : "") {
         case "Enter a decimal monetary amount":
-          setError(text("costDecimalAmount"));
+          setError("costDecimalAmount");
           break;
         case "Too many digits for this currency":
-          setError(text("costTooManyDigits"));
+          setError("costTooManyDigits");
           break;
         case "Money total exceeds the safe integer range":
-          setError(text("costAmountTooLarge"));
+          setError("costAmountTooLarge");
           break;
         case "Unsupported currency":
-          setError(text("costUnsupportedCurrency"));
+          setError("costUnsupportedCurrency");
           break;
         case "Exchange rate unavailable":
-          setError(text("costExchangeRateUnavailable"));
+          setError("costExchangeRateUnavailable");
           break;
         case "Converted amount is below one minor unit":
-          setError(text("costConvertedAmountTooSmall"));
+          setError("costConvertedAmountTooSmall");
           break;
         case "This item already has an expense":
-          setError(text("costItemHasExpense"));
+          setError("costItemHasExpense");
           break;
         case "Attached item no longer exists":
-          setError(text("costItemUnavailable"));
+          setError("costItemUnavailable");
           break;
         case "Choose a trip currency before adding expenses":
-          setError(text("costMissingCurrency"));
+          setError("costMissingCurrency");
           break;
         case "Choose a tripmate on this trip":
-          setError(text("costChooseTripmate"));
+          setError("costChooseTripmate");
           break;
         case "Archived tripmates cannot be added as payers or split participants":
-          setError(text("costArchivedTripmate"));
+          setError("costArchivedTripmate");
           break;
         default:
-          setError(text("costSaveFailed"));
+          setError("costSaveFailed");
       }
     } finally {
       busyRef.current = false;
@@ -170,7 +192,7 @@ export function ExpenseCostControl({
   }
 
   return (
-    <div className={styles.wrap}>
+    <div ref={closing ? null : visibleControl} className={styles.wrap}>
       <div className="field">
         <span>{text("costLabel")}</span>
         <div className={styles.bar}>
@@ -180,68 +202,65 @@ export function ExpenseCostControl({
             amountId={`cost-amount-${itemId}`}
             currency={currency}
             amount={amount}
-            currencyDisabled={!snapshot.currency || !selectedFriendId || busy}
+            currencyDisabled={!snapshot.currency || !selectedFriendId || busy || conflict}
             amountDisabled={!snapshot.currency || !selectedFriendId || busy}
+            amountReadOnly={conflict}
             placeholder={text("costPlaceholder")}
-            onCurrencyChange={(nextCurrency) => {
-              setCurrency(nextCurrency);
-              void save(nextCurrency);
-            }}
-            onAmountChange={setAmount}
+            onCurrencyChange={(nextCurrency) => void save(edit(nextCurrency, amount))}
+            onAmountChange={(value) => edit(currency, value)}
             onAmountBlur={() => {
-              void save();
+              if (draft) void save(draft);
             }}
             onAmountKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
-                void save();
                 event.currentTarget.blur();
               }
             }}
           />
+          <button
+            type="button"
+            className={styles.action}
+            aria-label={text("costDetails")}
+            aria-haspopup="dialog"
+            disabled={!snapshot.currency || !selectedFriendId || busy || conflict}
+            onClick={() =>
+              openCostDialog({
+                kind: "details",
+                edit: begin(),
+                initialDescription: entryLabel,
+                onSaved: discardDraft,
+              })
+            }
+          >
+            <Icon icon={slidersIcon} />
+          </button>
           {expense ? (
-            <>
-              <button
-                type="button"
-                className={styles.action}
-                aria-label={text("costDetails")}
-                aria-expanded={detailsOpen}
-                disabled={!selectedFriendId}
-                onClick={() => setDetailsOpen((open) => !open)}
-              >
-                <Icon icon={slidersIcon} />
-              </button>
-              <button
-                type="button"
-                className={`${styles.action} ${styles.dangerAction}`}
-                aria-label={text("costClear")}
-                disabled={!selectedFriendId}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      text("costDeleteConfirm", {
-                        amount: formatMoney(expense.amountMinor, expense.currency),
-                      }),
-                    )
-                  )
-                    removeExpense(document, expense.id);
-                }}
-              >
-                <Icon icon={trashIcon} />
-              </button>
-            </>
-          ) : (
             <button
+              key={expense.id}
               type="button"
-              className={styles.action}
-              aria-label={text("costDetails")}
-              aria-expanded={detailsOpen}
-              disabled={!snapshot.currency || !selectedFriendId}
-              onClick={() => setDetailsOpen((open) => !open)}
+              className={`${styles.action} ${styles.dangerAction}`}
+              aria-label={text("costClear")}
+              disabled={!selectedFriendId || busy || conflict}
+              onClick={() => {
+                const edit = begin();
+                const original = edit.original;
+                if (
+                  original &&
+                  window.confirm(
+                    text("costDeleteConfirm", {
+                      amount: formatMoney(original.amountMinor, original.currency),
+                    }),
+                  )
+                ) {
+                  if (!edit.remove()) return setError("expenseChanged");
+                  discardDraft();
+                }
+              }}
             >
-              <Icon icon={slidersIcon} />
+              <Icon icon={trashIcon} />
             </button>
-          )}
+          ) : null}
         </div>
       </div>
       {!snapshot.currency ? (
@@ -250,31 +269,19 @@ export function ExpenseCostControl({
       {!selectedFriendId && snapshot.currency ? (
         <span className={styles.error}>{text("costMissingIdentity")}</span>
       ) : null}
-      {error ? (
+      {conflict ? (
+        <>
+          <span className={styles.error} role="alert">
+            {text("expenseChanged")}
+          </span>
+          <button type="button" className="ghost-button" disabled={busy} onClick={discardDraft}>
+            {text("costUseLatest")}
+          </button>
+        </>
+      ) : error ? (
         <span className={styles.error} role="alert">
-          {error}
+          {text(error)}
         </span>
-      ) : null}
-      {detailsOpen && snapshot.currency && selectedFriendId ? (
-        <Suspense
-          fallback={
-            <span className="sr-only" role="status">
-              {text("costLoadingExpenseForm")}
-            </span>
-          }
-        >
-          <ExpenseEditor
-            document={document}
-            snapshot={snapshot}
-            places={places}
-            selectedFriendId={selectedFriendId}
-            expense={expense ?? null}
-            initialItemId={itemId}
-            fromEntry
-            initialDescription={entryLabel}
-            onClose={() => setDetailsOpen(false)}
-          />
-        </Suspense>
       ) : null}
     </div>
   );

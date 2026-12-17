@@ -548,6 +548,11 @@ export const fr: Messages = {
   expensePayerOnly: "Payeur uniquement",
   expensePaymentHelper:
     "Enregistrez l'argent versé directement d'un compagnon de voyage à un autre. Les paiements partiels sont possibles.",
+  expenseChanged:
+    "La dépense a été modifiée ou supprimée. Vérifiez les dernières informations et réessayez.",
+  expenseUnsavedDraft:
+    "Ce brouillon n’a pas été enregistré. Copiez les modifications à conserver avant de fermer.",
+  costUseLatest: "Abandonner le brouillon et afficher le coût actuel",
   expensePaymentChanged:
     "Le paiement a été modifié ou supprimé. Fermez le formulaire et vérifiez l’historique des paiements.",
   expensePaymentHistory: "Historique des paiements",

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import scopeStyles from "~/components/alternatives/EntryScope.module.css";
 import { noChoices } from "~/components/alternatives/useAlternatives";
+import type { CostDialog } from "~/components/expenses/CostControl";
 import { readTripDocument, updateTripItem } from "~/features/collaboration/document";
 import { itemTitle } from "~/features/google/item-title";
 import { optionOwners } from "~/features/trip/alternatives";
@@ -24,6 +25,7 @@ export function plannerEditor(
   selection: PlannerSelection,
   { removeItem, deleteEverywhere, setAlternativeError }: PlannerAlternatives,
   selectedFriendId: string | null,
+  openCostDialog: (dialog: CostDialog) => void,
 ) {
   const { document, snapshot, owners, choices, displayed, paused, pausedRef, readDisplayed, text } =
     trip;
@@ -99,6 +101,8 @@ export function plannerEditor(
                 itemId: selected.id,
                 entryLabel: itemTitle(selected, placeViews),
                 selectedFriendId,
+                openCostDialog,
+                closing,
               }}
               onSave={(patch) => {
                 if (pausedRef.current) return;

@@ -15,6 +15,7 @@ type Props = {
   onAmountKeyDown?: KeyboardEventHandler<HTMLInputElement>;
   currencyDisabled?: boolean;
   amountDisabled?: boolean;
+  amountReadOnly?: boolean;
   required?: boolean;
   placeholder?: string;
   describedBy?: string;
@@ -33,6 +34,7 @@ export function CurrencyAmountInput({
   onAmountKeyDown,
   currencyDisabled = false,
   amountDisabled = false,
+  amountReadOnly = false,
   required = false,
   placeholder = "0",
   describedBy,
@@ -59,6 +61,7 @@ export function CurrencyAmountInput({
         inputMode="decimal"
         value={amount}
         disabled={amountDisabled}
+        readOnly={amountReadOnly}
         required={required}
         placeholder={placeholder}
         aria-describedby={describedBy}

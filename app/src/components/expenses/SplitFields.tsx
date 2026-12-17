@@ -12,12 +12,18 @@ export function ExpenseSplitFields({
   draft,
   setDraft,
   participants,
+  openingFriends,
   amount,
+  disabled,
+  readOnly,
 }: {
   draft: ExpenseDraft;
   setDraft: Dispatch<SetStateAction<ExpenseDraft>>;
-  participants: Friend[];
+  participants: ReadonlyMap<string, Friend | undefined>;
+  openingFriends: Readonly<Record<string, Friend>>;
   amount: number | null;
+  disabled: boolean;
+  readOnly: boolean;
 }) {
   const text = useTripText();
   const { automaticShares, splitIssue } = splitPreview(draft, amount);
@@ -29,13 +35,14 @@ export function ExpenseSplitFields({
         : [...current.participants, id],
     }));
   return (
-    <fieldset className={styles.splitFieldset}>
+    <fieldset className={styles.splitFieldset} disabled={disabled}>
       <legend>{text("expenseHowSplit")}</legend>
       <div className={styles.radioRow}>
         <label>
           <input
             type="radio"
             name="split-kind"
+            disabled={readOnly}
             checked={draft.splitKind === "payer"}
             onChange={() => setDraft({ ...draft, splitKind: "payer" })}
           />
@@ -45,6 +52,7 @@ export function ExpenseSplitFields({
           <input
             type="radio"
             name="split-kind"
+            disabled={readOnly}
             checked={draft.splitKind === "shared"}
             onChange={() => setDraft({ ...draft, splitKind: "shared" })}
           />
@@ -53,32 +61,37 @@ export function ExpenseSplitFields({
       </div>
       {draft.splitKind === "shared" ? (
         <div className={styles.splitPeople}>
-          {participants.map((friend) => {
-            const selected = draft.participants.includes(friend.id);
-            const automaticShare = selected ? automaticShares?.[friend.id] : undefined;
-            const unavailable = friend.archived && !selected;
+          {Array.from(participants, ([id, friend]) => {
+            const selected = draft.participants.includes(id);
+            const automaticShare = selected ? automaticShares?.[id] : undefined;
+            const name = friend?.name ?? openingFriends[id]?.name ?? text("expenseUnknownTripmate");
             return (
               <div
                 className={styles.splitPerson}
-                key={friend.id}
-                style={selected ? { outline: `2px solid ${friend.color}` } : undefined}
+                key={id}
+                style={
+                  selected
+                    ? { outline: `2px solid ${friend?.color ?? "var(--accent)"}` }
+                    : undefined
+                }
               >
                 <button
                   type="button"
                   className={styles.splitPersonToggle}
                   aria-pressed={selected}
-                  disabled={unavailable}
-                  onClick={() => toggleParticipant(friend.id)}
+                  disabled={readOnly}
+                  onClick={() => toggleParticipant(id)}
                 >
-                  <FriendName friend={friend} />
+                  {friend ? <FriendName friend={friend} /> : <span>{name}</span>}
                 </button>
                 <div className={styles.splitAmountField}>
                   <input
                     className={styles.splitAmount}
                     type="text"
                     inputMode="decimal"
-                    value={selected ? (draft.shares[friend.id] ?? "") : ""}
+                    value={selected ? (draft.shares[id] ?? "") : ""}
                     disabled={!selected}
+                    readOnly={readOnly}
                     placeholder={
                       automaticShare === undefined
                         ? ""
@@ -89,11 +102,11 @@ export function ExpenseSplitFields({
                       if (!isMoneyInput(value, draft.currency)) return;
                       setDraft({
                         ...draft,
-                        shares: { ...draft.shares, [friend.id]: value },
+                        shares: { ...draft.shares, [id]: value },
                       });
                     }}
                     aria-label={text("expensePersonShareInCurrency", {
-                      name: friend.name,
+                      name,
                       currency: draft.currency,
                     })}
                   />

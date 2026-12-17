@@ -43,7 +43,9 @@ export {
   updateTripItem,
 } from "./item-changes";
 export {
+  beginExpenseEdit,
   createTripmate,
+  type ExpenseEdit,
   refreshExpenseConversion,
   refreshSettlementConversion,
   removeExpense,

@@ -7,10 +7,11 @@ import {
   financialIdSchema,
   friendSchema,
   type Settlement,
+  type Split,
   settlementSchema,
 } from "../expense/model";
 import type { OptionSelection } from "../trip/alternatives";
-import { readPlan } from "./document-projection";
+import { readPlan, readTripDocument } from "./document-projection";
 import {
   choicesKey,
   expensesKey,
@@ -178,6 +179,185 @@ export function upsertExpense(
   displayed?: OptionSelection,
 ): void {
   writeExpense(document, expense, "upsert-expense", expectedCurrency, displayed);
+}
+
+function sameSplit(a: Split, b: Split) {
+  if (a.kind !== b.kind) return false;
+  if ("friendIds" in a && "friendIds" in b) {
+    if (
+      a.friendIds.length !== b.friendIds.length ||
+      a.friendIds.some((id) => !b.friendIds.includes(id))
+    ) {
+      return false;
+    }
+  }
+  if ("shares" in a && "shares" in b) {
+    // The form rebuilds these maps in participant order, not necessarily insertion order.
+    for (const id in a.shares) if (a.shares[id] !== b.shares[id]) return false;
+    for (const id in b.shares) if (!Object.hasOwn(a.shares, id)) return false;
+  }
+  return true;
+}
+
+function sameTerms(a: Expense, b: Expense) {
+  return (
+    a.amountMinor === b.amountMinor && a.currency === b.currency && sameSplit(a.split, b.split)
+  );
+}
+
+function sameAttachment(a: Expense, b: Expense) {
+  return a.itemId === b.itemId && a.date === b.date && a.followsItemDate === b.followsItemDate;
+}
+
+function sameQuoteInputs(a: Expense, b: Expense) {
+  return a.amountMinor === b.amountMinor && a.currency === b.currency && a.date === b.date;
+}
+
+// Returning a selection to its opening value can still be a deliberate change.
+type ExpenseSelections = { payer?: boolean; split?: boolean };
+
+function mergeExpense(
+  original: Expense,
+  draft: Expense,
+  current: Expense,
+  selected: ExpenseSelections | undefined,
+): Expense | null {
+  const merged = { ...current };
+  function apply<K extends "description" | "category" | "payerId">(key: K) {
+    if (draft[key] === original[key] && !(key === "payerId" && selected?.payer)) return true;
+    if (current[key] !== original[key] && current[key] !== draft[key]) return false;
+    merged[key] = draft[key];
+    return true;
+  }
+  if (!apply("description") || !apply("category") || !apply("payerId")) return null;
+
+  // Shares are denominated in the original currency and validated against the total.
+  if (!sameTerms(original, draft)) {
+    if (!sameTerms(original, current) && !sameTerms(draft, current)) return null;
+    merged.amountMinor = draft.amountMinor;
+    merged.currency = draft.currency;
+    if (!sameSplit(current.split, draft.split)) merged.split = draft.split;
+  } else if (selected?.split && !sameSplit(current.split, draft.split)) {
+    return null;
+  }
+  if (!sameAttachment(original, draft)) {
+    if (!sameAttachment(original, current) && !sameAttachment(draft, current)) return null;
+    merged.itemId = draft.itemId;
+    merged.date = draft.date;
+    merged.followsItemDate = draft.followsItemDate;
+  }
+  // Keep independent rate refreshes. Never combine a quote with different inputs.
+  if (!sameQuoteInputs(merged, current)) {
+    if (
+      !sameQuoteInputs(merged, draft) ||
+      JSON.stringify(current.conversion) !== JSON.stringify(original.conversion)
+    ) {
+      return null;
+    }
+    merged.conversion = draft.conversion;
+  }
+  return merged;
+}
+
+export type ExpenseEdit = {
+  readonly original: Expense | null;
+  readonly entryId: string | null;
+  readonly tripCurrency: string;
+  selectItem(id: string | null): ExpenseEdit;
+  isCurrent(): boolean;
+  save(draft: Expense, selected?: ExpenseSelections): boolean;
+  remove(): boolean;
+};
+
+/** Pin the actual records, not just UUIDs that another editor can delete and reuse. */
+export function beginExpenseEdit(
+  document: Y.Doc,
+  original: Expense | null,
+  entryId: string | null = null,
+): ExpenseEdit {
+  const tripCurrency = quoteCurrency(document, undefined);
+  const records = document.getMap<Y.Map<unknown>>(expensesKey);
+  const record = original && records.get(original.id);
+  const items = document.getMap<Y.Map<unknown>>(itemsKey);
+  function selectItem(itemId: string | null): ExpenseEdit {
+    const item = itemId && items.get(itemId);
+    function isCurrent() {
+      if (document.isDestroyed || document.getMap(metadataKey).get("currency") !== tripCurrency)
+        return false;
+      if (itemId && (!(item instanceof Y.Map) || items.get(itemId) !== item)) return false;
+      return !original || (record instanceof Y.Map && records.get(original.id) === record);
+    }
+    return {
+      original,
+      entryId,
+      tripCurrency,
+      selectItem,
+      isCurrent,
+      save(draft, selected) {
+        return (
+          draft.itemId === itemId &&
+          isCurrent() &&
+          saveExpenseDraft(document, original, draft, tripCurrency, entryId, selected)
+        );
+      },
+      remove() {
+        if (!original || !isCurrent()) return false;
+        const current = readTripDocument(document).expenses[original.id];
+        if (
+          !current ||
+          current.description !== original.description ||
+          current.category !== original.category ||
+          current.payerId !== original.payerId ||
+          !sameTerms(current, original) ||
+          !sameAttachment(current, original) ||
+          JSON.stringify(current.conversion) !== JSON.stringify(original.conversion)
+        ) {
+          return false;
+        }
+        removeExpense(document, original.id);
+        return true;
+      },
+    };
+  }
+  return selectItem(original?.itemId ?? entryId);
+}
+
+/** Compare against the live projection after any rate lookup, immediately before writing. */
+function saveExpenseDraft(
+  document: Y.Doc,
+  original: Expense | null,
+  draft: Expense,
+  tripCurrency: string,
+  entryId: string | null,
+  selected: ExpenseSelections | undefined,
+): boolean {
+  const live = readTripDocument(document);
+  const current = live.expenses[draft.id];
+  let next = draft;
+  if (original) {
+    if (!current || current.id !== original.id || (entryId && current.itemId !== entryId))
+      return false;
+    const merged = mergeExpense(original, draft, current, selected);
+    if (!merged) return false;
+    next = merged;
+  } else if (current) {
+    return false;
+  }
+  if (next.itemId && (!current || !sameAttachment(current, next))) {
+    if (
+      !live.items[next.itemId] ||
+      Object.values(live.expenses).some(
+        (other) => other.id !== next.id && other.itemId === next.itemId,
+      )
+    ) {
+      return false;
+    }
+    const attachment = normalizeExpenseAttachment(live, next);
+    if (attachment.date !== next.date || attachment.followsItemDate !== next.followsItemDate)
+      return false;
+  }
+  upsertExpense(document, next, tripCurrency);
+  return true;
 }
 
 export function refreshExpenseConversion(

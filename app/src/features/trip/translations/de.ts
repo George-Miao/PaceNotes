@@ -549,6 +549,11 @@ export const de: Messages = {
   expensePayerOnly: "Nur zahlende Person",
   expensePaymentHelper:
     "Erfassen Sie Geld, das eine mitreisende Person direkt an eine andere gezahlt hat. Auch Teilzahlungen sind möglich.",
+  expenseChanged:
+    "Die Ausgabe wurde geändert oder entfernt. Prüfen Sie die aktuellen Angaben und versuchen Sie es erneut.",
+  expenseUnsavedDraft:
+    "Dieser Entwurf wurde nicht gespeichert. Kopieren Sie benötigte Änderungen vor dem Schließen.",
+  costUseLatest: "Entwurf verwerfen und aktuelle Kosten anzeigen",
   expensePaymentChanged:
     "Die Zahlung wurde geändert oder entfernt. Schließen Sie das Formular und prüfen Sie den Zahlungsverlauf.",
   expensePaymentHistory: "Zahlungsverlauf",
