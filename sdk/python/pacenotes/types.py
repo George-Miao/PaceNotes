@@ -10,6 +10,8 @@ Method = Literal[
     "item.reorder", "item.remove", "tripmate.create", "tripmate.update",
     "tripmate.remove", "expense.create", "expense.update", "expense.remove",
     "payment.create", "payment.update", "payment.remove",
+    "gohan.search", "gohan.nearItem", "gohan.get", "gohan.add",
+    "gohan.setWanted",
 ]
 
 
@@ -122,6 +124,7 @@ class ItemInput(TypedDict):
     startTime: str | None
     durationMinutes: int
     place: PlaceReference | None
+    gohanUrl: NotRequired[str | None]
     reservation: Reservation | None
     lodging: Lodging | None
     transport: Transport | None
@@ -138,6 +141,7 @@ class ItemPatch(TypedDict, total=False):
     startTime: str | None
     durationMinutes: int
     place: PlaceReference | None
+    gohanUrl: str | None
     reservation: Reservation | None
     lodging: Lodging | None
     transport: Transport | None
@@ -145,6 +149,101 @@ class ItemPatch(TypedDict, total=False):
 
 
 OptionSelection = dict[str, str]
+GohanVerdict = Literal["must", "ok", "filler", "bad"]
+
+
+class GohanFilters(TypedDict, total=False):
+    query: str
+    genre: str
+    verdict: GohanVerdict
+    wanted: bool
+    limit: int
+    cursor: str
+
+
+class GohanCenter(TypedDict):
+    lat: float
+    lng: float
+    radiusMeters: NotRequired[int]
+
+
+class GohanSearchParams(GohanFilters, total=False):
+    placeId: str
+    near: GohanCenter
+
+
+class GohanNearItemParams(GohanFilters):
+    itemId: str
+    displayed: NotRequired[OptionSelection]
+    radiusMeters: NotRequired[int]
+
+
+class GohanRestaurant(TypedDict):
+    id: str
+    name: str
+    address: str | None
+    area: str | None
+    prefecture: str | None
+    genre: str | None
+    lat: float
+    lng: float
+    placeId: str | None
+    googleRating: float | None
+    googleReviewCount: int | None
+    tabelogRating: float | None
+    tabelogReviewCount: int | None
+    tabelogUrl: str | None
+    verdict: GohanVerdict | None
+    reviewCount: int
+    wanted: bool
+    url: str
+
+
+class GohanMatch(GohanRestaurant):
+    distanceMeters: NotRequired[int]
+
+
+class GohanSearchResult(TypedDict):
+    places: list[GohanMatch]
+    nextCursor: str | None
+
+
+class GohanReview(TypedDict):
+    id: str
+    author: str
+    mine: bool
+    verdict: GohanVerdict | None
+    body: str
+    createdAt: int
+    photos: list[str]
+
+
+class GohanDetail(GohanRestaurant):
+    canEdit: bool
+    reviews: list[GohanReview]
+
+
+class GohanGetParams(TypedDict):
+    id: str
+
+
+class GohanAddParams(TypedDict):
+    placeId: str
+    name: str
+    lat: float
+    lng: float
+    genre: NotRequired[str]
+    tabelogUrl: NotRequired[str]
+
+
+class GohanAddResult(TypedDict):
+    restaurant: GohanDetail
+    created: bool
+
+
+class GohanSetWantedParams(TypedDict):
+    id: str
+    wanted: bool
 
 
 class Placement(TypedDict):

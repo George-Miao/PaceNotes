@@ -60,6 +60,121 @@ method!(
     PlaceSearchResult
 );
 
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct GohanFilters {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<GohanVerdict>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wanted: Option<bool>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GohanCenter {
+    pub lat: f64,
+    pub lng: f64,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius_meters: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GohanSearchParams {
+    #[serde(flatten)]
+    pub filters: GohanFilters,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place_id: Option<String>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub near: Option<GohanCenter>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GohanSearchResult {
+    pub places: Vec<GohanMatch>,
+    pub next_cursor: Option<String>,
+}
+method!(
+    GohanSearch,
+    "gohan.search",
+    GohanSearchParams,
+    GohanSearchResult
+);
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GohanNearItemParams {
+    pub item_id: String,
+
+    #[serde(flatten)]
+    pub filters: GohanFilters,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius_meters: Option<u32>,
+}
+method!(
+    GohanNearItem,
+    "gohan.nearItem",
+    OnRoute<GohanNearItemParams>,
+    GohanSearchResult
+);
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct GohanGetParams {
+    pub id: String,
+}
+method!(GohanGet, "gohan.get", GohanGetParams, GohanDetail);
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GohanAddParams {
+    pub place_id: String,
+    pub name: String,
+    pub lat: f64,
+    pub lng: f64,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabelog_url: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GohanAddResult {
+    pub restaurant: GohanDetail,
+    pub created: bool,
+}
+method!(GohanAdd, "gohan.add", GohanAddParams, GohanAddResult);
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct GohanSetWantedParams {
+    pub id: String,
+    pub wanted: bool,
+}
+method!(
+    GohanSetWanted,
+    "gohan.setWanted",
+    GohanSetWantedParams,
+    GohanDetail
+);
+
 /// A route-specific request. Passing the original params directly uses the selected route.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -33,7 +33,10 @@ _ERROR_NAMES = {
 _CREATE_METHODS = frozenset({
     "trip.create", "item.create", "tripmate.create", "expense.create", "payment.create",
 })
-_PUBLIC_METHODS = frozenset({"trip.create", "place.search"})
+_WITHOUT_TRIP = frozenset({
+    "trip.create", "place.search", "gohan.search", "gohan.get", "gohan.add",
+    "gohan.setWanted",
+})
 _KEY = re.compile(r"[A-Za-z0-9_-]{16,128}\Z")
 _HEADER_TOKEN = re.compile(r"[!-~]+")
 
@@ -159,7 +162,7 @@ async def _deliver_snapshot(value: object, callback: _SnapshotCallback) -> None:
 
 
 class PaceNotesClient:
-    """One client for a known trip, or no trip for create and place search.
+    """One client for a known trip, or no trip for bootstrap and account calls.
 
     Set ``credential`` to a raw API key, an access token, or a sync/async
     callable returning the current token. Without it the trip ID is the bearer.
@@ -223,7 +226,7 @@ class PaceNotesClient:
         """Call a v1 method. Use typed method wrappers for typed results."""
         if self._closed:
             raise RuntimeError("PaceNotesClient is closed")
-        if method not in _PUBLIC_METHODS and self._trip_id is None:
+        if method not in _WITHOUT_TRIP and self._trip_id is None:
             raise ValueError("A trip ID is required for this method")
         if method in _CREATE_METHODS and not (
             isinstance(params.get("idempotencyKey"), str) and _KEY.fullmatch(params["idempotencyKey"])
@@ -326,6 +329,21 @@ class PaceNotesClient:
 
     async def place_search(self, params: wire.PlaceSearchParams, *, transport: CallTransport = "http") -> wire.PlaceSearchResult:
         return cast(wire.PlaceSearchResult, await self.call("place.search", params, transport=transport))
+
+    async def gohan_search(self, params: wire.GohanSearchParams, *, transport: CallTransport = "http") -> wire.GohanSearchResult:
+        return cast(wire.GohanSearchResult, await self.call("gohan.search", params, transport=transport))
+
+    async def gohan_near_item(self, params: wire.GohanNearItemParams, *, transport: CallTransport = "http") -> wire.GohanSearchResult:
+        return cast(wire.GohanSearchResult, await self.call("gohan.nearItem", params, transport=transport))
+
+    async def gohan_get(self, params: wire.GohanGetParams, *, transport: CallTransport = "http") -> wire.GohanDetail:
+        return cast(wire.GohanDetail, await self.call("gohan.get", params, transport=transport))
+
+    async def gohan_add(self, params: wire.GohanAddParams, *, transport: CallTransport = "http") -> wire.GohanAddResult:
+        return cast(wire.GohanAddResult, await self.call("gohan.add", params, transport=transport))
+
+    async def gohan_set_wanted(self, params: wire.GohanSetWantedParams, *, transport: CallTransport = "http") -> wire.GohanDetail:
+        return cast(wire.GohanDetail, await self.call("gohan.setWanted", params, transport=transport))
 
     async def trip_read(self, params: wire.TripReadParams, *, transport: CallTransport = "http") -> wire.ReadResult:
         result = await self.call("trip.read", params, transport=transport)

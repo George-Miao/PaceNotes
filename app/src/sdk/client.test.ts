@@ -54,6 +54,25 @@ it.each([
   await expect(client.place.search({ query: "Kyoto" })).resolves.toEqual({ places: [] });
 });
 
+it("allows personal Gohan search without a trip but requires one for stop proximity", async () => {
+  const client = createPaceNotesClient({
+    baseUrl: "https://planner.example",
+    credential: "personal-key",
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      expect(request.headers.get("authorization")).toBe("Bearer personal-key");
+      expect(request.headers.has("x-pacenotes-trip-id")).toBe(false);
+      const { id } = await request.json();
+      return Response.json({ jsonrpc: "2.0", id, result: { places: [], nextCursor: null } });
+    },
+  });
+  await expect(client.gohan.search({ wanted: true })).resolves.toEqual({
+    places: [],
+    nextCursor: null,
+  });
+  await expect(client.gohan.nearItem({ itemId: "lunch" })).rejects.toThrow("A trip ID is required");
+});
+
 it("does not fall back to a trip bearer when a token provider has no current token", async () => {
   const client = createPaceNotesClient({
     baseUrl: "https://planner.example/",

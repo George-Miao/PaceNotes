@@ -3,6 +3,7 @@ import {
   type ExternalMethod,
   type ExternalParams,
   externalResults,
+  requiresTrip,
   type TripChange,
   tripChangeSchema,
 } from "../features/external/contract";
@@ -73,7 +74,7 @@ export class PaceNotesConflictError<T = unknown> extends PaceNotesRpcError {
 export interface PaceNotesClientOptions {
   /** Absolute HTTP(S) origin or base URL. The API paths are fixed at /api/v1/. */
   baseUrl: string;
-  /** Select a known trip. Omit for trip.create and place.search during bootstrap. */
+  /** Select a known trip. Optional for bootstrap and account-wide Gohan operations. */
   tripId?: string;
   /** Raw API key/access token, or a function that obtains the current token per request. */
   credential?: string | (() => string | Promise<string>);
@@ -201,7 +202,7 @@ export class PaceNotesClient {
     params: MethodParams<M>,
     signal?: AbortSignal,
   ): Promise<MethodResult<M>> {
-    if (method !== "trip.create" && method !== "place.search") this.requireTrip();
+    if (requiresTrip(method)) this.requireTrip();
     const id = ++this.nextId;
     const response = await this.fetchImpl(this.url("/api/v1/rpc"), {
       ...this.#requestOptions,
@@ -228,6 +229,13 @@ export class PaceNotesClient {
   };
   readonly place = {
     search: (params: MethodParams<"place.search">) => this.call("place.search", params),
+  };
+  readonly gohan = {
+    search: (params: MethodParams<"gohan.search"> = {}) => this.call("gohan.search", params),
+    nearItem: (params: MethodParams<"gohan.nearItem">) => this.call("gohan.nearItem", params),
+    get: (params: MethodParams<"gohan.get">) => this.call("gohan.get", params),
+    add: (params: MethodParams<"gohan.add">) => this.call("gohan.add", params),
+    setWanted: (params: MethodParams<"gohan.setWanted">) => this.call("gohan.setWanted", params),
   };
   readonly alternatives = {
     update: (params: MethodParams<"alternatives.update">) =>

@@ -96,6 +96,7 @@ All JSON-RPC v1 methods in [openrpc.json](../../openrpc.json) are exposed as typ
 
 - `client.trip`: `create`, `read`, `update`, `setDates`, `changeCurrency`
 - `client.place`: `search`
+- `client.gohan`: `search`, `nearItem`, `get`, `add`, `setWanted`. Requires a connected Gohan account. Only `nearItem` needs `tripId`.
 - `client.alternatives`: `update`
 - `client.item`: `create`, `update`, `move`, `reorder`, `remove`
 - `client.tripmate`: `create`, `update`, `remove`

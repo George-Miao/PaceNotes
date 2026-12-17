@@ -134,6 +134,7 @@ Source-only async Python SDK (`pacenotes-sdk`) for PaceNotes JSON-RPC v1. Requir
 All methods in [openrpc.json](../../app/openrpc.json) have typed async wrappers accepting `TypedDict` parameters from `pacenotes.types`, plus generic `call(method, params, *, transport="http")`:
 
 - **Bootstrap:** `trip_create`, `place_search`
+- **Gohan:** `gohan_search`, `gohan_near_item`, `gohan_get`, `gohan_add`, `gohan_set_wanted`. Requires a connected Gohan account. Only `gohan_near_item` needs `trip_id`.
 - **Trip:** `trip_read`, `trip_update`, `trip_set_dates`, `trip_change_currency`
 - **Alternatives:** `alternatives_update`
 - **Items:** `item_create`, `item_update`, `item_move`, `item_reorder`, `item_remove`

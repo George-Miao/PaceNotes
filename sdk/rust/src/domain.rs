@@ -18,6 +18,7 @@ wire_enum!(TransportMode, "lowercase", { Plane, Train, Bus, Ferry, Custom });
 wire_enum!(TripLanguage, "lowercase", { En, ZhCn => "zh-CN", ZhTw => "zh-TW", Ja, De, Es, Fr, It });
 wire_enum!(DistanceUnit, "lowercase", { Metric, Imperial });
 wire_enum!(TimeChoice, "lowercase", { Earlier, Later });
+wire_enum!(GohanVerdict, "lowercase", { Must, Ok, Filler, Bad });
 wire_enum!(ExpenseCategory, "lowercase", { Food, Transport, Lodging, Activities, Shopping, Fees, Other });
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -32,6 +33,61 @@ pub struct PlaceMatch {
     pub place_id: String,
     pub display_name: String,
     pub formatted_address: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GohanRestaurant {
+    pub id: String,
+    pub name: String,
+    pub address: Option<String>,
+    pub area: Option<String>,
+    pub prefecture: Option<String>,
+    pub genre: Option<String>,
+    pub lat: f64,
+    pub lng: f64,
+    pub place_id: Option<String>,
+    pub google_rating: Option<f64>,
+    pub google_review_count: Option<u64>,
+    pub tabelog_rating: Option<f64>,
+    pub tabelog_review_count: Option<u64>,
+    pub tabelog_url: Option<String>,
+    pub verdict: Option<GohanVerdict>,
+    pub review_count: u64,
+    pub wanted: bool,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GohanMatch {
+    #[serde(flatten)]
+    pub restaurant: GohanRestaurant,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distance_meters: Option<u32>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GohanReview {
+    pub id: String,
+    pub author: String,
+    pub mine: bool,
+    pub verdict: Option<GohanVerdict>,
+    pub body: String,
+    pub created_at: i64,
+    pub photos: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GohanDetail {
+    #[serde(flatten)]
+    pub restaurant: GohanRestaurant,
+
+    pub can_edit: bool,
+    pub reviews: Vec<GohanReview>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -69,6 +125,10 @@ pub struct ItemInput {
     pub start_time: Option<String>,
     pub duration_minutes: u32,
     pub place: Option<PlaceReference>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gohan_url: Option<String>,
+
     pub reservation: Option<Reservation>,
     pub lodging: Option<Lodging>,
     pub transport: Option<Transport>,
@@ -210,6 +270,10 @@ pub struct ItemPatch {
     pub duration_minutes: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<Option<PlaceReference>>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gohan_url: Option<Option<String>>,
+
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reservation: Option<Option<Reservation>>,
     #[serde(skip_serializing_if = "Option::is_none")]

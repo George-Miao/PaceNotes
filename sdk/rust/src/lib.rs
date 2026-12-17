@@ -53,6 +53,30 @@ macro_rules! client_methods {
         ) -> Result<PlaceSearchResult, Error> {
             self.call::<PlaceSearch>(params).await
         }
+        pub async fn gohan_search(
+            &self,
+            params: GohanSearchParams,
+        ) -> Result<GohanSearchResult, Error> {
+            self.call::<GohanSearch>(params).await
+        }
+        pub async fn gohan_near_item(
+            &self,
+            params: impl Into<OnRoute<GohanNearItemParams>>,
+        ) -> Result<GohanSearchResult, Error> {
+            self.call::<GohanNearItem>(params).await
+        }
+        pub async fn gohan_get(&self, params: GohanGetParams) -> Result<GohanDetail, Error> {
+            self.call::<GohanGet>(params).await
+        }
+        pub async fn gohan_add(&self, params: GohanAddParams) -> Result<GohanAddResult, Error> {
+            self.call::<GohanAdd>(params).await
+        }
+        pub async fn gohan_set_wanted(
+            &self,
+            params: GohanSetWantedParams,
+        ) -> Result<GohanDetail, Error> {
+            self.call::<GohanSetWanted>(params).await
+        }
         pub async fn trip_read(
             &self,
             params: impl Into<OnRoute<TripReadParams>>,

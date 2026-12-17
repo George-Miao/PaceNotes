@@ -144,6 +144,7 @@ Use the `pacenotes` crate from source to call PaceNotes JSON-RPC v1. Choose `Req
 Both `ReqwestClient` and `CyperClient` expose all JSON-RPC v1 methods from [openrpc.json](../../app/openrpc.json) plus generic `client.call::<M>(params)`:
 
 - **Bootstrap:** `trip_create`, `place_search`
+- **Gohan:** `gohan_search`, `gohan_near_item`, `gohan_get`, `gohan_add`, `gohan_set_wanted`. Requires a connected Gohan account. Only `gohan_near_item` needs `trip_id`.
 - **Trip:** `trip_read`, `trip_update`, `trip_set_dates`, `trip_change_currency`
 - **Alternatives:** `alternatives_update`
 - **Items:** `item_create`, `item_update`, `item_move`, `item_reorder`, `item_remove`
