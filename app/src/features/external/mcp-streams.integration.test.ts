@@ -19,7 +19,12 @@ import {
 import { externalResults, tripChangeSchema } from "./contract";
 
 const clientInfo = { name: "stdio-test", version: "1.0.0" };
-const serverInfo = { name: appPackage.name, version: appPackage.version };
+const serverInfo = {
+  name: appPackage.name,
+  version: appPackage.version,
+  description: expect.stringMatching(/itinerar/i),
+};
+const instructions = expect.stringContaining('title: ""');
 const capabilities = { tools: {}, resources: { subscribe: true, listChanged: false } };
 const cache = { resultType: "complete", ttlMs: 0, cacheScope: "private" };
 
@@ -82,6 +87,7 @@ function startProxy(origin: string, tripId: string, version: McpVersion) {
       expect(await rpc(1, "initialize", params)).toStrictEqual({
         protocolVersion: version,
         serverInfo,
+        instructions,
         capabilities,
       });
       send(undefined, "notifications/initialized");
@@ -89,6 +95,7 @@ function startProxy(origin: string, tripId: string, version: McpVersion) {
       expect(await rpc(1, "server/discover")).toMatchObject({
         ...cache,
         supportedVersions: expect.arrayContaining([modern, legacy]),
+        instructions,
         _meta: { "io.modelcontextprotocol/serverInfo": serverInfo },
         capabilities,
       });

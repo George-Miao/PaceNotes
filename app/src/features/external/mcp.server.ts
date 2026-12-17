@@ -33,7 +33,21 @@ const modernVersion = "2026-07-28";
 const legacyVersion = "2025-11-25";
 const capabilities = { tools: {}, resources: { subscribe: true, listChanged: false } };
 
-const serverInfo = { name: appPackage.name, version: appPackage.version };
+const serverInfo = {
+  name: appPackage.name,
+  version: appPackage.version,
+  description:
+    "Plan shared trips with daily itineraries, alternative routes, expenses and repayments.",
+};
+const instructions = `Use the ID from /trips/<id> or trip.create. Trips cannot be listed. Keep trip links private. Before changing an existing plan, call trip.read with select: {kind: "snapshot"}.
+
+Reuse known Google Place IDs or find them with place.search. When creating or editing an entry linked to a Google place, leave the title blank so PaceNotes shows the place name in the trip language or, by default, each viewer's language. Send title: "" on creation. On edits, omit title to keep it or set it to "" to restore automatic naming. Use a custom name only when needed, for example when Google has no name in the user's requested language. Preserve intentional names on unrelated edits.
+
+Schedule in the trip's time zone and allow time between stops. Set travelMode on the destination for ordinary travel. Use transport entries for specific services such as a booked flight. Put unscheduled stops in the inbox. Use alternatives for competing plans and displayed to preview them without changing the selected route. Keep booking references in reservation fields, not itinerary or option notes, which may be public.
+
+Pass the latest version of the record being edited as expected. On a version conflict, read again and reconcile other edits before retrying. If a create request times out, retry with the same idempotencyKey and identical arguments. For paged reads, pass nextCursor as cursor with the same filters.
+
+Check the trip currency and tripmates before recording purchases or repayments. If Gohan tools are available, use gohan.nearItem with wanted:true to find wishlist restaurants near a stop. Adding a stop to the itinerary does not require publishing it on Gohan.`;
 const supportedVersions = [modernVersion, legacyVersion];
 const requestMeta = z.object({
   "io.modelcontextprotocol/protocolVersion": z.string(),
@@ -163,6 +177,7 @@ async function dispatch(
         return cacheable({
           supportedVersions,
           capabilities,
+          instructions,
           _meta: { "io.modelcontextprotocol/serverInfo": serverInfo },
         });
       case "initialize":
@@ -170,6 +185,7 @@ async function dispatch(
         return success({
           protocolVersion: legacyVersion,
           capabilities,
+          instructions,
           serverInfo,
         });
       case "ping":
