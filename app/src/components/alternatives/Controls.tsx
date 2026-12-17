@@ -199,7 +199,38 @@ export function AddToOption({
   compact?: boolean;
 }) {
   const text = useTripText();
-  const label = text("alternativeAddItem");
+  return (
+    <ActionMenu
+      label={text("alternativeAddItem")}
+      icon={plusIcon}
+      caption={compact ? null : text("expenseAdd")}
+      items={itemTypes.map(([type, icon]) => ({
+        icon,
+        label: text(type),
+        ariaLabel: text("alternativeAddType", { type: text(type) }),
+        onClick: () => onAdd(type),
+      }))}
+    />
+  );
+}
+
+export function ActionMenu({
+  label,
+  icon,
+  items,
+  caption,
+}: {
+  label: string;
+  icon: typeof plusIcon;
+  items: {
+    icon: typeof plusIcon;
+    label: string;
+    ariaLabel?: string;
+    danger?: boolean;
+    onClick: () => void;
+  }[];
+  caption?: string | null;
+}) {
   const portal = useRef<HTMLElement | null>(null);
   const attach = useCallback((trigger: HTMLButtonElement | null) => {
     portal.current = trigger?.closest<HTMLElement>('dialog, [role="dialog"]') ?? null;
@@ -208,26 +239,32 @@ export function AddToOption({
     <Menu.Root modal={false}>
       <Menu.Trigger
         ref={attach}
-        className={compact ? undefined : "secondary-button"}
+        className={caption ? "secondary-button" : "icon-button"}
         aria-label={label}
         title={label}
       >
-        <Icon icon={plusIcon} />
-        {!compact && label}
+        <Icon icon={icon} aria-hidden="true" />
+        {caption}
       </Menu.Trigger>
       <Menu.Portal container={portal}>
-        <Menu.Positioner className={styles.positioner} align="end" sideOffset={4}>
+        <Menu.Positioner
+          className={styles.positioner}
+          align="end"
+          sideOffset={4}
+          positionMethod="fixed"
+        >
           <Menu.Popup className={styles.menu} aria-label={label}>
-            {itemTypes.map(([type, icon]) => (
+            {items.map((item) => (
               <Menu.Item
-                key={type}
+                key={item.label}
                 nativeButton
                 render={<button type="button" />}
-                aria-label={text("alternativeAddType", { type: text(type) })}
-                onClick={() => onAdd(type)}
+                aria-label={item.ariaLabel}
+                data-danger={item.danger || undefined}
+                onClick={item.onClick}
               >
-                <Icon icon={icon} />
-                {text(type)}
+                <Icon icon={item.icon} aria-hidden="true" />
+                {item.label}
               </Menu.Item>
             ))}
           </Menu.Popup>

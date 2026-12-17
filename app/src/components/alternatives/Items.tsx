@@ -96,18 +96,21 @@ export function DateField({
   days,
   value,
   onChange,
+  compact = false,
 }: {
   days: TripDay[];
   value: string;
   onChange: (dayId: string) => void;
+  compact?: boolean;
 }) {
   const text = useTripText();
   const id = useId();
   return (
     <div className="field">
-      <label htmlFor={id}>{text("date")}</label>
+      {!compact && <label htmlFor={id}>{text("date")}</label>}
       <Dropdown
         id={id}
+        compact={compact}
         label={text("date")}
         value={value}
         options={days.map((day) => ({ value: day.id, label: day.date }))}
@@ -329,66 +332,71 @@ export function OptionItems({
   catalog,
   option,
   title,
+  showDates,
   edit,
 }: {
   catalog: Catalog;
   option: TripOption;
   title: (id: string) => string;
+  showDates: boolean;
   edit?: (action: ItemAction) => void;
 }) {
   const text = useTripText();
   const labelId = useId();
   if (!option.placements.length) return null;
+  const entries = option.placements.toSorted(
+    (a, b) => a.dayId.localeCompare(b.dayId) || a.position - b.position,
+  );
   return (
     <ul className={styles.items}>
-      {option.placements
-        .toSorted((a, b) => a.dayId.localeCompare(b.dayId) || a.position - b.position)
-        .map((entry, index) => {
-          const { itemId } = entry;
-          const description = `${labelId}-${index}`;
-          const others = catalog.owners.get(itemId)?.filter((other) => other.id !== option.id);
-          return (
-            <li key={itemId} className={styles.item}>
-              <div id={description}>
-                <EntryLabel catalog={catalog} entry={entry} title={title(itemId)} />
-                <small>
-                  {entry.dayId} -{" "}
-                  {others?.length
-                    ? text("alternativeSharedWith", {
-                        names: others.map((other) => other.name).join(", "),
-                      })
-                    : text("alternativeOnly")}
-                </small>
-              </div>
-              {edit && (
-                <div className={styles.tools}>
-                  {others?.length ? (
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-describedby={description}
-                      aria-label={text("alternativeSeparate")}
-                      title={text("alternativeSeparate")}
-                      onClick={() => edit({ kind: "separate", itemId, optionId: option.id })}
-                    >
-                      <Icon icon={unlinkIcon} />
-                    </button>
-                  ) : null}
+      {entries.map((entry, index) => {
+        const { itemId } = entry;
+        const description = `${labelId}-${index}`;
+        const others = catalog.owners.get(itemId)?.filter((other) => other.id !== option.id);
+        const showDate = showDates && entries[index - 1]?.dayId !== entry.dayId;
+        return (
+          <li key={itemId} className={styles.item}>
+            {showDate && <time className={styles.day}>{entry.dayId}</time>}
+            <div id={description}>
+              <EntryLabel catalog={catalog} entry={entry} title={title(itemId)} />
+              <small className={others?.length ? undefined : "sr-only"}>
+                <span className="sr-only">{entry.dayId} </span>
+                {others?.length
+                  ? text("alternativeSharedWith", {
+                      names: others.map((other) => other.name).join(", "),
+                    })
+                  : text("alternativeOnly")}
+              </small>
+            </div>
+            {edit && (
+              <div className={styles.tools}>
+                {others?.length ? (
                   <button
                     type="button"
-                    className="icon-button danger-icon"
+                    className="icon-button"
                     aria-describedby={description}
-                    aria-label={text("alternativeRemove")}
-                    title={text("alternativeRemove")}
-                    onClick={() => edit({ kind: "remove", itemId, optionId: option.id })}
+                    aria-label={text("alternativeSeparate")}
+                    title={text("alternativeSeparate")}
+                    onClick={() => edit({ kind: "separate", itemId, optionId: option.id })}
                   >
-                    <Icon icon={minusIcon} />
+                    <Icon icon={unlinkIcon} />
                   </button>
-                </div>
-              )}
-            </li>
-          );
-        })}
+                ) : null}
+                <button
+                  type="button"
+                  className="icon-button danger-icon"
+                  aria-describedby={description}
+                  aria-label={text("alternativeRemove")}
+                  title={text("alternativeRemove")}
+                  onClick={() => edit({ kind: "remove", itemId, optionId: option.id })}
+                >
+                  <Icon icon={minusIcon} />
+                </button>
+              </div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

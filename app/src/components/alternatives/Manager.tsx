@@ -1,16 +1,15 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
+import calendarIcon from "@iconify-icons/lucide/calendar";
 import checkIcon from "@iconify-icons/lucide/check";
-import eyeIcon from "@iconify-icons/lucide/eye";
+import ellipsisIcon from "@iconify-icons/lucide/ellipsis";
 import gitBranchIcon from "@iconify-icons/lucide/git-branch";
 import gitCompareIcon from "@iconify-icons/lucide/git-compare";
 import gitMergeIcon from "@iconify-icons/lucide/git-merge";
 import listTreeIcon from "@iconify-icons/lucide/list-tree";
 import pencilIcon from "@iconify-icons/lucide/pencil";
 import plusIcon from "@iconify-icons/lucide/plus";
-import trashIcon from "@iconify-icons/lucide/trash-2";
 import { useState } from "react";
-import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
 import { Modal } from "~/components/ui/Modal";
 import type { GooglePlaceView } from "~/features/google/google";
 import {
@@ -18,23 +17,15 @@ import {
   choiceDays,
   selectOption,
   type TripChoice,
-  type TripOption,
 } from "~/features/trip/alternatives";
 import { useTripText } from "~/features/trip/language";
 import type { ItineraryItem, TripDay } from "~/features/trip/model";
 import { ConfirmItem, ConfirmRemoval } from "./Confirm";
-import { AddToOption, type AlternativeActions, type AlternativePanel } from "./Controls";
+import { ActionMenu, type AlternativeActions, type AlternativePanel } from "./Controls";
 import { CreateChoice, OptionForm } from "./Forms";
-import {
-  AssignItem,
-  type Catalog,
-  DateField,
-  type ItemAction,
-  OptionItems,
-  useCatalog,
-  useItemTitles,
-} from "./Items";
+import { AssignItem, type Catalog, useCatalog, useItemTitles } from "./Items";
 import styles from "./Manager.module.css";
+import { type OptionEdit, OptionSection } from "./Option";
 
 type ManagerProps = {
   actions: AlternativeActions;
@@ -46,10 +37,7 @@ type ManagerProps = {
 };
 
 type ViewProps = { actions: AlternativeActions; catalog: Catalog; close: () => void };
-type Edit =
-  | ItemAction
-  | { kind: "rename" | "addOption" | "collapse" }
-  | { kind: "editOption" | "assign" | "removeOption"; optionId: string };
+type Edit = OptionEdit | { kind: "rename" | "addOption" | "collapse" };
 
 export default function AlternativeManager({
   actions,
@@ -91,9 +79,12 @@ function ChoiceContext({
   choice,
   catalog,
   actions,
-}: Omit<ViewProps, "close"> & { choice: TripChoice }) {
+  days = choiceDays(actions.choices, choice.id),
+}: Omit<ViewProps, "close"> & { choice: TripChoice; days?: string[] }) {
   const text = useTripText();
   const parent = choice.parentOptionId ? catalog.sources.get(choice.parentOptionId) : undefined;
+  const dates = days.join(", ");
+  const dateLabel = text("alternativeDates", { dates });
   return (
     <div className={styles.stack}>
       {parent && (
@@ -106,8 +97,10 @@ function ChoiceContext({
           {text("alternativeParent", { name: parent.label })}
         </button>
       )}
-      <small>
-        {text("alternativeDates", { dates: choiceDays(actions.choices, choice.id).join(", ") })}
+      <small className={styles.dates} title={dateLabel}>
+        <Icon icon={calendarIcon} aria-hidden="true" />
+        <span className="sr-only">{dateLabel}</span>
+        <span aria-hidden="true">{dates}</span>
       </small>
     </div>
   );
@@ -182,11 +175,13 @@ function Compare({ choice, actions }: { choice: TripChoice; actions: Alternative
   return (
     <button
       type="button"
-      className="ghost-button"
+      className={`ghost-button ${styles.compare}`}
+      aria-label={text("alternativeCompare")}
+      title={text("alternativeCompare")}
       onClick={() => actions.open({ kind: "compare", choiceId: choice.id })}
     >
       <Icon icon={gitCompareIcon} />
-      {text("alternativeCompare")}
+      <span>{text("alternativeCompare")}</span>
     </button>
   );
 }
@@ -283,37 +278,60 @@ function ManageChoice({ choice, actions, catalog, close }: ViewProps & { choice:
 
   const active = activeChoices(choices, displayed).includes(choice);
   const selected = activeChoices(choices).includes(choice);
+  const days = choiceDays(choices, choice.id);
   return (
     <Modal title={choice.name} onClose={close} wide>
-      <div className={styles.manager}>
-        <ChoiceContext actions={actions} catalog={catalog} choice={choice} />
-        <div className={styles.tools}>
+      <div className={`${styles.manager} ${styles.overview}`}>
+        <ChoiceContext actions={actions} catalog={catalog} choice={choice} days={days} />
+        <div className={styles.toolbar}>
           {change && (
-            <>
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => setEdit({ kind: "addOption" })}
-              >
-                <Icon icon={plusIcon} />
-                {text("alternativeAddOption")}
-              </button>
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={() => setEdit({ kind: "rename" })}
-              >
-                <Icon icon={pencilIcon} />
-                {text("alternativeEditName")}
-              </button>
-            </>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => setEdit({ kind: "addOption" })}
+            >
+              <Icon icon={plusIcon} />
+              {text("alternativeAddOption")}
+            </button>
           )}
           <Compare actions={actions} choice={choice} />
-          <button type="button" className="ghost-button" onClick={() => open({ kind: "list" })}>
-            <Icon icon={listTreeIcon} />
-            {text("alternatives")}
-          </button>
+          {change ? (
+            <ActionMenu
+              label={`${text("moreActions")}: ${choice.name}`}
+              icon={ellipsisIcon}
+              items={[
+                {
+                  icon: listTreeIcon,
+                  label: text("alternatives"),
+                  onClick: () => open({ kind: "list" }),
+                },
+                {
+                  icon: pencilIcon,
+                  label: text("alternativeEditName"),
+                  onClick: () => setEdit({ kind: "rename" }),
+                },
+                {
+                  icon: gitMergeIcon,
+                  label: text("alternativeCollapse"),
+                  danger: true,
+                  onClick: () => setEdit({ kind: "collapse" }),
+                },
+              ]}
+            />
+          ) : (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={text("alternatives")}
+              title={text("alternatives")}
+              onClick={() => open({ kind: "list" })}
+            >
+              <Icon icon={listTreeIcon} />
+            </button>
+          )}
         </div>
+      </div>
+      <div className={`${styles.manager} ${styles.optionList}`}>
         {choice.options.map((option) => (
           <OptionSection
             key={option.id}
@@ -324,141 +342,11 @@ function ManageChoice({ choice, actions, catalog, close }: ViewProps & { choice:
             title={title}
             selected={selected && choice.selectedId === option.id}
             showing={active && displayed[choice.id] === option.id}
+            showDates={days.length > 1}
             edit={setEdit}
           />
         ))}
-        {change && (
-          <button
-            type="button"
-            className="ghost-button danger-ghost"
-            onClick={() => setEdit({ kind: "collapse" })}
-          >
-            <Icon icon={gitMergeIcon} />
-            {text("alternativeCollapse")}
-          </button>
-        )}
       </div>
     </Modal>
-  );
-}
-
-function OptionSection({
-  choice,
-  option,
-  catalog,
-  title,
-  actions,
-  selected,
-  showing,
-  edit,
-}: Omit<ViewProps, "close"> & {
-  choice: TripChoice;
-  option: TripOption;
-  title: (id: string) => string;
-  selected: boolean;
-  showing: boolean;
-  edit: (edit: Edit) => void;
-}) {
-  const text = useTripText();
-  const { change, choices, displayed, show, open, add } = actions;
-  const [date, setDate] = useState(choice.dayId);
-  const dayId = catalog.days.some((day) => day.id === date) ? date : choice.dayId;
-  const children = choices.filter((child) => child.parentOptionId === option.id);
-  return (
-    <section className={styles.section} aria-label={option.name}>
-      <div className={styles.tools}>
-        <h3>{option.name}</h3>
-        {selected && (
-          <span className={styles.badge}>
-            <Icon icon={checkIcon} />
-            {text("alternativeSelected")}
-          </span>
-        )}
-        {showing && <small>{text("alternativeShowing")}</small>}
-        {change && (
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={() => edit({ kind: "editOption", optionId: option.id })}
-          >
-            <Icon icon={pencilIcon} />
-            {text("alternativeEditOption")}
-          </button>
-        )}
-      </div>
-      {option.note.trim() && <MarkdownPreview source={option.note} />}
-      {(!showing || (!selected && change)) && (
-        <div className={styles.tools}>
-          {!showing && (
-            <Dialog.Close
-              className="secondary-button"
-              onClick={() => show(selectOption(choices, displayed, option.id))}
-            >
-              <Icon icon={eyeIcon} />
-              {text("alternativeShow")}
-            </Dialog.Close>
-          )}
-          {!selected && change && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => change({ kind: "select", optionIds: [option.id] })}
-            >
-              <Icon icon={checkIcon} />
-              {text("alternativeSelect")}
-            </button>
-          )}
-        </div>
-      )}
-      <OptionItems catalog={catalog} option={option} title={title} {...(change && { edit })} />
-      {!children.length && !option.placements.length && <small>{text("alternativeEmpty")}</small>}
-      {children.map((child) => (
-        <button
-          key={child.id}
-          type="button"
-          className="text-button"
-          onClick={() => open({ kind: "manage", choiceId: child.id })}
-        >
-          <Icon icon={gitBranchIcon} />
-          {child.name}
-        </button>
-      ))}
-      {change && (
-        <>
-          {showing && add && (
-            <div className={styles.add}>
-              <DateField days={catalog.days} value={dayId} onChange={setDate} />
-              <AddToOption onAdd={(type) => add(option.id, dayId, type)} />
-            </div>
-          )}
-          <div className={styles.tools}>
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={() => edit({ kind: "assign", optionId: option.id })}
-            >
-              <Icon icon={plusIcon} />
-              {text("alternativeAssign")}
-            </button>
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={() => open({ kind: "new", parentOptionId: option.id, dayId })}
-            >
-              <Icon icon={gitBranchIcon} />
-              {text("alternativeAddNested")}
-            </button>
-            <button
-              type="button"
-              className="ghost-button danger-ghost"
-              onClick={() => edit({ kind: "removeOption", optionId: option.id })}
-            >
-              <Icon icon={trashIcon} />
-              {text("alternativeRemoveOption")}
-            </button>
-          </div>
-        </>
-      )}
-    </section>
   );
 }

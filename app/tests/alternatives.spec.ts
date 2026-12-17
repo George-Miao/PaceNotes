@@ -352,6 +352,75 @@ test("a long alternatives list keeps the title and actions in view", async ({ pa
   }
 });
 
+test("option actions stay with their route while the manager scrolls", async ({ page }) => {
+  const day = "2027-04-10";
+  const end = "2027-04-11";
+  const id = await createEmptyTrip(
+    [
+      itemForCreate("note", day, { id: "walk", title: "Riverside" }),
+      itemForCreate("note", end, { id: "lunch", title: "Park picnic" }),
+    ],
+    end,
+    null,
+    day,
+    [
+      {
+        kind: "create",
+        id: "outing",
+        name: "Afternoon",
+        dayId: day,
+        optionId: "outdoors",
+        optionName: "Outside",
+        itemIds: ["walk", "lunch"],
+      },
+      ...Array.from(
+        { length: 12 },
+        (_, index): AlternativeChange => ({
+          kind: "addOption",
+          choiceId: "outing",
+          optionId: `indoor-${index}`,
+          name: `Gallery ${index + 1}`,
+        }),
+      ),
+    ],
+  );
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Visitor");
+    const first = page.locator(".day-section").first();
+    await first.getByRole("button", { name: "Manage options" }).click();
+    const manager = page.getByRole("dialog", { name: "Afternoon" });
+    const outside = manager.getByRole("region", { name: "Outside" });
+    await expect(outside.getByRole("button", { name: "Selected for trip" })).toBeDisabled();
+    await expect(outside.getByRole("button", { name: "Showing now" })).toBeDisabled();
+    await expect(outside.getByRole("listitem").last().locator("time")).toHaveText(end);
+    const last = manager.getByRole("region", { name: "Gallery 12" });
+    const more = last.getByRole("button", { name: /More actions/ });
+    await more.scrollIntoViewIfNeeded();
+    await expect(manager.getByRole("button", { name: "Add option" })).toBeInViewport();
+    await expect(manager.getByRole("button", { name: "Close dialog" })).toBeInViewport();
+    expect(await manager.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0);
+    const tools = manager.getByRole("button", { name: "More actions: Afternoon" });
+    const triggerX = await tools.evaluate((button) => button.getBoundingClientRect().x);
+    await tools.click();
+    await expect(page.getByRole("menuitem", { name: "Rename alternative" })).toBeVisible();
+    expect(await tools.evaluate((button) => button.getBoundingClientRect().x)).toBe(triggerX);
+    await page.keyboard.press("Escape");
+    await more.click();
+    await page.getByRole("menuitem", { name: "Edit option" }).click();
+    await expect(page.getByLabel("Option name", { exact: true })).toHaveValue("Gallery 12");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await last.getByRole("button", { name: "Select for trip" }).click();
+    await expect(last.getByRole("button", { name: "Selected for trip" })).toBeDisabled();
+    await outside.getByRole("button", { name: "Show route" }).click();
+    await expect(first.getByRole("button", { name: "Afternoon: Outside" })).toBeVisible();
+    await expect(first.getByRole("button", { name: "Select for trip" })).toBeEnabled();
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
 test("comparison scrolls across many routes with shared stops in view", async ({ page }) => {
   const day = "2027-04-10";
   const meeting = itemForCreate("place", day, {

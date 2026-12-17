@@ -3,11 +3,18 @@
     overflow-wrap: anywhere;
   }
 
-  :global([role="dialog"]):has(.choiceList) {
+  :global([role="dialog"]):has(.optionList) h2 {
+    max-height: 16dvh;
+    overflow: auto;
+  }
+
+  :global([role="dialog"]):has(.choiceList, .optionList),
+  :global([role="dialog"]) > :has(> .optionList) {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
   }
 
+  .optionList,
   .choiceList {
     overflow: auto;
     overscroll-behavior: contain;
@@ -17,6 +24,7 @@
 
   .manager,
   .section,
+  .option,
   .stack,
   .fields,
   .picker {
@@ -43,6 +51,123 @@
   .picker legend {
     color: var(--muted);
     font-size: 0.75rem;
+  }
+
+  .manager.overview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .dates,
+  .toolbar,
+  .optionHeader {
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+  }
+
+  .dates {
+    gap: var(--space-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .dates svg {
+    align-self: start;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin-block-start: 0.125rem;
+  }
+
+  .toolbar {
+    min-width: 0;
+    margin-inline-start: auto;
+  }
+
+  .toolbar .compare {
+    padding-inline: var(--space-2);
+    color: var(--ink);
+  }
+
+  .toolbar > :global(.icon-button) {
+    flex: none;
+    margin-inline-start: auto;
+  }
+
+  .manager.optionList {
+    gap: 0;
+    border-top: var(--line) solid var(--border);
+    padding-block: 0;
+  }
+
+  .option {
+    padding-block: var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .option + .option {
+    border-top: var(--line) solid var(--border);
+  }
+
+  .option:last-child {
+    padding-block-end: var(--space-1);
+  }
+
+  .optionHeader h3 {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .optionHeader > button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-s);
+    color: var(--muted);
+    background: transparent;
+  }
+
+  .optionHeader > button:enabled:hover,
+  .optionHeader > button[data-popup-open] {
+    color: var(--ink);
+    background: var(--hover-surface);
+  }
+
+  .optionHeader > button:disabled {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    cursor: default;
+  }
+
+  .option > :global(.markdown-preview) {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
+  @media (width <= 34rem) {
+    .toolbar {
+      width: 100%;
+    }
+  }
+
+  @media (width < 30rem) {
+    .toolbar .compare:not(:first-child) {
+      margin-inline-start: auto;
+    }
+
+    .toolbar .compare:not(:first-child) span {
+      display: none;
+    }
+
+    .toolbar > button[aria-haspopup="menu"] {
+      margin-inline-start: 0;
+    }
   }
 
   .addChoice,
@@ -72,6 +197,11 @@
     gap: var(--space-1);
   }
 
+  .overview .stack {
+    max-height: 12dvh;
+    overflow: auto;
+  }
+
   .fields {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
     gap: var(--space-3);
@@ -80,7 +210,6 @@
   .tools,
   .badge,
   .add,
-  .item,
   .entry,
   .check,
   .empty {
@@ -90,13 +219,8 @@
   }
 
   .tools,
-  .badge,
-  .add {
-    flex-wrap: wrap;
-  }
-
-  .tools,
   .badge {
+    flex-wrap: wrap;
     gap: var(--space-1);
   }
 
@@ -107,32 +231,62 @@
   }
 
   .add {
-    align-items: end;
+    margin-block-start: var(--space-1);
+    font-size: 0.8125rem;
   }
 
   .add > div {
-    width: min(100%, 11rem);
+    flex: none;
+    width: 8.5rem;
   }
 
   .add > button {
     min-height: 2.25rem;
+    padding-inline: var(--space-2);
+  }
+
+  :global([role="dialog"]):has(.optionList) h2 + button {
+    flex: none;
+  }
+
+  @media (width < 26rem) {
+    .add > div {
+      width: 7.75rem;
+      flex: 1;
+    }
+
+    .add > button {
+      gap: var(--space-1);
+    }
   }
 
   .items {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--space-1);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   .item {
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-2);
     font-size: 0.8125rem;
+    min-height: 2rem;
+  }
+
+  .day {
+    grid-column: 1 / -1;
+    margin-top: var(--space-1);
+    font-size: 0.75rem;
+    font-weight: 650;
+    color: var(--muted);
   }
 
   .item .tools {
-    flex: none;
+    flex-wrap: nowrap;
   }
 
   .entry {
@@ -140,11 +294,15 @@
   }
 
   .entry svg {
+    width: 0.875rem;
+    height: 0.875rem;
     color: var(--muted);
   }
 
   .entry time {
+    flex: none;
     font-variant-numeric: tabular-nums;
+    font-weight: 600;
   }
 
   .entry small {
