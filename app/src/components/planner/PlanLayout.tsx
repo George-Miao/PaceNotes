@@ -26,6 +26,7 @@ type Editing = {
   timing: PlannerSchedule;
   tripmates: TripmateControls;
   dialogs: TripDialogControls;
+  settingsDialog: ReactNode;
   changeAlternative: PlannerAlternatives["changeAlternative"];
 };
 
@@ -148,6 +149,7 @@ export function PlanLayout({
         />
       </PlannerBody>
       {alternatives.dialogs}
+      {editing?.settingsDialog}
     </main>
   );
   if (!gohanEnabled) return layout;

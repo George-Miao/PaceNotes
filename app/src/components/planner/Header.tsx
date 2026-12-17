@@ -11,6 +11,7 @@ import settingsIcon from "@iconify-icons/lucide/settings-2";
 import shareIcon from "@iconify-icons/lucide/share-2";
 import undoIcon from "@iconify-icons/lucide/undo-2";
 import { lazy, Suspense, useRef, useState } from "react";
+import { VisitorSettings } from "~/components/gohan/LayerSetting";
 import { Brand } from "~/components/ui/Brand";
 import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
 import { setTripField } from "~/features/collaboration/document";
@@ -128,6 +129,7 @@ export function PlannerHeader({
           <Icon icon={branchIcon} aria-hidden="true" />
         </button>
       ) : null}
+      {!editing && <VisitorSettings />}
       <button
         type="button"
         className="icon-button planner-share-button"

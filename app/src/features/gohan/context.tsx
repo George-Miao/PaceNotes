@@ -13,6 +13,8 @@ export type GohanState = {
   error: GohanFailure | null;
   loading: boolean;
   connectable: boolean;
+  layerEnabled: boolean;
+  saveLayer: (enabled: boolean) => void;
   refresh: () => void;
   update: (restaurant: Restaurant) => void;
   fail: (error: GohanFailure) => void;

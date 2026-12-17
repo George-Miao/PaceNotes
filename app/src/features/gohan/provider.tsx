@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { z } from "zod";
 import type { PlannerCreation } from "~/components/planner/creation";
 import type { PlannerTrip } from "~/components/planner/usePlannerSession";
 import type { PlannerView } from "~/components/planner/usePlannerView";
@@ -7,6 +8,16 @@ import type { TripItem } from "~/features/trip/model";
 import { GohanContext, type GohanState } from "./context";
 import { getCatalog } from "./gohan.functions";
 import type { Catalog, GohanFailure, Restaurant, RestaurantDetail } from "./model";
+
+const layerKey = "pacenotes-gohan-layer";
+
+function savedLayer() {
+  try {
+    return z.literal("true").safeParse(localStorage.getItem(layerKey)).success;
+  } catch {
+    return false;
+  }
+}
 
 type Snapshot = Pick<GohanState, "generation" | "loading" | "catalog" | "error">;
 type Selection = {
@@ -68,6 +79,7 @@ export default function GohanProvider({
   const paused = editing?.trip.paused ?? false;
   const token = editing?.additions.creation?.token;
   const serial = useRef(0);
+  const [layerEnabled, setLayerEnabled] = useState(savedLayer);
   const [snapshot, setSnapshot] = useState<Snapshot>({
     generation: 0,
     loading: true,
@@ -118,6 +130,7 @@ export default function GohanProvider({
       if (!disposed) void load(true);
     });
     const changed = (event: StorageEvent) => {
+      if (event.key === layerKey || event.key === null) setLayerEnabled(savedLayer());
       if (event.key === "pacenotes-gohan-changed" || event.key === null) void load(true);
     };
     const hide = () => clear(null);
@@ -193,6 +206,16 @@ export default function GohanProvider({
     byId,
     byPlace,
     connectable,
+    layerEnabled,
+    saveLayer(enabled) {
+      setLayerEnabled(enabled);
+      try {
+        if (enabled) localStorage.setItem(layerKey, "true");
+        else localStorage.removeItem(layerKey);
+      } catch {
+        // Keep the choice for this session if the browser blocks storage.
+      }
+    },
     refresh,
     fail,
     update,

@@ -55,7 +55,7 @@ export const ja: Messages = {
   grantPermissions:
     "この認証情報で旅行を作成し、場所を検索できます。また、URL がわかる旅行の閲覧、編集、更新の受信ができます。旅行の一覧取得や完全削除、共有設定の変更、アカウントの管理はできません。",
   grantAllow: "アクセスを許可する",
-  gohanLayer: "Gohan のお店",
+  gohanLayer: "Gohan のお店を地図に表示",
   gohanLayerFilters: "Gohan のお店を絞り込む",
   gohanLayerMarker: "Gohan：{name}",
   gohanLayerCount: "表示範囲内の Gohan のお店：{count} 件",

@@ -56,7 +56,7 @@ export const fr: Messages = {
   grantPermissions:
     "Cet accès permet de créer des voyages, de rechercher des lieux et de lire, modifier ou suivre tout voyage dont l’URL est connue. Il ne permet pas de lister ou de supprimer définitivement des voyages, de modifier le partage ni de gérer votre compte.",
   grantAllow: "Autoriser l’accès",
-  gohanLayer: "Restaurants Gohan",
+  gohanLayer: "Afficher les restaurants Gohan sur la carte",
   gohanLayerFilters: "Filtrer les restaurants Gohan",
   gohanLayerMarker: "Gohan : {name}",
   gohanLayerCount: "Restaurants Gohan visibles : {count}",

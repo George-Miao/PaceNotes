@@ -1,8 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { Icon } from "@iconify/react";
 import refreshIcon from "@iconify-icons/lucide/refresh-cw";
-import slidersIcon from "@iconify-icons/lucide/sliders-horizontal";
-import errorIcon from "@iconify-icons/lucide/triangle-alert";
+import utensilsIcon from "@iconify-icons/lucide/utensils";
 import closeIcon from "@iconify-icons/lucide/x";
 import { failureText } from "~/features/gohan/messages";
 import { useTripText } from "~/features/trip/language";
@@ -29,16 +28,7 @@ export default function LayerTools({ runtime, gohan, pins, filters, setFilters }
         aria-description={status}
         title={`${text("gohanLayerFilters")} · ${status}`}
       >
-        {loading ? (
-          <span className="spinner" />
-        ) : error ? (
-          <Icon icon={errorIcon} className={styles.error} />
-        ) : (
-          <>
-            <Icon icon={slidersIcon} />
-            {count}
-          </>
-        )}
+        <Icon icon={utensilsIcon} className={error ? styles.error : undefined} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner

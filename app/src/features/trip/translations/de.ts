@@ -57,7 +57,7 @@ export const de: Messages = {
   grantPermissions:
     "Mit diesem Zugang lassen sich Reisen erstellen, Orte suchen sowie Reisen lesen, bearbeiten und verfolgen, deren URL bekannt ist. Reisen auflisten oder endgültig löschen, Freigaben ändern und dein Konto verwalten ist damit nicht möglich.",
   grantAllow: "Zugriff erlauben",
-  gohanLayer: "Gohan-Restaurants",
+  gohanLayer: "Gohan-Restaurants auf der Karte anzeigen",
   gohanLayerFilters: "Gohan-Restaurants filtern",
   gohanLayerMarker: "Gohan: {name}",
   gohanLayerCount: "Gohan-Restaurants im Kartenausschnitt: {count}",

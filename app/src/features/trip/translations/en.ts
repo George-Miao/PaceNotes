@@ -52,7 +52,7 @@ export const en = {
   grantPermissions:
     "This credential can create trips, search for places, and read, edit, or follow updates to any trip whose URL it knows. It cannot list or permanently delete trips, change sharing settings, or manage your account.",
   grantAllow: "Allow access",
-  gohanLayer: "Gohan restaurants",
+  gohanLayer: "Show Gohan restaurants on the map",
   gohanLayerFilters: "Filter Gohan restaurants",
   gohanLayerMarker: "Gohan: {name}",
   gohanLayerCount: "Gohan restaurants in view: {count}",

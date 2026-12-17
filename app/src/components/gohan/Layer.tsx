@@ -1,8 +1,6 @@
-import { Icon } from "@iconify/react";
-import utensilsIcon from "@iconify-icons/lucide/utensils";
 import { lazy, Suspense, useMemo, useState } from "react";
-import { z } from "zod";
 import type { MapRuntime } from "~/components/places/TripMap";
+import { Skeleton } from "~/components/ui/Skeleton";
 import { type GohanState, useGohan } from "~/features/gohan/context";
 import { filterRestaurants, type RestaurantFilter } from "~/features/gohan/model";
 import type { MapStop } from "~/features/routing/route-legs";
@@ -11,21 +9,10 @@ import styles from "./Layer.module.css";
 import { type RestaurantPins, restaurantPins } from "./restaurant-pins";
 
 const LayerTools = lazy(() => import("./LayerTools"));
-const preference = "pacenotes-gohan-layer";
-
-function remembered() {
-  try {
-    return z.literal("true").safeParse(localStorage.getItem(preference)).success;
-  } catch {
-    return false;
-  }
-}
 
 export type LayerState = {
   runtime: MapRuntime;
   gohan: GohanState;
-  enabled: boolean;
-  toggle: () => void;
   pins: RestaurantPins | null;
   filters: RestaurantFilter;
   setFilters: (filters: RestaurantFilter) => void;
@@ -33,9 +20,8 @@ export type LayerState = {
 
 export function useGohanLayer(runtime: MapRuntime | null, stops: MapStop[]): LayerState | null {
   const gohan = useGohan();
-  const [enabled, setEnabled] = useState(() => !!gohan && remembered());
   const [filters, setFilters] = useState<RestaurantFilter>({});
-  const catalog = enabled && runtime ? gohan?.catalog : null;
+  const catalog = gohan?.layerEnabled && runtime ? gohan.catalog : null;
   const items = gohan?.items;
   const matches = useMemo(() => {
     if (!catalog) return null;
@@ -51,43 +37,27 @@ export function useGohanLayer(runtime: MapRuntime | null, stops: MapStop[]): Lay
   );
   if (!runtime || !gohan) return null;
 
-  function toggle() {
-    setEnabled(!enabled);
-    try {
-      if (enabled) localStorage.removeItem(preference);
-      else localStorage.setItem(preference, "true");
-    } catch {
-      // Still usable when this device blocks storage.
-    }
-  }
-
-  return { runtime, gohan, enabled, toggle, pins, filters, setFilters };
+  return { runtime, gohan, pins, filters, setFilters };
 }
 
 export function GohanLayer(layer: LayerState) {
   const text = useTripText();
-  const { enabled, toggle, gohan } = layer;
+  if (!layer.gohan.layerEnabled) return null;
   return (
-    <div className={styles.controls} data-beside-search={gohan.editable}>
-      <button
-        type="button"
-        className={`${enabled ? "primary-button" : "secondary-button"} ${styles.toggle}`}
-        aria-pressed={enabled}
-        aria-label={text("gohanLayer")}
-        title={text("gohanLayer")}
-        onClick={toggle}
+    <div className={styles.controls} data-beside-search={layer.gohan.editable}>
+      <Suspense
+        fallback={
+          <span
+            className={`secondary-button ${styles.filter}`}
+            role="status"
+            aria-label={text("gohanBrowseLoading")}
+          >
+            <Skeleton className={styles.placeholder} />
+          </span>
+        }
       >
-        <Icon icon={utensilsIcon} />
-      </button>
-      {enabled ? (
-        <Suspense
-          fallback={
-            <span className="spinner" role="status" aria-label={text("gohanBrowseLoading")} />
-          }
-        >
-          <LayerTools {...layer} />
-        </Suspense>
-      ) : null}
+        <LayerTools {...layer} />
+      </Suspense>
     </div>
   );
 }

@@ -97,6 +97,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
               timing,
               tripmates: tripmates.controls,
               dialogs: dialogs.controls,
+              settingsDialog: dialogs.settingsDialog,
               changeAlternative: alternatives.changeAlternative,
             }}
           >
@@ -130,7 +131,6 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
             ) : null}
           </PlanLayout>
         </MediaContext>
-        {dialogs.settingsDialog}
         {tripmates.dialogs}
         <TimePromptDialog time={timing} trip={trip} stacked={alternatives.panelOpen} />
         {dialogs.shareDialog}

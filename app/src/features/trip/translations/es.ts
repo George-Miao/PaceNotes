@@ -56,7 +56,7 @@ export const es: Messages = {
   grantPermissions:
     "Esta credencial permite crear viajes, buscar lugares y leer, editar o seguir los cambios de cualquier viaje cuya URL se conozca. No permite listar ni eliminar viajes permanentemente, cambiar las opciones de uso compartido ni administrar tu cuenta.",
   grantAllow: "Permitir acceso",
-  gohanLayer: "Restaurantes de Gohan",
+  gohanLayer: "Mostrar restaurantes de Gohan en el mapa",
   gohanLayerFilters: "Filtrar restaurantes de Gohan",
   gohanLayerMarker: "Gohan: {name}",
   gohanLayerCount: "Restaurantes de Gohan visibles: {count}",

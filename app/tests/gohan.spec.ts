@@ -11,7 +11,7 @@ import { test } from "./support/fixtures";
 import { startGohan } from "./support/gohan";
 import { mockGoogle } from "./support/google";
 import { listenLocal, startTestIssuer } from "./support/identity-provider";
-import { addDayItem, joinTripAs } from "./support/planner";
+import { addDayItem, clickPlannerAction, joinTripAs } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test.use({ trace: "off" });
@@ -175,9 +175,26 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     const lists = site.state.lists;
     await page.goto(url);
     await expect(page.locator('.day-section [data-verdict="must"]').first()).toBeVisible();
-    const toggle = page.getByRole("button", { name: en.gohanLayer, exact: true });
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await toggle.click();
+    const filters = page.getByRole("button", { name: en.gohanLayerFilters, exact: true });
+    const layer = page.getByRole("checkbox", { name: en.gohanLayer });
+    const save = page.getByRole("button", { name: en.saveSettings });
+    await clickPlannerAction(page, en.tripSettings);
+    await expect(layer).not.toBeChecked();
+    await layer.check();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.keyboard.press("Escape");
+    await expect(layer).toHaveCount(0);
+    await expect(filters).toHaveCount(0);
+    await clickPlannerAction(page, en.tripSettings);
+    await expect(layer).not.toBeChecked();
+    await layer.check();
+    await save.click();
+    await filters.click();
+    const query = page.getByRole("searchbox", { name: en.gohanBrowseQuery });
+    await query.fill("煮干し");
+    await expect(page.getByRole("button", { name: /^Stop 1: Breakfast$/ })).toBeVisible();
+    await query.clear();
+    await page.keyboard.press("Escape");
     const mapCenter = () =>
       page.evaluate(() => {
         const scope = globalThis as typeof globalThis & {
@@ -311,7 +328,13 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     const sharedSoba = visitor.locator(".day-section").nth(1).locator(".itinerary-entry");
     await expect(sharedSoba).toBeVisible();
     await expect(sharedSoba.getByRole("link", { name: en.gohanBrowseOpen })).toHaveCount(0);
-    await visitor.getByRole("button", { name: en.gohanLayer, exact: true }).click();
+    await expect(visitor.getByRole("button", { name: en.gohanLayerFilters })).toHaveCount(0);
+    await visitor.getByRole("button", { name: en.tripSettings }).click();
+    const visitorLayer = visitor.getByRole("checkbox", { name: en.gohanLayer });
+    await expect(visitorLayer).not.toBeChecked();
+    await expect(visitor.getByRole("button", { name: en.deleteTrip })).toHaveCount(0);
+    await visitorLayer.check();
+    await visitor.getByRole("button", { name: en.saveSettings }).click();
     await visitor.getByRole("button", { name: en.gohanLayerFilters }).click();
     await expect(visitor.getByText(en.gohanErrorConnect)).toBeVisible();
     await expect(visitor.locator("[data-verdict]")).toHaveCount(0);
@@ -366,6 +389,13 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     expect((await call("gohan.setWanted", { id: "soba", wanted: true })).error.code).toBe(-32003);
     expect((await http.get(photo, { headers })).status()).toBe(403);
     await page.goto(url);
+    await expect(filters).toBeVisible();
+    await clickPlannerAction(page, en.tripSettings);
+    await expect(layer).toBeChecked();
+    await layer.uncheck();
+    await save.click();
+    await expect(filters).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Gohan: 煮干し/ })).toHaveCount(0);
     await page.getByRole("button", { name: /^Stop \d+: Lunch$/ }).click();
     await gohanTab.click();
     await expect(venueName).toHaveValue("麺処 山川");

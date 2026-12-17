@@ -54,7 +54,7 @@ export const zhTW: Messages = {
   grantPermissions:
     "此憑證可建立行程、搜尋地點，以及讀取、編輯和接收已知網址的行程更新。它無法列出或永久刪除行程、變更分享設定或管理你的帳戶。",
   grantAllow: "允許存取",
-  gohanLayer: "Gohan 餐廳",
+  gohanLayer: "在地圖上顯示 Gohan 餐廳",
   gohanLayerFilters: "篩選 Gohan 餐廳",
   gohanLayerMarker: "Gohan：{name}",
   gohanLayerCount: "目前範圍內的 Gohan 餐廳：{count} 家",

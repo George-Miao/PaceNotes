@@ -122,6 +122,7 @@ test("trip settings control language, units, default travel, and persist", async
     });
     await expect(uiLanguage).toBeVisible();
     await expect(tripLanguage).toBeVisible();
+    await expect(settings.getByRole("checkbox", { name: /Gohan/ })).toHaveCount(0);
     await expect(settings.getByRole("combobox", { name: "Distance units: Metric" })).toBeVisible();
     await expect(
       settings.getByRole("combobox", { name: "Default transportation: Car" }),

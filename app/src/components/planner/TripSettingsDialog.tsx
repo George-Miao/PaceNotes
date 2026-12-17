@@ -3,9 +3,11 @@ import { Icon } from "@iconify/react";
 import trashIcon from "@iconify-icons/lucide/trash-2";
 import { useMemo, useRef, useState } from "react";
 import { CurrencyDropdown } from "~/components/expenses/CurrencyDropdown";
+import { LayerSetting } from "~/components/gohan/LayerSetting";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
+import { useGohan } from "~/features/gohan/context";
 import { rangeImpact } from "~/features/trip/alternatives";
 import { travelModeLabel, useTripText, useUiLanguage } from "~/features/trip/language";
 import {
@@ -41,7 +43,7 @@ const languageLabels: Record<TripLanguage, string> = {
 };
 
 export type TripSettingsForm = TripSettings & { timeZone: string; uiLanguage: TripLanguage };
-type SettingsFields = TripSettingsForm & { currency: string };
+type SettingsFields = TripSettingsForm & { currency: string; gohanLayer: boolean };
 
 export function TripSettingsDialog({
   title,
@@ -66,7 +68,12 @@ export function TripSettingsDialog({
 }) {
   const publicViewTripId = signedIn ? snapshot.id : null;
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const current = { ...settings, currency: currency ?? "" };
+  const gohan = useGohan();
+  const current = {
+    ...settings,
+    currency: currency ?? "",
+    gohanLayer: gohan?.layerEnabled ?? false,
+  };
   const [edits, setEdits] = useState<Partial<SettingsFields>>({});
   const [publicChange, setPublicChange] = useState<boolean | "failed">();
   const [baseline, setBaseline] = useState(current);
@@ -75,10 +82,13 @@ export function TripSettingsDialog({
   const language = useUiLanguage();
   const text = useTripText();
   // Untouched fields follow the shared document. Compare edited fields with their first value.
-  const { currency: nextCurrency, ...draft } = { ...current, ...edits };
+  const { currency: nextCurrency, gohanLayer, ...draft } = { ...current, ...edits };
   const editedKeys = Object.keys(edits) as (keyof SettingsFields)[];
-  const settingsChanged = editedKeys.some((key) => edits[key] !== current[key]);
-  const dirty = settingsChanged || typeof publicChange === "boolean";
+  const settingsChanged = editedKeys.some(
+    (key) => key !== "gohanLayer" && edits[key] !== current[key],
+  );
+  const layerChanged = gohanLayer !== current.gohanLayer;
+  const dirty = settingsChanged || layerChanged || typeof publicChange === "boolean";
   const conflict = editedKeys.some(
     (key) => baseline[key] !== current[key] && edits[key] !== current[key],
   );
@@ -141,6 +151,7 @@ export function TripSettingsDialog({
                 return;
               }
               if (settingsChanged) onSave(draft, currencyChanged);
+              if (layerChanged) gohan?.saveLayer(gohanLayer);
               if (publicViewTripId && typeof publicChange === "boolean") {
                 try {
                   await setPublicItinerary({
@@ -306,6 +317,9 @@ export function TripSettingsDialog({
             />
           </div>
         </div>
+        {gohan && (
+          <LayerSetting checked={gohanLayer} onChange={(enabled) => edit("gohanLayer", enabled)} />
+        )}
         {publicViewTripId ? (
           <PublicItinerarySetting
             tripId={publicViewTripId}

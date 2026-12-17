@@ -54,7 +54,7 @@ export const zhCN: Messages = {
   grantPermissions:
     "此凭据可创建行程、搜索地点，以及读取、编辑和接收已知网址的行程更新。它不能列出或永久删除行程、修改共享设置或管理你的账户。",
   grantAllow: "允许访问",
-  gohanLayer: "Gohan 餐厅",
+  gohanLayer: "在地图上显示 Gohan 餐厅",
   gohanLayerFilters: "筛选 Gohan 餐厅",
   gohanLayerMarker: "Gohan：{name}",
   gohanLayerCount: "当前范围内的 Gohan 餐厅：{count} 家",
