@@ -2,6 +2,7 @@ import { Icon } from "@iconify/react";
 import stickyNoteIcon from "@iconify-icons/lucide/sticky-note";
 import type { DragEvent } from "react";
 import { mapEntry } from "~/components/places/map-hover";
+import { MarkdownExcerpt } from "~/components/ui/MarkdownExcerpt";
 import type { TripItem } from "~/features/trip/model";
 import styles from "./Notes.module.css";
 
@@ -19,7 +20,6 @@ export function NoteStack({
     <span className={styles.noteStack}>
       {notes.map((note) => {
         const tooltipId = `calendar-note-${note.id}`;
-        const tooltip = note.details?.trim() || note.title;
         return (
           <button
             type="button"
@@ -39,7 +39,7 @@ export function NoteStack({
           >
             <Icon icon={stickyNoteIcon} />
             <span className={styles.noteTooltip} id={tooltipId} role="tooltip">
-              {tooltip}
+              {note.details.trim() ? <MarkdownExcerpt source={note.details} /> : note.title}
             </span>
           </button>
         );

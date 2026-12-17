@@ -13,6 +13,7 @@ import plusIcon from "@iconify-icons/lucide/plus";
 import ticketIcon from "@iconify-icons/lucide/ticket";
 import trainIcon from "@iconify-icons/lucide/train-front";
 import { useCallback, useId, useRef } from "react";
+import { MarkdownExcerpt } from "~/components/ui/MarkdownExcerpt";
 import {
   type AlternativeChange,
   activeChoices,
@@ -173,7 +174,11 @@ export function ChoiceSelector({
           {dates}
         </span>
       )}
-      {!compact && option.note ? <div className={styles.note}>{option.note}</div> : null}
+      {!compact && option.note ? (
+        <div className={styles.note}>
+          <MarkdownExcerpt source={option.note} />
+        </div>
+      ) : null}
     </div>
   );
 }

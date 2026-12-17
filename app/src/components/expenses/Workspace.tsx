@@ -9,6 +9,7 @@ import walletIcon from "@iconify-icons/lucide/wallet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { FriendName } from "~/components/tripmates/FriendName";
+import { MarkdownExcerpt } from "~/components/ui/MarkdownExcerpt";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import { setTripCurrency } from "~/features/collaboration/document";
@@ -311,7 +312,12 @@ export function ExpensesWorkspace({
                         <time dateTime={settlement.paidAt}>
                           {paymentDateFormat.format(new Date(settlement.paidAt))}
                         </time>
-                        {settlement.note ? ` · ${settlement.note}` : ""}
+                        {settlement.note ? (
+                          <>
+                            {" · "}
+                            <MarkdownExcerpt source={settlement.note} />
+                          </>
+                        ) : null}
                       </small>
                     </span>
                     <span className={styles.amountPair}>

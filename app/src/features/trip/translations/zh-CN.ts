@@ -461,6 +461,8 @@ export const zhCN: Messages = {
   durationMinutes: "时长（分钟）",
   notes: "备注",
   markdownSupported: "支持 Markdown",
+  markdownImage: "图片",
+  markdownLoadImage: "加载图片",
   edit: "编辑",
   preview: "预览",
   stayAfterCheckin: "退房时间必须晚于入住时间。",

@@ -476,6 +476,8 @@ export const ja: Messages = {
   durationMinutes: "所要時間（分）",
   notes: "メモ",
   markdownSupported: "Markdown対応",
+  markdownImage: "画像",
+  markdownLoadImage: "画像を読み込む",
   edit: "編集",
   preview: "プレビュー",
   stayAfterCheckin: "チェックアウトはチェックインより後にしてください。",

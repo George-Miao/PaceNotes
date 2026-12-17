@@ -36,6 +36,10 @@
   border-radius: 50%;
   background: var(--raised);
   color: var(--accent);
+  cursor: pointer;
+}
+
+.noteStack button[draggable="true"] {
   cursor: grab;
 }
 

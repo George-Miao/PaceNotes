@@ -26,7 +26,7 @@ test("calendar view schedules items and shows the calendar on mobile", async ({
   const note = itemForCreate("note", dayId, {
     id: "calendar-note",
     title: "Bring tickets",
-    details: "Meet by the east entrance.",
+    details: "Meet by the **east entrance**.",
   });
   const lodging = itemForCreate("lodging", dayId, {
     id: "calendar-hotel",
@@ -59,6 +59,7 @@ test("calendar view schedules items and shows the calendar on mobile", async ({
     await noteButton.hover();
     const noteTooltip = calendar.getByRole("tooltip");
     await expect(noteTooltip).toHaveText("Meet by the east entrance.");
+    await expect(noteTooltip.locator("strong")).toHaveText("east entrance");
     await expect(noteTooltip).toBeVisible();
     expect(
       await noteTooltip.evaluate((element) => {

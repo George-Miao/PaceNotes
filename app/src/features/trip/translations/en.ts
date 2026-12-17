@@ -470,6 +470,8 @@ export const en = {
   durationMinutes: "Duration in minutes",
   notes: "Notes",
   markdownSupported: "Markdown supported",
+  markdownImage: "Image",
+  markdownLoadImage: "Load image",
   edit: "Edit",
   preview: "Preview",
   stayAfterCheckin: "Check-out must be after check-in.",

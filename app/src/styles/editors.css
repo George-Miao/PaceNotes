@@ -63,11 +63,24 @@
     gap: var(--space-3);
   }
   .markdown-preview {
-    min-height: 8rem;
-    padding: var(--space-3);
-    border: var(--line) solid var(--border);
-    border-radius: var(--radius-s);
-    background: var(--surface);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .markdown-preview > :first-child {
+    margin-top: 0;
+  }
+  .markdown-preview :is(ul, ol) {
+    padding-inline-start: 1.5em;
+  }
+  .markdown-preview img {
+    max-width: 100%;
+  }
+  .markdown-preview input[type="checkbox"] {
+    width: auto;
+    min-height: 0;
+  }
+  .markdown-preview pre {
+    overflow-x: auto;
   }
   .markdown-preview > :last-child {
     margin-bottom: 0;

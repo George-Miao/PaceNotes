@@ -46,9 +46,10 @@ test("alternatives keep schedule edits local to the option and preserve another 
       .click();
     const add = page.getByRole("dialog", { name: "Add option" });
     await add.getByLabel("Option name").fill("Late");
-    await add.getByLabel("Option note").fill("Sleep in");
+    await add.getByLabel("Option note").fill("**Sleep in**");
     await add.getByRole("button", { name: "Add option" }).click();
     await expect(firstDay.getByRole("button", { name: "Departure: Late" })).toBeVisible();
+    await expect(firstDay.locator("strong").filter({ hasText: "Sleep in" })).toBeVisible();
     await expect(firstDay.locator(".itinerary-entry")).not.toContainText("Late");
     await firstDay.getByRole("button", { name: "Station visit", exact: true }).click();
     const editor = page.locator(".item-editor");

@@ -485,6 +485,8 @@ export const fr: Messages = {
   durationMinutes: "Durée en minutes",
   notes: "Notes",
   markdownSupported: "Markdown pris en charge",
+  markdownImage: "Image",
+  markdownLoadImage: "Charger l’image",
   edit: "Modifier",
   preview: "Aperçu",
   stayAfterCheckin: "Le départ doit suivre l'arrivée.",

@@ -461,6 +461,8 @@ export const zhTW: Messages = {
   durationMinutes: "時長（分鐘）",
   notes: "備註",
   markdownSupported: "支援 Markdown",
+  markdownImage: "圖片",
+  markdownLoadImage: "載入圖片",
   edit: "編輯",
   preview: "預覽",
   stayAfterCheckin: "退房時間必須晚於入住時間。",
