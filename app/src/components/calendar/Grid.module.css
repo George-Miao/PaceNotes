@@ -37,6 +37,10 @@
   overflow-wrap: anywhere;
 }
 
+.root > :global(.item-editor) {
+  grid-area: 2 / 1;
+}
+
 .root > :global(.item-editor) > :global(.item-editor-content) {
   border: 0;
   border-top: var(--line) solid var(--border);

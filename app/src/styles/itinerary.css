@@ -110,6 +110,9 @@
     position: relative;
     display: grid;
   }
+  .planner-scroll:has(.itinerary-unit > .item-editor[inert]) {
+    overflow-anchor: none;
+  }
   .itinerary-unit {
     min-width: 0;
   }

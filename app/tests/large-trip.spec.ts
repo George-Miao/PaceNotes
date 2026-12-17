@@ -73,6 +73,41 @@ test("a 500-place trip keeps map overlays stable and changes days promptly", asy
   await expect(page.getByRole("heading", { name: "Sunday, May 9", exact: true })).toBeVisible();
 });
 
+test("opening an entry on a 500-place trip paints the inline editor promptly", async ({
+  page,
+  tripId,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Desktop interaction benchmark");
+  await page.goto(`/trips/${tripId}`);
+  await joinTripAs(page, "Entry performance editor");
+  await waitForRoutes(page);
+  const entry = page.locator(".entry-select").first();
+  await entry.hover();
+  const editor = page.locator(".item-editor");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const elapsed = await entry.evaluate(async (button: HTMLButtonElement) => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const start = performance.now();
+      button.click();
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+      const panel = button.closest(".itinerary-unit")?.querySelector(".item-editor");
+      if (!panel?.getBoundingClientRect().height) throw new Error("Editor did not expand");
+      return {
+        ms: performance.now() - start,
+        loading: !!panel.querySelector('[aria-busy="true"]'),
+      };
+    });
+    expect(elapsed.ms).toBeLessThanOrEqual(100);
+    if (attempt > 0) expect(elapsed.loading).toBe(false);
+    const close = editor.getByRole("button", { name: "Close editor" });
+    await expect(close).toBeFocused();
+    await close.click();
+    await expect(editor).toHaveCount(0);
+  }
+});
+
 test("resizing a 500-place split avoids itinerary recommits", async ({
   page,
   tripId,

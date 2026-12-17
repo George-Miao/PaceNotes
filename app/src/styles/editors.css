@@ -1,21 +1,44 @@
 @layer modules {
   @media (prefers-reduced-motion: no-preference) {
     .item-editor {
+      --editor-duration: 180ms;
       transition:
-        opacity var(--transition),
-        translate var(--transition);
+        opacity var(--editor-duration) ease,
+        translate var(--editor-duration) ease;
+    }
+    .item-editor[inert] {
+      opacity: 0;
+    }
+    [data-trip-calendar] > .item-editor[inert] {
+      translate: 0 -0.375rem;
+    }
+    /* Move the following cards without resizing the form itself. */
+    .itinerary-unit > .item-editor {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr);
+      align-items: start;
+      /* Let picker menus overflow only once the row is fully open. */
+      transition:
+        grid-template-rows var(--editor-duration) ease,
+        opacity var(--editor-duration) ease,
+        overflow 0s var(--editor-duration) allow-discrete;
+    }
+    .itinerary-unit > .item-editor[inert] {
+      grid-template-rows: minmax(0, 0fr);
+      overflow: clip;
+      transition-delay: 0s;
     }
     @starting-style {
       .item-editor {
         opacity: 0;
+      }
+      [data-trip-calendar] > .item-editor {
         translate: 0 -0.375rem;
       }
-    }
-    .item-editor[inert] {
-      opacity: 0;
-      translate: 0 -0.375rem;
-      transition-duration: 100ms;
-      transition-timing-function: ease-in;
+      .itinerary-unit > .item-editor {
+        grid-template-rows: minmax(0, 0fr);
+        overflow: clip;
+      }
     }
   }
   .item-editor-content {

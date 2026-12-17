@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { db } from "../src/db/client";
@@ -122,6 +122,63 @@ test("lodging booking details are shared across the stay and control its confirm
   }
 });
 
+test("switching entries collapses the previous editor while the next one expands", async ({
+  page,
+}) => {
+  const day = "2027-04-10";
+  const id = await createEmptyTrip(
+    ["Museum", "Lunch"].map((title) => itemForCreate("note", day, { title })),
+  );
+  try {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Editor");
+    const cards = page.locator(".itinerary-unit");
+    const first = cards.nth(0);
+    const second = cards.nth(1);
+    await first.locator(".entry-select").click();
+    await expect(first.locator(".item-editor")).toHaveCSS("opacity", "1");
+    await first.locator(".item-editor textarea").fill("Keep this edit");
+
+    const height = (card: Locator) => card.evaluate((unit) => unit.getBoundingClientRect().height);
+    for (const [from, to] of [
+      [first, second],
+      [second, first],
+    ] as const) {
+      const before = await height(from);
+      const closed = await height(to);
+      await to.locator(".entry-select").evaluate(async (button: HTMLButtonElement) => {
+        button.click();
+        await Promise.resolve();
+        for (const panel of document.querySelectorAll(".item-editor")) {
+          for (const animation of panel.getAnimations()) {
+            animation.pause();
+            animation.currentTime = Number(animation.effect?.getComputedTiming().endTime) / 2;
+          }
+        }
+      });
+      await expect(to.getByRole("button", { name: "Close editor" })).toBeFocused();
+      await expect(page.getByRole("button", { name: "Close editor" })).toHaveCount(1);
+      const shrinking = await height(from);
+      const growing = await height(to);
+      await page.locator(".item-editor").evaluateAll((panels) => {
+        for (const panel of panels) {
+          for (const animation of panel.getAnimations()) animation.play();
+        }
+      });
+      await expect(from.locator(".item-editor")).toHaveCount(0);
+      await expect(to.locator(".item-editor")).toHaveCSS("opacity", "1");
+      expect(shrinking).toBeLessThan(before);
+      expect(shrinking).toBeGreaterThan(await height(from));
+      expect(growing).toBeGreaterThan(closed);
+      expect(growing).toBeLessThan(await height(to));
+    }
+    await expect(first.locator(".item-editor .markdown-preview")).toHaveText("Keep this edit");
+  } finally {
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
 test("opening a tall editor and switching entries keeps the clicked card in place", async ({
   page,
 }) => {
@@ -151,7 +208,7 @@ test("opening a tall editor and switching entries keeps the clicked card in plac
         return card.getBoundingClientRect().top;
       });
       await entry.locator(".entry-select").click();
-      const editor = page.locator(".item-editor");
+      const editor = page.locator(".item-editor:not([inert])");
       await expect(editor.getByRole("button", { name: "Close editor" })).toBeFocused();
       await expect(editor).toHaveCSS("opacity", "1");
       await expect(entry).toBeInViewport({ ratio: 1 });
@@ -161,7 +218,7 @@ test("opening a tall editor and switching entries keeps the clicked card in plac
 
     await hotel.evaluate((card) => card.scrollIntoView({ block: "end" }));
     await hotel.locator(".entry-select").click();
-    const editor = page.locator(".item-editor");
+    const editor = page.locator(".item-editor:not([inert])");
     const close = editor.getByRole("button", { name: "Close editor" });
     await expect(close).toBeFocused();
     await expect(editor).toHaveCSS("opacity", "1");
@@ -627,18 +684,47 @@ test("item editors expand inline and collapse with the list", async ({ page }) =
         if (!first || !second) throw new Error("Missing itinerary entries");
         return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
       });
-    const gapBefore = await entryGap();
-    await entries.nth(0).click({ position: { x: 8, y: 8 } });
     const editor = page.locator(".item-editor");
+    // Seek instead of racing the compositor on a busy browser.
+    const midpointGap = async (control: Locator) => {
+      await control.evaluate(async (button: HTMLButtonElement) => {
+        const unit = button.closest(".itinerary-unit");
+        button.click();
+        await Promise.resolve();
+        const panel = unit?.querySelector(".item-editor");
+        if (!panel) throw new Error("Missing inline editor");
+        for (const animation of panel.getAnimations()) {
+          animation.pause();
+          animation.currentTime = Number(animation.effect?.getComputedTiming().endTime) / 2;
+        }
+      });
+      const gap = await entryGap();
+      await editor.evaluate((panel) => {
+        for (const animation of panel.getAnimations()) animation.play();
+      });
+      return gap;
+    };
+    const gapBefore = await entryGap();
+    const opening = await midpointGap(entries.first().locator(".entry-select"));
     await expect(editor).toBeVisible();
     expect(
       await entries
         .nth(0)
         .evaluate((entry) => entry.nextElementSibling?.classList.contains("item-editor")),
     ).toBe(true);
+    const close = editor.getByRole("button", { name: "Close editor" });
+    await expect(close).toBeVisible();
+    await expect(editor).toHaveCSS("opacity", "1");
     const editorHeight = await editor.evaluate((element) => element.getBoundingClientRect().height);
-    await expect.poll(entryGap).toBeGreaterThan(gapBefore + editorHeight - 2);
-    await editor.getByRole("button", { name: "Close editor" }).click();
+    const gapOpen = await entryGap();
+    expect(gapOpen).toBeGreaterThan(gapBefore + editorHeight - 2);
+
+    const closing = await midpointGap(close);
+    for (const halfway of [opening, closing]) {
+      expect(halfway).toBeGreaterThan(gapBefore + 1);
+      expect(halfway).toBeLessThan(gapOpen - 1);
+    }
+    await expect(editor).toHaveCount(0);
     await expect.poll(entryGap).toBeCloseTo(gapBefore, 0);
   } finally {
     await db.delete(trips).where(eq(trips.id, id));
