@@ -1,5 +1,6 @@
 import { buildScheduleWarnings } from "~/components/planner/planner-schedule";
 import type { GooglePlaceView } from "~/features/google/google";
+import { dayWeatherLocation, type WeatherLocation } from "~/features/google/weather-location";
 import type { RouteLeg } from "~/features/routing/route-legs";
 import type { CalendarDayLayout } from "~/features/trip/calendar-layout";
 import type { DayPlan } from "~/features/trip/day-plan";
@@ -22,6 +23,7 @@ type ComparisonEntry = {
 
 export type ComparisonDay = {
   day: TripDay;
+  weatherPlace: WeatherLocation | null;
   entries: ComparisonEntry[];
   departure: string | null;
   travelMinutes: number | null;
@@ -193,6 +195,7 @@ function compareDay(
   for (const entry of entries) entry.warnings = warnings.get(entry.item.id);
   return {
     day,
+    weatherPlace: dayWeatherLocation(plan, schedule.places),
     entries,
     departure: departure ?? null,
     travelMinutes: unknown ? null : travelMinutes,

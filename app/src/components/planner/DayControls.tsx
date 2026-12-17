@@ -23,6 +23,7 @@ import type { TripDay } from "~/features/trip/model";
 import type { PlannerCreation } from "./creation";
 import styles from "./DayControls.module.css";
 import { DayLabel } from "./DayLabel";
+import { DayWeather } from "./DayWeather";
 import type { PlannerEditor } from "./editor";
 import { usePlannerAction } from "./usePlannerAction";
 import type { PlannerTrip } from "./usePlannerSession";
@@ -183,17 +184,20 @@ export const DayHeading = memo(function DayHeading({
   const focusLabel = text("showDayRouteOnMap", { date: dayLabel });
   return (
     <header className="day-heading">
-      <h2>
-        <DayLabel date={day.date} index={dayIndex}>
-          {dayLabel}
-        </DayLabel>
+      <div className="day-summary">
+        <h2>
+          <DayLabel date={day.date} index={dayIndex}>
+            {dayLabel}
+          </DayLabel>
+        </h2>
+        <DayWeather date={day.date} />
         {!last && missingLodging && (
           <small className="missing-lodging">
             <Icon className="missing-lodging-icon" icon={triangleAlertIcon} aria-hidden="true" />
             {text("noLodging")}
           </small>
         )}
-      </h2>
+      </div>
       <div className="day-actions">
         <b>{itemCount}</b>
         <button

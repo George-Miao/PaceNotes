@@ -8,6 +8,7 @@ import { formatDay } from "~/components/calendar/calendar-coordinates";
 import { CalendarTimeGutter, CalendarTrack } from "~/components/calendar/Track";
 import { mapEntry } from "~/components/places/map-hover";
 import { DayLabel } from "~/components/planner/DayLabel";
+import { DayWeather } from "~/components/planner/DayWeather";
 import { iconForItem } from "~/components/planner/item-icon";
 import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
 import type { GooglePlaceView } from "~/features/google/google";
@@ -196,11 +197,14 @@ function DayColumn({
   const unknown = text("comparisonUnknown");
   return (
     <section className={styles.day}>
-      <h3>
-        <DayLabel date={data.day.date} index={dayIndex}>
-          {formatDay(data.day.date, language)}
-        </DayLabel>
-      </h3>
+      <div className={styles.date}>
+        <h3>
+          <DayLabel date={data.day.date} index={dayIndex}>
+            {formatDay(data.day.date, language)}
+          </DayLabel>
+        </h3>
+        <DayWeather date={data.day.date} place={data.weatherPlace} />
+      </div>
       {!data.entries.length && !track?.segments.length ? (
         <p className={styles.empty}>
           <Icon icon={calendarIcon} aria-hidden="true" />

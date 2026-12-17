@@ -250,8 +250,16 @@
   font-size: 0.9375rem;
 }
 
-.day h3 {
+.date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
   margin-bottom: var(--space-2);
+}
+
+.date h3 {
+  margin: 0;
   font-size: 0.875rem;
 }
 

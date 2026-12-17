@@ -3,6 +3,7 @@ import triangleAlertIcon from "@iconify-icons/lucide/triangle-alert";
 import xIcon from "@iconify-icons/lucide/x";
 import { type ReactNode, type RefObject, useMemo } from "react";
 import { DayLabel } from "~/components/planner/DayLabel";
+import { DayWeather } from "~/components/planner/DayWeather";
 import { MarkdownPreview } from "~/components/ui/MarkdownPreview";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
@@ -143,6 +144,7 @@ function CalendarGrid({
                   <DayLabel date={day.date} index={dayIndex}>
                     {dayLabels[dayIndex]}
                   </DayLabel>
+                  <DayWeather date={day.date} />
                   {lodgingLayout.missingDayIds.has(day.id) ? (
                     <small className={styles.missingLodging}>
                       <Icon icon={triangleAlertIcon} aria-hidden="true" />

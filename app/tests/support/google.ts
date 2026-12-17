@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 export async function mockGoogle(page: Page, cluster = false) {
+  await page.route("https://*.open-meteo.com/**", (route) => route.fulfill({ status: 503 }));
   await page.addInitScript((cluster) => {
     class MockPlaceAutocompleteElement extends HTMLElement {
       locationBias: unknown;

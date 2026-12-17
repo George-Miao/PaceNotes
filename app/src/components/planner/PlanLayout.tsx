@@ -14,6 +14,7 @@ import type { PlannerSession, PlannerTrip } from "./usePlannerSession";
 import type { TripmateControls } from "./usePlannerTripmates";
 import type { PlannerView } from "./usePlannerView";
 import type { TripDialogControls } from "./useTripDialogs";
+import { WeatherProvider } from "./WeatherContext";
 
 const GohanProvider = lazy(() => import("~/features/gohan/provider"));
 const PlannerItinerary = lazy(() => import("./Itinerary"));
@@ -58,97 +59,101 @@ export function PlanLayout({
   const content = { trip, data, navigation, selection, editing };
 
   const layout = (
-    <main
-      ref={plannerRef}
-      data-map-scope
-      className="planner"
-      inert={editing?.trip.paused}
-      style={{ "--sheet-height": `${sheetHeight}dvh` } as React.CSSProperties}
-    >
-      <PlannerHeader
-        trip={trip}
-        title={title}
-        navigation={navigation}
-        display={display}
-        editing={editing}
-        alternatives={alternatives}
-      />
-      <PlannerBody
-        view={view}
-        hasDetails={map.mapPlaceId !== null}
-        hasEditor={Boolean(editing && selection.selected)}
+    <WeatherProvider snapshot={trip.snapshot} data={data}>
+      <main
+        ref={plannerRef}
+        data-map-scope
+        className="planner"
+        inert={editing?.trip.paused}
+        style={{ "--sheet-height": `${sheetHeight}dvh` } as React.CSSProperties}
       >
-        <section
-          id="planner-itinerary"
-          className="planner-panel"
-          aria-label={text("itinerary")}
-          aria-busy={navigationDay !== null}
-          onWheelCapture={cancelDayJump}
-          onTouchMoveCapture={cancelDayJump}
-          onKeyDownCapture={(event) => {
-            if (
-              ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)
-            )
-              cancelDayJump();
-          }}
-        >
-          <button
-            type="button"
-            className="mobile-sheet-handle"
-            aria-label={text("hideItinerary")}
-            aria-controls="planner-itinerary"
-            aria-expanded="true"
-            title={text("hideItinerary")}
-            onPointerDown={resizeSheet}
-            onClick={(event) => {
-              if (event.detail === 0) setView("map");
-            }}
-          />
-          <Suspense
-            fallback={
-              <div className="planner-loading">
-                <span className="spinner" />
-              </div>
-            }
-          >
-            <div
-              ref={itineraryRef}
-              className="planner-scroll"
-              onScroll={trackVisibleDay}
-              onPointerDownCapture={(event) => {
-                if (event.target === event.currentTarget) cancelDayJump();
-              }}
-            >
-              {plannerContent === "calendar" ? (
-                <PlannerCalendar {...content} renderSelectors={alternatives.renderSelectors} />
-              ) : plannerContent === "itinerary" ? (
-                <PlannerItinerary
-                  {...content}
-                  alternatives={alternatives}
-                  focusDayRoute={focusDayRoute}
-                />
-              ) : null}
-              {children}
-            </div>
-          </Suspense>
-        </section>
-        <PanelResizer
-          plannerRef={plannerRef}
-          view={view}
-          onToggle={() => setView((current) => (current === "map" ? "split" : "map"))}
-        />
-        <PlannerMap
+        <PlannerHeader
           trip={trip}
-          data={data}
-          map={map}
-          selection={selection}
+          title={title}
+          navigation={navigation}
+          display={display}
           editing={editing}
-          searchLabel={text(gohanEnabled ? "addPlace" : "searchGooglePlaces")}
+          alternatives={alternatives}
         />
-      </PlannerBody>
-      {alternatives.dialogs}
-      {editing?.settingsDialog}
-    </main>
+        <PlannerBody
+          view={view}
+          hasDetails={map.mapPlaceId !== null}
+          hasEditor={Boolean(editing && selection.selected)}
+        >
+          <section
+            id="planner-itinerary"
+            className="planner-panel"
+            aria-label={text("itinerary")}
+            aria-busy={navigationDay !== null}
+            onWheelCapture={cancelDayJump}
+            onTouchMoveCapture={cancelDayJump}
+            onKeyDownCapture={(event) => {
+              if (
+                ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(
+                  event.key,
+                )
+              )
+                cancelDayJump();
+            }}
+          >
+            <button
+              type="button"
+              className="mobile-sheet-handle"
+              aria-label={text("hideItinerary")}
+              aria-controls="planner-itinerary"
+              aria-expanded="true"
+              title={text("hideItinerary")}
+              onPointerDown={resizeSheet}
+              onClick={(event) => {
+                if (event.detail === 0) setView("map");
+              }}
+            />
+            <Suspense
+              fallback={
+                <div className="planner-loading">
+                  <span className="spinner" />
+                </div>
+              }
+            >
+              <div
+                ref={itineraryRef}
+                className="planner-scroll"
+                onScroll={trackVisibleDay}
+                onPointerDownCapture={(event) => {
+                  if (event.target === event.currentTarget) cancelDayJump();
+                }}
+              >
+                {plannerContent === "calendar" ? (
+                  <PlannerCalendar {...content} renderSelectors={alternatives.renderSelectors} />
+                ) : plannerContent === "itinerary" ? (
+                  <PlannerItinerary
+                    {...content}
+                    alternatives={alternatives}
+                    focusDayRoute={focusDayRoute}
+                  />
+                ) : null}
+                {children}
+              </div>
+            </Suspense>
+          </section>
+          <PanelResizer
+            plannerRef={plannerRef}
+            view={view}
+            onToggle={() => setView((current) => (current === "map" ? "split" : "map"))}
+          />
+          <PlannerMap
+            trip={trip}
+            data={data}
+            map={map}
+            selection={selection}
+            editing={editing}
+            searchLabel={text(gohanEnabled ? "addPlace" : "searchGooglePlaces")}
+          />
+        </PlannerBody>
+        {alternatives.dialogs}
+        {editing?.settingsDialog}
+      </main>
+    </WeatherProvider>
   );
   if (!gohanEnabled) return layout;
   return (

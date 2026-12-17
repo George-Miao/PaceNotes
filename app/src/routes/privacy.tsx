@@ -24,6 +24,8 @@ function Privacy() {
         <p>{text("webMapsPrivacy")}</p>
         <h2>{text("webMotis")}</h2>
         <p>{text("webMotisPrivacy")}</p>
+        <h2>{text("weather")}</h2>
+        <p>{text("webWeatherPrivacy")}</p>
         <h2>{text("webLogs")}</h2>
         <p>{text("webLogsDetail")}</p>
       </StaticPage>
