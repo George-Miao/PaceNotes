@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { db } from "../src/db/client";
 import { trips } from "../src/db/schema";
@@ -8,6 +8,143 @@ import { test } from "./support/fixtures";
 import { mockGoogle } from "./support/google";
 import { clickPlannerAction, joinTripAs } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
+
+function googleRequests(page: Page) {
+  return page.evaluate(() => {
+    const scope = globalThis as typeof globalThis & {
+      __pacenotesPlaceLookups?: string[];
+      __pacenotesRoutedLegs?: number;
+    };
+    return {
+      places: scope.__pacenotesPlaceLookups?.toSorted() ?? [],
+      legs: scope.__pacenotesRoutedLegs ?? 0,
+    };
+  });
+}
+
+test("places and route legs are requested only for the options being used", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Google request accounting runs once");
+  const day = "2027-04-10";
+  const id = await createEmptyTrip(
+    [
+      itemForCreate("place", day, {
+        id: "origin",
+        title: "Start",
+        place: { placeId: "cafe-anchor" },
+      }),
+      itemForCreate("place", day, { id: "visit", title: "Visit", place: { placeId: "museum" } }),
+      itemForCreate("place", day, { id: "park", place: { placeId: "placement-portland" } }),
+      itemForCreate("transport", day, {
+        id: "train",
+        title: "Train ride",
+        transport: {
+          mode: "train",
+          customMode: "",
+          from: { placeId: "no-detail-start" },
+          to: { placeId: "no-detail-end" },
+        },
+      }),
+      itemForCreate("place", day, {
+        id: "meal",
+        title: "Lunch stop",
+        place: { placeId: "ramen-shop" },
+      }),
+      itemForCreate("place", day, { id: "finish", title: "Finish", place: { placeId: "cafe" } }),
+      itemForCreate("place", null, { id: "idea", place: { placeId: "museum-anchor" } }),
+    ],
+    day,
+    "JPY",
+    day,
+    [
+      {
+        kind: "create",
+        id: "journey",
+        name: "Journey",
+        dayId: day,
+        optionId: "detour",
+        optionName: "Detour",
+        itemIds: ["visit"],
+      },
+      { kind: "addOption", choiceId: "journey", optionId: "direct", name: "Direct" },
+      { kind: "addOption", choiceId: "journey", optionId: "walk", name: "Walk" },
+      { kind: "assign", optionId: "walk", itemId: "park" },
+      { kind: "addOption", choiceId: "journey", optionId: "rail", name: "Rail" },
+      { kind: "assign", optionId: "rail", itemId: "train" },
+      {
+        kind: "create",
+        id: "lunch",
+        name: "Lunch",
+        parentOptionId: "rail",
+        dayId: day,
+        optionId: "packed",
+        optionName: "Packed",
+        itemIds: [],
+      },
+      { kind: "addOption", choiceId: "lunch", optionId: "eat", name: "Eat out" },
+      { kind: "assign", optionId: "eat", itemId: "meal" },
+    ],
+  );
+  try {
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Visitor");
+    const section = page.locator(".day-section").first();
+    const ready = section.locator(".transport-leg.state-ready");
+    await expect(ready).toHaveCount(2);
+    const initial = ["cafe", "cafe-anchor", "museum", "museum-anchor", "tokyo-e2e"];
+    await clickPlannerAction(page, "Alternatives");
+    const list = page.getByRole("dialog", { name: "Alternatives" });
+    await expect(list.getByRole("heading", { name: "Journey" })).toBeVisible();
+    // Direct only uses known endpoints. It must not trigger a shortcut route request.
+    expect(await googleRequests(page)).toEqual({ places: initial, legs: 2 });
+
+    await list
+      .getByRole("region", { name: "Journey" })
+      .getByRole("button", { name: "Manage options" })
+      .click();
+    const manager = page.getByRole("dialog", { name: "Journey" });
+    await expect(manager.getByRole("region", { name: "Walk" })).toContainText("Test destination");
+    const named = [...initial, "placement-portland"].sort();
+    expect(await googleRequests(page)).toEqual({ places: named, legs: 2 });
+    await page.keyboard.press("Escape");
+    await expect(manager).toHaveCount(0);
+
+    await section.getByRole("button", { name: "Journey: Detour" }).click();
+    await page.getByRole("menuitem", { name: "Rail", exact: true }).click();
+    await expect(section.getByText("Train ride", { exact: true })).toBeVisible();
+    await expect(ready).toHaveCount(2);
+    const visited = [...named, "no-detail-start", "no-detail-end"].sort();
+    expect(await googleRequests(page)).toEqual({ places: visited, legs: 4 });
+    await section.getByRole("button", { name: "Journey: Rail" }).click();
+    await page.getByRole("menuitem", { name: "Detour", exact: true }).click();
+    await expect(section.getByText("Visit", { exact: true })).toBeVisible();
+    await expect(ready).toHaveCount(2);
+    expect(await googleRequests(page)).toEqual({ places: visited, legs: 4 });
+
+    await section.getByRole("button", { name: "Compare routes" }).click();
+    const compare = page.getByRole("dialog", { name: "Compare routes" });
+    await expect(compare.getByRole("columnheader")).toHaveCount(4);
+    // The direct leg and two legs via the park are new. Lunch is not in these paths.
+    await expect.poll(() => googleRequests(page)).toEqual({ places: visited, legs: 7 });
+    await page.keyboard.press("Escape");
+    await expect(compare).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Expenses", exact: true }).click();
+    await page.getByRole("button", { name: "Add expense" }).click();
+    const expense = page.getByRole("dialog", { name: "Add expense" });
+    await expense.getByRole("combobox", { name: /^Itinerary item/ }).click();
+    await expense.getByRole("option", { name: /Lunch stop/ }).click();
+    await expect(expense.getByRole("combobox", { name: "Category: Food" })).toBeVisible();
+    expect(await googleRequests(page)).toEqual({
+      places: [...visited, "ramen-shop"].sort(),
+      legs: 7,
+    });
+  } finally {
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
 
 test("alternatives keep schedule edits local to the option and preserve another editor's view", async ({
   page,

@@ -72,10 +72,10 @@ export function usePlanData(
   const placeIds = useMemo(
     () => [
       snapshot.destination.placeId,
-      ...allItems.flatMap(placeReferences),
+      ...orderedItems.flatMap(placeReferences),
       ...(selected ? placeReferences(selected) : []),
     ],
-    [allItems, selected, snapshot.destination.placeId],
+    [orderedItems, selected, snapshot.destination.placeId],
   );
   const { places: placeViews, error: placeViewError } = useGooglePlaceViews(placeIds, tripLanguage);
   const [preview, rememberPreview] = useRoutePreviews(

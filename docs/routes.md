@@ -10,7 +10,7 @@ Those checks are a dated test snapshot, not a coverage promise: the MOTIS image 
 
 ## Alternative routes
 
-The itinerary, calendar, and Google Maps export use the route on your screen. On the map, numbered stops and solid route lines follow that route. Dashed lines show other options in a darker, grayer shade of the day's color. An empty option skips its stops and connects the stops on either side.
+The itinerary, calendar, and Google Maps export use the route on your screen. On the map, numbered stops and solid lines follow that route. PaceNotes loads other routes when you preview or compare them. Dashed lines show options already available on the map. An empty option skips its stops and connects the stops on either side.
 
 **Compare routes** includes the choices inside each option and keeps unrelated choices fixed. Its map uses a different color for each route. Routes that follow the same path share a line. If a travel time is unavailable, treat it as unknown, not zero. Switching routes does not move fixed appointments to resolve a conflict.
 
