@@ -125,6 +125,7 @@ export function plannerCreation(
     optionId?: string,
   ) => {
     const item = itemForCreate(type, dayId, {
+      title: text(type === "note" ? "newNote" : "newTransport"),
       travelMode: snapshot.defaultTravelMode,
       ...(startTime ? { startTime } : {}),
     });

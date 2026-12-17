@@ -7,6 +7,7 @@ import type { Expense, Friend, Settlement } from "../expense/model";
 import type { EntryMedia } from "../media/model";
 import type { TripChoice } from "./alternatives";
 import { addDateDays } from "./temporal";
+import { en } from "./translations/en";
 
 const itemTypes = ["place", "note", "reservation", "lodging", "transport"] as const;
 export const travelModes = ["DRIVING", "TRANSIT", "WALKING"] as const;
@@ -347,6 +348,11 @@ export function createInitialSnapshot(id: string, input: NewTripInput): TripSnap
   };
 }
 
+const defaultTitles: Partial<Record<ItemType, string>> = {
+  note: en.newNote,
+  transport: en.newTransport,
+};
+
 export function itemForCreate(
   type: ItemType,
   dayId: string | null,
@@ -361,7 +367,7 @@ export function itemForCreate(
   return tripItemSchema.parse({
     id: partial.id ?? crypto.randomUUID(),
     type,
-    title: partial.title ?? (type === "place" || partial.place ? "" : defaultItemTitle(type)),
+    title: partial.title ?? (partial.place ? "" : (defaultTitles[type] ?? "")),
     details: partial.details ?? "",
     dayId,
     startTime: partial.startTime ?? null,

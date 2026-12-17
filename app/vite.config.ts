@@ -4,12 +4,18 @@ import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 import { type ManifestOptions, VitePWA } from "vite-plugin-pwa";
-import { authConfig } from "./src/features/auth/config.server";
+import { authConfig } from "./src/features/auth/config.server.ts";
+import { gohanConnectable } from "./src/features/gohan/config.server.ts";
+import { createTripText } from "./src/features/trip/language.tsx";
+import { tripLanguages } from "./src/features/trip/model.ts";
 
 const manifest = {
   name: "PaceNotes",
   short_name: "PaceNotes",
-  description: "Fast collaborative trip planning.",
+  description: createTripText("en")("siteDescription"),
+  description_localized: Object.fromEntries(
+    tripLanguages.map((language) => [language, createTripText(language)("siteDescription")]),
+  ),
   theme_color: "#f8f8f7",
   background_color: "#eef0f2",
   display: "standalone",
@@ -18,7 +24,7 @@ const manifest = {
   scope: "/",
   start_url: "/",
   icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
-} satisfies Partial<ManifestOptions>;
+} satisfies Partial<ManifestOptions> & { description_localized: Record<string, string> };
 
 export default defineConfig({
   environments: { client: { build: { manifest: true } } },
@@ -37,8 +43,12 @@ export default defineConfig({
       config({ root, envDir }, { mode }) {
         // Nitro copies process.env into its dev worker during its own config hook.
         const dir = envDir === false ? false : resolve(root ?? ".", envDir ?? ".");
-        Object.assign(process.env, loadEnv(mode, dir, ["PACENOTES_AUTH_", "PACENOTES_OIDC_"]));
+        Object.assign(
+          process.env,
+          loadEnv(mode, dir, ["PACENOTES_AUTH_", "PACENOTES_OIDC_", "PACENOTES_GOHAN_"]),
+        );
         authConfig();
+        gohanConnectable();
       },
     },
     tanstackStart({ srcDirectory: "src" }),

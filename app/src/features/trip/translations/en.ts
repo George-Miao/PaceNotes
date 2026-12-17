@@ -67,6 +67,43 @@ export const en = {
   sitePrivacy: "Privacy",
   siteTerms: "Terms",
   siteLicense: "License",
+  siteDescription:
+    "Plan a fixed-date trip together with shared itineraries, places, routes, and live updates.",
+  siteLogoAlt: "PaceNotes logo on a light background",
+  termsIntro: "PaceNotes is open source software supplied without warranty.",
+  termsLinks: "Shared links",
+  termsSensitiveData: "Do not put private or regulated information in a trip.",
+  termsServices: "External services",
+  termsServicesDetail:
+    "Google Maps Platform supplies maps, places, photos, reviews, time zones, and default routes. The Google Maps Platform Terms of Service and Google Privacy Policy also apply. Operators can use MOTIS and open data for eligible public transport routes in Japan. They must follow the applicable data licenses and attribution requirements.",
+  termsWarranty: "No warranty",
+  termsCheckDetails:
+    "Routes, schedules, opening times, bookings, and place details can be wrong or out of date. Confirm critical travel information with the source.",
+  termsSource:
+    "The source code is licensed under AGPL-3.0-or-later. Operators who run a modified version online must provide the corresponding source code.",
+  licenseIntro:
+    "PaceNotes is free software under the GNU Affero General Public License, version 3 or any later version.",
+  licenseRights:
+    "You may use, study, change, and share PaceNotes under the license terms. If you run a modified version as a network service, you must offer its corresponding source code to the users of that service.",
+  licenseFullText: "Read the full AGPL-3.0 license text",
+  licenseWarranty: "PaceNotes is supplied without warranty, to the extent permitted by law.",
+  pageNotFound: "Page not found",
+  tripNotFound: "Trip not found",
+  tripNotFoundDetail: "The URL is wrong, or the trip was deleted.",
+  tripLoadFailed: "Trip could not be loaded",
+  tripLoadFailedDetail: "Something went wrong. Try again.",
+  updateAvailable: "Update available",
+  updateReloadDetail: "Reload to use the newest PaceNotes version.",
+  reload: "Reload",
+  newNote: "New note",
+  newTransport: "New transport",
+  dragInstructions:
+    "Press Space to pick up an entry. Use the arrow keys to move it, Space to drop it, or Escape to cancel.",
+  dragStart: "Picked up entry at {list}, position {position}.",
+  dragPosition: "{list}, position {position}.",
+  dragOutside: "Outside the drop area.",
+  dragDropped: "Moved entry to {list}, position {position}.",
+  dragCanceled: "Move canceled.",
   webSignInTrip: "Sign in to open this trip.",
   webEditors: "Anyone signed in with the trip link can edit or delete the trip.",
   webPublicItinerary: "Public itinerary",

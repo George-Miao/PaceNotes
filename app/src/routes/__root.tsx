@@ -2,17 +2,23 @@
 
 import { registerSW } from "virtual:pwa-register";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { IconButtonTooltips } from "~/components/ui/IconButtonTooltips";
 import { getPublicConfig } from "~/features/config/public-config";
+import { UiLanguageContext } from "~/features/trip/ui-language";
 import appCss from "~/styles/app.css?url";
 
-const siteDescription =
-  "Plan a fixed-date trip together with shared itineraries, places, routes, and live updates.";
+const PageNotFound = lazy(() =>
+  import("~/features/trip/route-state").then((m) => ({ default: m.PageNotFound })),
+);
+const UpdateNotice = lazy(() =>
+  import("~/features/trip/route-state").then((m) => ({ default: m.UpdateNotice })),
+);
 
 export const Route = createRootRoute({
   loader: () => getPublicConfig(),
-  head: () => ({
+  headers: () => ({ Vary: "Cookie, Accept-Language" }),
+  head: ({ loaderData }) => ({
     meta: [
       { title: "PaceNotes" },
       { charSet: "utf-8" },
@@ -20,11 +26,11 @@ export const Route = createRootRoute({
       { name: "theme-color", content: "#f8f8f7" },
       {
         name: "description",
-        content: siteDescription,
+        content: loaderData?.description,
       },
       { property: "og:title", content: "PaceNotes" },
       { property: "og:type", content: "website" },
-      { property: "og:description", content: siteDescription },
+      { property: "og:description", content: loaderData?.description },
       { property: "og:site_name", content: "PaceNotes" },
       { property: "og:image", content: "/opengraph.png" },
       { property: "og:image:type", content: "image/png" },
@@ -32,15 +38,15 @@ export const Route = createRootRoute({
       { property: "og:image:height", content: "630" },
       {
         property: "og:image:alt",
-        content: "PaceNotes logo on a light neutral background.",
+        content: loaderData?.logoAlt,
       },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "PaceNotes" },
-      { name: "twitter:description", content: siteDescription },
+      { name: "twitter:description", content: loaderData?.description },
       { name: "twitter:image", content: "/opengraph.png" },
       {
         name: "twitter:image:alt",
-        content: "PaceNotes logo on a light neutral background.",
+        content: loaderData?.logoAlt,
       },
     ],
     links: [
@@ -50,10 +56,9 @@ export const Route = createRootRoute({
     ],
   }),
   notFoundComponent: () => (
-    <main className="not-found">
-      <strong>Page not found</strong>
-      <a href="/">Return to PaceNotes</a>
-    </main>
+    <Suspense fallback={null}>
+      <PageNotFound />
+    </Suspense>
   ),
   shellComponent: RootDocument,
 });
@@ -61,15 +66,17 @@ export const Route = createRootRoute({
 function RootDocument() {
   const config = Route.useLoaderData();
   return (
-    <html lang="en">
+    <html lang={config.language}>
       <head>
         <HeadContent />
         <meta name="pacenotes-google-maps-api-key" content={config.googleMapsApiKey} />
         <meta name="pacenotes-google-map-id" content={config.googleMapId} />
       </head>
       <body>
-        <Outlet />
-        <UpdatePrompt />
+        <UiLanguageContext value={config.language}>
+          <Outlet />
+          <UpdatePrompt />
+        </UiLanguageContext>
         <IconButtonTooltips />
         <Scripts />
       </body>
@@ -95,17 +102,8 @@ function UpdatePrompt() {
   }, []);
   if (!update) return null;
   return (
-    <div className="update-toast" role="status">
-      <div className="update-toast-copy">
-        <strong>Update available</strong>
-        <span>Reload to use the newest PaceNotes version.</span>
-      </div>
-      <button type="button" className="ghost-button" onClick={() => setUpdate(null)}>
-        Later
-      </button>
-      <button type="button" className="primary-button" onClick={update}>
-        Reload
-      </button>
-    </div>
+    <Suspense fallback={null}>
+      <UpdateNotice onDismiss={() => setUpdate(null)} onReload={update} />
+    </Suspense>
   );
 }

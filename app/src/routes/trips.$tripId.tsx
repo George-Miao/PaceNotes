@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { RouteCacheProvider } from "~/features/routing/context";
 import { useTripText } from "~/features/trip/language";
-import { requireTripMetadata, TripLoadError, TripNotFound } from "~/features/trip/route-state";
+import { requireTripMetadata } from "~/features/trip/require-trip";
+import { TripLoadError, TripNotFound } from "~/features/trip/route-state";
 import { getTripMetadata } from "~/features/trip/trip.functions";
 
 const Planner = lazy(() =>
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/trips/$tripId")({
     const alt = preview ? `${preview.title} | ${preview.description}` : "";
     return {
       meta: [
-        { title: `${preview?.title ?? "Trip"} - PaceNotes` },
+        { title: preview ? `${preview.title} - PaceNotes` : "PaceNotes" },
         { name: "robots", content: "noindex,nofollow,noarchive" },
         { name: "referrer", content: "no-referrer" },
         ...(preview

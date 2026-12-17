@@ -25,6 +25,22 @@ test("landing page is installable, accessible, and fits the viewport", async ({ 
   expect(results.violations).toEqual([]);
 });
 
+test("saved language applies to legal pages and missing links before and after hydration", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("pacenotes-ui-language", "zh-CN"));
+  await page.goto("/terms");
+  await expect(page.getByRole("heading", { name: "分享链接" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "返回首页" })).toBeVisible();
+  const response = await page.goto("/license");
+  expect(await response?.text()).toContain('<html lang="zh-CN"');
+  await expect(page.locator("article a")).toHaveText("阅读 AGPL-3.0 许可证全文");
+  await page.goto("/missing-page");
+  await expect(page.getByText("页面不存在")).toBeVisible();
+  await page.goto("/trips/missing-itinerary-0000");
+  await expect(page.getByText("找不到行程")).toBeVisible();
+});
+
 test("landing removes deleted trips from recent trips", async ({ page }) => {
   const validId = await createEmptyTrip();
   const deletedId = "deleted-recent-trip-1234";

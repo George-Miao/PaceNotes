@@ -70,6 +70,43 @@ export const ja: Messages = {
   sitePrivacy: "プライバシー",
   siteTerms: "利用規約",
   siteLicense: "ライセンス",
+  siteDescription:
+    "仲間と一緒に日程や行き先、ルートを決めて、旅のプランをリアルタイムで共有できます。",
+  siteLogoAlt: "明るい背景に描かれた PaceNotes のロゴ",
+  termsIntro: "PaceNotes は無保証で提供されるオープンソースソフトウェアです。",
+  termsLinks: "共有リンク",
+  termsSensitiveData: "個人情報や法令で取り扱いが制限されている情報は旅程に入力しないでください。",
+  termsServices: "外部サービス",
+  termsServicesDetail:
+    "地図、場所、写真、クチコミ、タイムゾーン、標準の経路情報は Google Maps Platform が提供します。Google Maps Platform の利用規約と Google のプライバシーポリシーも適用されます。運営者は、日本国内の対象となる公共交通経路の検索に MOTIS とオープンデータを利用できます。データのライセンスと出典表示の要件を守る責任は運営者にあります。",
+  termsWarranty: "免責事項",
+  termsCheckDetails:
+    "経路、時刻表、営業時間、予約、場所の情報は誤っていたり古くなっていたりすることがあります。重要な情報は提供元にご確認ください。",
+  termsSource:
+    "ソースコードのライセンスは AGPL-3.0-or-later です。改変版をネットワーク経由で提供する運営者は、対応するソースコードを提供する必要があります。",
+  licenseIntro:
+    "PaceNotes は GNU Affero 一般公衆ライセンス第 3 版以降に基づく自由ソフトウェアです。",
+  licenseRights:
+    "ライセンスの条件に従って PaceNotes を使用、研究、改変、共有できます。改変版をネットワークサービスとして運営する場合は、利用者が対応するソースコードを入手できるようにする必要があります。",
+  licenseFullText: "AGPL-3.0 ライセンスの全文を読む",
+  licenseWarranty: "PaceNotes は法令で認められる範囲で、いかなる保証もなく提供されます。",
+  pageNotFound: "ページが見つかりません",
+  tripNotFound: "旅行が見つかりません",
+  tripNotFoundDetail: "リンクが間違っているか、旅行が削除されました。",
+  tripLoadFailed: "旅行を読み込めませんでした",
+  tripLoadFailedDetail: "エラーが発生しました。もう一度お試しください。",
+  updateAvailable: "新しいバージョンがあります",
+  updateReloadDetail: "再読み込みすると最新版の PaceNotes を使えます。",
+  reload: "再読み込み",
+  newNote: "新しいメモ",
+  newTransport: "新しい移動",
+  dragInstructions:
+    "スペースキーで項目を選び、矢印キーで移動します。スペースキーで確定、Esc キーでキャンセルします。",
+  dragStart: "{list}の {position} 番目の項目を選択しました。",
+  dragPosition: "{list}の {position} 番目。",
+  dragOutside: "ここには移動できません。",
+  dragDropped: "{list}の {position} 番目に移動しました。",
+  dragCanceled: "移動をキャンセルしました。",
   webSignInTrip: "この旅行を開くにはログインしてください。",
   webEditors: "ログインした人は、旅行のリンクがあれば旅行を編集または削除できます。",
   webPublicItinerary: "旅程を公開",

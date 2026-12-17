@@ -1,5 +1,6 @@
 import { getRequest, setResponseHeader, setResponseStatus } from "@tanstack/react-start/server";
 import { authConfig } from "../auth/config.server";
+import { requestLanguage } from "./browser-language";
 import { createTripText } from "./language";
 
 export type WebAccess = "unconfigured" | "signed-in" | "anonymous";
@@ -18,7 +19,7 @@ export async function webAccess(): Promise<WebAccess> {
       !((origin === null || origin === "null") && headers.get("sec-fetch-site") === "same-origin")
     ) {
       setResponseStatus(403);
-      throw new Error(createTripText("en")("webSignIn"));
+      throw new Error(createTripText(requestLanguage(getRequest()))("webSignIn"));
     }
   }
   const { getSession } = await import("../auth/session.server");
@@ -28,6 +29,6 @@ export async function webAccess(): Promise<WebAccess> {
 export async function requireWebEditor(): Promise<void> {
   if ((await webAccess()) === "anonymous") {
     setResponseStatus(401);
-    throw new Error(createTripText("en")("webSignIn"));
+    throw new Error(createTripText(requestLanguage(getRequest()))("webSignIn"));
   }
 }

@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { requireTripMetadata, TripLoadError } from "./route-state";
+import { requireTripMetadata } from "./require-trip";
+import { TripLoadError } from "./route-state";
 
 describe("trip route loading", () => {
   it("classifies only an absent trip as not found", async () => {

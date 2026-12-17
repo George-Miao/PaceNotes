@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { type TripLanguage, tripLanguageSchema, tripLanguages } from "./model";
+import { UiLanguageContext } from "./ui-language";
 
 const uiLanguageKey = "pacenotes-ui-language";
+const devAccountLanguage = import.meta.env?.DEV
+  ? tripLanguageSchema.safeParse(import.meta.env.VITE_DEV_ACCOUNT_LANGUAGE).data
+  : undefined;
 
 function languageCookie(cookies: string): TripLanguage | undefined {
   const prefix = `${uiLanguageKey}=`;
@@ -38,6 +42,7 @@ function matchLanguage(tag: string): TripLanguage | undefined {
 export function requestLanguage(request: Request): TripLanguage {
   const saved = languageCookie(request.headers.get("cookie") ?? "");
   if (saved) return saved;
+  if (devAccountLanguage) return devAccountLanguage;
   let preferred: TripLanguage = "en";
   let best = 0;
   for (const part of (request.headers.get("accept-language") ?? "").split(",")) {
@@ -53,13 +58,18 @@ export function requestLanguage(request: Request): TripLanguage {
   return preferred;
 }
 
-export function preferredUiLanguage(): TripLanguage {
+export function preferredUiLanguage(signedIn = false): TripLanguage {
   const stored = localStorage.getItem(uiLanguageKey);
   const saved = stored && tripLanguageSchema.safeParse(stored).data;
   if (saved) {
     syncLanguageCookie(saved);
     return saved;
   }
+  if (typeof document !== "undefined") {
+    const cookie = languageCookie(document.cookie);
+    if (cookie) return cookie;
+  }
+  if (signedIn && devAccountLanguage) return devAccountLanguage;
   for (const requested of navigator.languages) {
     const supported = matchLanguage(requested);
     if (supported) return supported;
@@ -67,8 +77,8 @@ export function preferredUiLanguage(): TripLanguage {
   return "en";
 }
 
-export function usePreferredUiLanguage(): TripLanguage {
-  const [language, setLanguage] = useState<TripLanguage>("en");
-  useEffect(() => setLanguage(preferredUiLanguage()), []);
+export function usePreferredUiLanguage(signedIn = false): TripLanguage {
+  const [language, setLanguage] = useState(useContext(UiLanguageContext));
+  useEffect(() => setLanguage(preferredUiLanguage(signedIn)), [signedIn]);
   return language;
 }

@@ -72,6 +72,43 @@ export const es: Messages = {
   sitePrivacy: "Privacidad",
   siteTerms: "Condiciones",
   siteLicense: "Licencia",
+  siteDescription:
+    "Planifica un viaje en grupo, organiza lugares y rutas por día y consulta los cambios en tiempo real.",
+  siteLogoAlt: "Logotipo de PaceNotes sobre fondo claro",
+  termsIntro: "PaceNotes es software de código abierto y se ofrece sin garantía.",
+  termsLinks: "Enlaces compartidos",
+  termsSensitiveData: "No incluyas información privada ni datos sujetos a regulación en un viaje.",
+  termsServices: "Servicios externos",
+  termsServicesDetail:
+    "Google Maps Platform proporciona mapas, lugares, fotos, reseñas, zonas horarias y las rutas predeterminadas. También se aplican los términos de servicio de Google Maps Platform y la política de privacidad de Google. Los operadores pueden usar MOTIS y datos abiertos para ciertas rutas de transporte público en Japón. Deben cumplir las licencias de los datos y los requisitos de atribución.",
+  termsWarranty: "Sin garantía",
+  termsCheckDetails:
+    "Las rutas, los horarios, las horas de apertura, las reservas y la información de los lugares pueden ser incorrectos o estar desactualizados. Confirma los datos importantes con el proveedor.",
+  termsSource:
+    "El código fuente se distribuye bajo la licencia AGPL-3.0-or-later. Quien ofrezca una versión modificada en línea debe facilitar el código fuente correspondiente.",
+  licenseIntro:
+    "PaceNotes es software libre bajo la Licencia Pública General Affero de GNU, versión 3 o posterior.",
+  licenseRights:
+    "Puedes usar, estudiar, modificar y compartir PaceNotes según los términos de la licencia. Si ofreces una versión modificada como servicio en red, debes ofrecer a sus usuarios el código fuente correspondiente.",
+  licenseFullText: "Leer el texto completo de la licencia AGPL-3.0",
+  licenseWarranty: "PaceNotes se ofrece sin garantía en la medida en que lo permita la ley.",
+  pageNotFound: "Página no encontrada",
+  tripNotFound: "Viaje no encontrado",
+  tripNotFoundDetail: "El enlace es incorrecto o se ha eliminado el viaje.",
+  tripLoadFailed: "No se pudo cargar el viaje",
+  tripLoadFailedDetail: "Algo salió mal. Inténtalo de nuevo.",
+  updateAvailable: "Actualización disponible",
+  updateReloadDetail: "Recarga la página para usar la última versión de PaceNotes.",
+  reload: "Recargar",
+  newNote: "Nueva nota",
+  newTransport: "Nuevo traslado",
+  dragInstructions:
+    "Pulsa Espacio para seleccionar una entrada, usa las flechas para moverla y pulsa Espacio para soltarla o Esc para cancelar.",
+  dragStart: "Entrada seleccionada en {list}, posición {position}.",
+  dragPosition: "{list}, posición {position}.",
+  dragOutside: "No se puede soltar aquí.",
+  dragDropped: "Entrada movida a {list}, posición {position}.",
+  dragCanceled: "Movimiento cancelado.",
   webSignInTrip: "Inicia sesión para abrir este viaje.",
   webEditors:
     "Cualquier persona que haya iniciado sesión y tenga el enlace puede editar o eliminar el viaje.",

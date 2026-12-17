@@ -18,7 +18,7 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const access = Route.useLoaderData();
-  const language = usePreferredUiLanguage();
+  const language = usePreferredUiLanguage(access === "signed-in");
   const router = useRouter();
   useEffect(() => {
     if (access === "unconfigured") return;

@@ -6,8 +6,8 @@ import { googleLibraryLanguage } from "~/features/google/google";
 import { useTripTitle } from "~/features/google/use-trip-title";
 import { projectTrip } from "~/features/trip/alternatives";
 import { preferredUiLanguage } from "~/features/trip/browser-language";
-import { createTripText } from "~/features/trip/language";
-import { effectiveTripLanguage, type TripLanguage } from "~/features/trip/model";
+import { createTripText, useUiLanguage } from "~/features/trip/language";
+import { effectiveTripLanguage } from "~/features/trip/model";
 
 export function usePlannerSession(tripId: string, signedIn: boolean) {
   const {
@@ -45,13 +45,13 @@ export function usePlannerSession(tripId: string, signedIn: boolean) {
   useEffect(() => {
     if (hasSynced) setOpened(true);
   }, [hasSynced]);
-  const [uiLanguage, setUiLanguage] = useState<TripLanguage>("en");
+  const [uiLanguage, setUiLanguage] = useState(useUiLanguage());
   const tripLanguage = effectiveTripLanguage(uiLanguage, snapshot.tripLanguage);
   const title = useTripTitle(snapshot.title, snapshot.destination.placeId, tripLanguage);
 
   useEffect(() => {
-    setUiLanguage(preferredUiLanguage());
-  }, []);
+    setUiLanguage(preferredUiLanguage(signedIn));
+  }, [signedIn]);
 
   useEffect(() => {
     window.document.title = `${title} - PaceNotes`;

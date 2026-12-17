@@ -73,6 +73,44 @@ export const de: Messages = {
   sitePrivacy: "Datenschutz",
   siteTerms: "Nutzungsbedingungen",
   siteLicense: "Lizenz",
+  siteDescription:
+    "Eine Reise gemeinsam planen, Orte und Routen nach Tagen ordnen und Änderungen in Echtzeit sehen.",
+  siteLogoAlt: "PaceNotes-Logo auf hellem Hintergrund",
+  termsIntro: "PaceNotes ist quelloffene Software und wird ohne Gewähr bereitgestellt.",
+  termsLinks: "Geteilte Links",
+  termsSensitiveData:
+    "Tragen Sie keine privaten oder gesetzlich geschützten Daten in eine Reise ein.",
+  termsServices: "Externe Dienste",
+  termsServicesDetail:
+    "Google Maps Platform liefert Karten, Orte, Fotos, Rezensionen, Zeitzonen und die Standardrouten. Es gelten auch die Nutzungsbedingungen der Google Maps Platform und die Datenschutzerklärung von Google. Betreiber können für geeignete Verbindungen im öffentlichen Verkehr in Japan MOTIS und offene Daten nutzen. Sie müssen die jeweiligen Datenlizenzen und Vorgaben zur Quellenangabe einhalten.",
+  termsWarranty: "Keine Gewähr",
+  termsCheckDetails:
+    "Routen, Fahrpläne, Öffnungszeiten, Buchungen und Ortsangaben können falsch oder veraltet sein. Prüfen Sie wichtige Angaben direkt beim Anbieter.",
+  termsSource:
+    "Der Quellcode steht unter AGPL-3.0-or-later. Wer eine geänderte Version im Netz betreibt, muss den zugehörigen Quellcode bereitstellen.",
+  licenseIntro:
+    "PaceNotes ist freie Software unter der GNU Affero General Public License, Version 3 oder höher.",
+  licenseRights:
+    "Sie dürfen PaceNotes gemäß den Lizenzbedingungen nutzen, untersuchen, ändern und weitergeben. Wenn Sie eine geänderte Version als Netzwerkdienst betreiben, müssen Sie den Nutzern den zugehörigen Quellcode anbieten.",
+  licenseFullText: "Vollständigen Lizenztext der AGPL-3.0 lesen",
+  licenseWarranty: "PaceNotes wird ohne Gewähr bereitgestellt, soweit das Gesetz dies zulässt.",
+  pageNotFound: "Seite nicht gefunden",
+  tripNotFound: "Reise nicht gefunden",
+  tripNotFoundDetail: "Der Link ist falsch oder die Reise wurde gelöscht.",
+  tripLoadFailed: "Reise konnte nicht geladen werden",
+  tripLoadFailedDetail: "Etwas ist schiefgegangen. Bitte versuchen Sie es erneut.",
+  updateAvailable: "Update verfügbar",
+  updateReloadDetail: "Laden Sie die Seite neu, um die neueste Version von PaceNotes zu verwenden.",
+  reload: "Neu laden",
+  newNote: "Neue Notiz",
+  newTransport: "Neue Fahrt",
+  dragInstructions:
+    "Mit der Leertaste den Eintrag aufnehmen, mit den Pfeiltasten verschieben und mit der Leertaste ablegen. Mit Esc abbrechen.",
+  dragStart: "Eintrag aufgenommen: {list}, Position {position}.",
+  dragPosition: "{list}, Position {position}.",
+  dragOutside: "Hier kann der Eintrag nicht abgelegt werden.",
+  dragDropped: "Eintrag verschoben: {list}, Position {position}.",
+  dragCanceled: "Verschieben abgebrochen.",
   webSignInTrip: "Melde dich an, um diese Reise zu öffnen.",
   webEditors: "Wer angemeldet ist und den Link hat, kann die Reise bearbeiten oder löschen.",
   webPublicItinerary: "Öffentlicher Reiseplan",

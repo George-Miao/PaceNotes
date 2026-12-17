@@ -1,23 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { StaticPage } from "~/components/pages/StaticPage";
+import { usePreferredUiLanguage } from "~/features/trip/browser-language";
+import { createTripText, UiLanguageProvider } from "~/features/trip/language";
 
 export const Route = createFileRoute("/license")({ component: License });
 
 function License() {
+  const language = usePreferredUiLanguage();
+  const text = createTripText(language);
   return (
-    <StaticPage
-      title="License"
-      intro="PaceNotes is free software under the GNU Affero General Public License, version 3 or any later version."
-    >
-      <p>
-        You may use, study, change, and share PaceNotes under the license terms. If you run a
-        modified version as a network service, you must offer its corresponding source to the users
-        of that service.
-      </p>
-      <p>
-        <a href="/LICENSE">Read the full AGPL-3.0 license text</a>
-      </p>
-      <p>PaceNotes is supplied without warranty, to the extent permitted by law.</p>
-    </StaticPage>
+    <UiLanguageProvider language={language}>
+      <StaticPage title={text("siteLicense")} intro={text("licenseIntro")}>
+        <p>{text("licenseRights")}</p>
+        <p>
+          <a href="/LICENSE">{text("licenseFullText")}</a>
+        </p>
+        <p>{text("licenseWarranty")}</p>
+      </StaticPage>
+    </UiLanguageProvider>
   );
 }

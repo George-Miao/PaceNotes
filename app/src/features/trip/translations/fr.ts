@@ -73,6 +73,43 @@ export const fr: Messages = {
   sitePrivacy: "Confidentialité",
   siteTerms: "Conditions",
   siteLicense: "Licence",
+  siteDescription:
+    "Planifiez un voyage à plusieurs, organisez les lieux et les trajets par jour et suivez les modifications en direct.",
+  siteLogoAlt: "Logo PaceNotes sur fond clair",
+  termsIntro: "PaceNotes est un logiciel libre fourni sans garantie.",
+  termsLinks: "Liens partagés",
+  termsSensitiveData: "Ne saisissez pas de données privées ou réglementées dans un voyage.",
+  termsServices: "Services externes",
+  termsServicesDetail:
+    "Google Maps Platform fournit les cartes, les lieux, les photos, les avis, les fuseaux horaires et les itinéraires par défaut. Les conditions d’utilisation de Google Maps Platform et les règles de confidentialité de Google s’appliquent aussi. Les exploitants peuvent utiliser MOTIS et des données ouvertes pour certains trajets en transports en commun au Japon. Ils doivent respecter les licences des données et les obligations d’attribution.",
+  termsWarranty: "Absence de garantie",
+  termsCheckDetails:
+    "Les itinéraires, horaires, heures d’ouverture, réservations et informations sur les lieux peuvent être inexacts ou obsolètes. Vérifiez les informations essentielles auprès de la source.",
+  termsSource:
+    "Le code source est sous licence AGPL-3.0-or-later. Toute personne qui propose une version modifiée en ligne doit fournir le code source correspondant.",
+  licenseIntro:
+    "PaceNotes est un logiciel libre distribué sous la licence publique générale GNU Affero, version 3 ou ultérieure.",
+  licenseRights:
+    "Vous pouvez utiliser, étudier, modifier et partager PaceNotes selon les conditions de la licence. Si vous proposez une version modifiée en tant que service en réseau, vous devez permettre aux utilisateurs de ce service d’obtenir le code source correspondant.",
+  licenseFullText: "Lire le texte intégral de la licence AGPL-3.0",
+  licenseWarranty: "PaceNotes est fourni sans garantie dans les limites prévues par la loi.",
+  pageNotFound: "Page introuvable",
+  tripNotFound: "Voyage introuvable",
+  tripNotFoundDetail: "Le lien est incorrect ou le voyage a été supprimé.",
+  tripLoadFailed: "Impossible de charger le voyage",
+  tripLoadFailedDetail: "Une erreur est survenue. Veuillez réessayer.",
+  updateAvailable: "Mise à jour disponible",
+  updateReloadDetail: "Rechargez la page pour utiliser la dernière version de PaceNotes.",
+  reload: "Recharger",
+  newNote: "Nouvelle note",
+  newTransport: "Nouveau trajet",
+  dragInstructions:
+    "Appuyez sur Espace pour saisir une entrée. Déplacez-la avec les flèches, puis appuyez sur Espace pour la déposer ou sur Échap pour annuler.",
+  dragStart: "Entrée saisie dans {list}, position {position}.",
+  dragPosition: "{list}, position {position}.",
+  dragOutside: "Dépôt impossible ici.",
+  dragDropped: "Entrée déplacée dans {list}, position {position}.",
+  dragCanceled: "Déplacement annulé.",
   webSignInTrip: "Connectez-vous pour ouvrir ce voyage.",
   webEditors: "Toute personne connectée disposant du lien peut modifier ou supprimer le voyage.",
   webPublicItinerary: "Itinéraire public",

@@ -25,7 +25,9 @@ export function GooglePlacePicker({
   const hostRef = useRef<HTMLDivElement>(null);
   const language = useTripLanguage();
   const text = useTripText();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<"couldNotLoadGooglePlace" | "googlePlacesUnavailable" | null>(
+    null,
+  );
   const selectPlace = useEffectEvent(onSelect);
 
   useEffect(() => {
@@ -52,8 +54,8 @@ export function GooglePlacePicker({
             if (disposed) return;
             selectPlace(selection);
             setError(null);
-          } catch (cause) {
-            setError(cause instanceof Error ? cause.message : text("couldNotLoadGooglePlace"));
+          } catch {
+            if (!disposed) setError("couldNotLoadGooglePlace");
           }
         };
         element.addEventListener("gmp-select", handleSelect);
@@ -61,10 +63,8 @@ export function GooglePlacePicker({
         if (autoFocus) {
           focusFrame = window.requestAnimationFrame(() => element?.focus({ preventScroll: true }));
         }
-      } catch (cause) {
-        if (!disposed) {
-          setError(cause instanceof Error ? cause.message : text("googlePlacesUnavailable"));
-        }
+      } catch {
+        if (!disposed) setError("googlePlacesUnavailable");
       }
     };
     void setup();
@@ -73,13 +73,13 @@ export function GooglePlacePicker({
       if (focusFrame !== undefined) window.cancelAnimationFrame(focusFrame);
       element?.remove();
     };
-  }, [autoFocus, bias, includedPrimaryTypes, label, language, text]);
+  }, [autoFocus, bias, includedPrimaryTypes, label, language]);
 
   return (
     <section className="place-picker" aria-label={label}>
       <span className="field-label">{label}</span>
       <div ref={hostRef} />
-      {error ? <p className="field-error">{error}</p> : null}
+      {error ? <p className="field-error">{text(error)}</p> : null}
     </section>
   );
 }

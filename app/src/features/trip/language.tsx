@@ -8,6 +8,7 @@ import { it } from "./translations/it";
 import { ja } from "./translations/ja";
 import { zhCN } from "./translations/zh-CN";
 import { zhTW } from "./translations/zh-TW";
+import { UiLanguageContext } from "./ui-language";
 
 type TripTextKey = keyof typeof en;
 export type TripText = (key: TripTextKey, values?: Record<string, string | number>) => string;
@@ -23,8 +24,7 @@ const translations: Record<TripLanguage, typeof en> = {
   "zh-TW": zhTW,
 };
 
-const UiLanguageContext = createContext<TripLanguage>("en");
-const TripLanguageContext = createContext<TripLanguage>("en");
+const TripLanguageContext = createContext<TripLanguage | null>(null);
 
 export function UiLanguageProvider({
   language,
@@ -58,7 +58,8 @@ export function useUiLanguage(): TripLanguage {
 }
 
 export function useTripLanguage(): TripLanguage {
-  return useContext(TripLanguageContext);
+  const uiLanguage = useUiLanguage();
+  return useContext(TripLanguageContext) ?? uiLanguage;
 }
 
 export function useTripText(): TripText {
