@@ -32,7 +32,7 @@
           };
           app = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
             pname = "pacenotes";
-            version = "0.11.1";
+            version = "0.11.2";
             src = lib.cleanSourceWith {
               src = ./app;
               filter =
