@@ -63,7 +63,8 @@ export function buildScheduleWarnings(
       item.type === "lodging" && item.lodging && item.lodging.startDate < item.lodging.endDate;
     if (item.timeChoice && !stay) {
       if (item.startTime < lastTime) flushRepeated();
-      (repeated ??= []).push(interval);
+      repeated ??= [];
+      repeated.push(interval);
       lastTime = item.startTime;
     } else {
       flushRepeated();
