@@ -101,7 +101,10 @@ jobs:
           curl --fail --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/health/ready
       - name: Run browser checks
         working-directory: app
-        run: pnpm test:e2e
+        run: pnpm test:e2e --grep-invert 'large-trip\.spec\.ts'
+      - name: Measure large-trip interactions without competing browser workers
+        working-directory: app
+        run: pnpm test:e2e tests/large-trip.spec.ts --workers=1
       - name: Check mobile performance
         working-directory: app
         run: pnpm test:performance

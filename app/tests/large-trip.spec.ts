@@ -2,6 +2,9 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./support/fixtures";
 import { joinTripAs } from "./support/planner";
 
+// Recording screenshots and DOM snapshots competes with the frames we measure.
+test.use({ trace: "off" });
+
 async function waitForRoutes(page: Page) {
   await expect
     .poll(() =>
@@ -84,22 +87,28 @@ test("opening an entry on a 500-place trip paints the inline editor promptly", a
   const entry = page.locator(".entry-select").first();
   await entry.hover();
   const editor = page.locator(".item-editor");
+  const budgetMs = 100;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const elapsed = await entry.evaluate(async (button: HTMLButtonElement) => {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const elapsed = await entry.evaluate(async (button: HTMLButtonElement, budget) => {
+      const frame = () => new Promise<number>(requestAnimationFrame);
+      const unit = button.closest(".itinerary-unit");
+      await frame();
       const start = performance.now();
       button.click();
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      );
-      const panel = button.closest(".itinerary-unit")?.querySelector(".item-editor");
-      if (!panel?.getBoundingClientRect().height) throw new Error("Editor did not expand");
-      return {
-        ms: performance.now() - start,
-        loading: !!panel.querySelector('[aria-busy="true"]'),
-      };
-    });
-    expect(elapsed.ms).toBeLessThanOrEqual(100);
+      // The grid transition starts at zero height, not a fixed number of frames before expansion.
+      do {
+        await frame();
+        const panel = unit?.querySelector(".item-editor");
+        if (panel?.getBoundingClientRect().height) {
+          return {
+            ms: performance.now() - start,
+            loading: !!panel.querySelector('[aria-busy="true"]'),
+          };
+        }
+      } while (performance.now() - start < budget);
+      throw new Error(`Editor did not expand within ${budget} ms`);
+    }, budgetMs);
+    expect(elapsed.ms).toBeLessThanOrEqual(budgetMs);
     if (attempt > 0) expect(elapsed.loading).toBe(false);
     const close = editor.getByRole("button", { name: "Close editor" });
     await expect(close).toBeFocused();
