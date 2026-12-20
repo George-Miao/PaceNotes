@@ -54,9 +54,10 @@ Load the matching doc before changing its area:
 
 ## UI, accessibility, and i18n
 
+- Use only PaceNotes design system components for UI changes. If a component is missing or needs to change, add or update it in the design system and Storybook before using it in a view. In the final response, name each component added or changed and summarize the corresponding Storybook updates.
 - Use Base UI (`@base-ui/react`) for interactive React menus, selects, and dialogs, reusing shared controls styled with project CSS. Use native HTML on account and consent pages, submit key changes with `fetch`, and keep consent pages script-free.
 - Use CSS modules for new isolated surfaces; reserve global CSS for shared tokens, shared controls, and the approved layout.
-- Maintain the visual language: small radii, crisp borders, dense neutral surfaces, quiet blue accents, and white text on primary blue controls.
+- Maintain the visual language: small radii, crisp borders, dense neutral surfaces, and quiet blue accents. Follow the design system for button colors and states.
 - Separate form subsections and fieldsets with spacing and a plain label or legend; place borders on controls and the outer dialog rather than around subsections.
 - Follow system light and dark modes while preserving WCAG 2.2 AA contrast and visible keyboard focus.
 - Keep the desktop resizable itinerary/map split, the mobile draggable bottom sheet, and Map, List, and Split modes.
