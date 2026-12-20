@@ -7,6 +7,8 @@ import type { MapStop, MapTransport, RouteLeg } from "~/features/routing/route-l
 import { type ComparisonLine, legPath, type MapLine } from "./route-lines";
 import type { MapRuntime } from "./TripMap";
 
+const routeOpacity = 0.82;
+
 export type MapComparison = {
   lines: ComparisonLine[];
   hidden: ReadonlySet<number>;
@@ -44,7 +46,7 @@ export function useMapLines(runtime: MapRuntime | null, routes: ReadonlyMap<stri
             map,
             path: route.path,
             strokeColor: route.color,
-            strokeOpacity: route.dashed ? 0 : 0.82,
+            strokeOpacity: route.dashed ? 0 : routeOpacity,
             strokeWeight: 4,
             ...(route.dashed ? { icons: dashedLineIcons(route.color) } : {}),
           }),
@@ -179,7 +181,7 @@ function lineOptions({ color, dashed, geodesic, emphasis }: MapLine): google.map
   const current = emphasis === "current";
   const muted = emphasis === "muted";
   const highlighted = emphasis === "highlighted";
-  const opacity = emphasis === "other" ? 0.78 : 1;
+  const opacity = emphasis === "other" ? routeOpacity : 1;
   const weight = highlighted ? 5 : current ? 4 : 3;
   return {
     geodesic,

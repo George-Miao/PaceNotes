@@ -1,0 +1,352 @@
+@import "./palette.css";
+
+:root {
+  color-scheme: light dark;
+
+  /* Colors */
+  --color-text: light-dark(
+    var(--palette-slate-860),
+    var(--palette-slate-25)
+  ); /* Body copy, titles and form values. */
+  --color-text-subtle: light-dark(
+    var(--palette-slate-550),
+    var(--palette-slate-155)
+  ); /* Secondary labels, descriptions and transport legs. */
+  --color-text-subtlest: light-dark(
+    var(--palette-slate-500),
+    var(--palette-slate-200)
+  ); /* Low emphasis metadata and disabled controls. */
+  --color-text-inverse: var(--palette-neutral-0); /* Text and glyphs on saturated actions. */
+  --color-icon: light-dark(
+    var(--palette-slate-900),
+    var(--palette-neutral-0)
+  ); /* Standalone icon actions. */
+  --color-brand: light-dark(
+    var(--palette-blue-500),
+    var(--palette-blue-200)
+  ); /* Selected indicators, progress and illustration accents. */
+  --color-link: light-dark(
+    var(--palette-blue-650),
+    var(--palette-blue-205)
+  ); /* Links and selected text on neutral surfaces. */
+  --color-action: var(
+    --palette-blue-600
+  ); /* Saturated selection indicators and native input accents. */
+  --color-action-hovered: var(--palette-blue-675); /* Strong accent on native filter controls. */
+  --color-selected: light-dark(
+    var(--palette-blue-50),
+    var(--palette-blue-750)
+  ); /* Primary buttons, selected rows, badges and informational notices. */
+  --color-danger: light-dark(
+    var(--palette-rose-650),
+    var(--palette-rose-300)
+  ); /* Errors and destructive action labels. */
+  --color-danger-hovered: light-dark(
+    var(--palette-rose-100),
+    var(--palette-rose-850)
+  ); /* Hovered destructive buttons. */
+  --color-danger-subtle: light-dark(
+    var(--palette-rose-50),
+    var(--palette-rose-875)
+  ); /* Destructive row hover and invalid field fills. */
+  --color-warning: light-dark(
+    var(--palette-amber-675),
+    var(--palette-amber-250)
+  ); /* Nonblocking cautions and outdated data. */
+  --color-warning-subtle: light-dark(
+    var(--palette-amber-50),
+    var(--palette-amber-850)
+  ); /* Warning badges and messages. */
+  --color-success: light-dark(
+    var(--palette-green-675),
+    var(--palette-green-300)
+  ); /* Confirmations, connected and saved states. */
+  --color-success-subtle: light-dark(
+    var(--palette-green-50),
+    var(--palette-green-850)
+  ); /* Success badge backgrounds. */
+  --color-decoration: color-mix(
+    in srgb,
+    var(--palette-blue-550) 5%,
+    transparent
+  ); /* Decorative landing page grid, never functional content. */
+  --color-photo-caption: color-mix(
+    in srgb,
+    var(--palette-neutral-0) 85%,
+    transparent
+  ); /* Secondary metadata over imagery. */
+  --color-rating-high: light-dark(
+    var(--palette-red-600),
+    var(--palette-red-250)
+  ); /* Highest restaurant verdict label. */
+  --color-rating-good: light-dark(
+    var(--palette-green-650),
+    var(--palette-green-250)
+  ); /* Positive restaurant verdict label. */
+  --color-rating-mid: light-dark(
+    var(--palette-amber-650),
+    var(--palette-amber-200)
+  ); /* Mixed restaurant verdict label. */
+  --color-rating-low: light-dark(
+    var(--palette-brown-650),
+    var(--palette-brown-200)
+  ); /* Lowest restaurant verdict label. */
+  --color-pin-neutral: var(--palette-brown-400); /* Unrated map pin. */
+  --color-pin-high: var(--palette-red-500); /* Map counterpart of the highest verdict. */
+  --color-pin-good: var(--palette-green-500); /* Map counterpart of a positive verdict. */
+  --color-pin-mid: var(--palette-amber-450); /* Map counterpart of a mixed verdict. */
+  --color-pin-low: var(--palette-brown-650); /* Map counterpart of the lowest verdict. */
+  --color-stay-stripe: color-mix(
+    in srgb,
+    var(--color-border-strong) 45%,
+    transparent
+  ); /* Hatching over reserved lodging time. */
+  --color-stay-stripe-conflict: color-mix(
+    in srgb,
+    var(--color-danger) 45%,
+    transparent
+  ); /* Hatching where lodging overlaps a scheduled item. */
+
+  /* Surfaces */
+  --surface-canvas: light-dark(
+    var(--palette-slate-30),
+    var(--palette-slate-850)
+  ); /* Page background behind content. */
+  --surface: light-dark(
+    var(--palette-slate-10),
+    var(--palette-slate-800)
+  ); /* Panels and flat cards. */
+  --surface-raised: light-dark(
+    var(--palette-neutral-0),
+    var(--palette-slate-750)
+  ); /* Menus, editable controls and elevated cards. */
+  --surface-sunken: light-dark(
+    var(--palette-slate-35),
+    var(--palette-slate-825)
+  ); /* Recessed regions and neutral interaction fills. */
+  --surface-hovered: light-dark(
+    var(--palette-slate-50),
+    var(--palette-slate-700)
+  ); /* Pointer or keyboard highlight in a list. */
+  --surface-warning-overlay: color-mix(
+    in srgb,
+    var(--color-warning) 9%,
+    transparent
+  ); /* Translucent warning badges over varied backgrounds. */
+  --surface-selection-overlay: color-mix(
+    in srgb,
+    var(--color-link) 12%,
+    transparent
+  ); /* Keep items visible beneath a drag selection. */
+  --surface-drop-target: color-mix(
+    in srgb,
+    var(--color-brand) 20%,
+    var(--surface-raised)
+  ); /* Preview the destination of a dragged item. */
+  --surface-stay: color-mix(
+    in srgb,
+    var(--surface) 90%,
+    var(--color-border)
+  ); /* Reserved lodging time below the stripe pattern. */
+  --surface-stay-conflict: color-mix(
+    in srgb,
+    var(--color-danger) 12%,
+    var(--surface)
+  ); /* Reserved lodging time with a scheduling conflict. */
+  --surface-rating: color-mix(
+    in srgb,
+    currentcolor 9%,
+    var(--surface-raised)
+  ); /* Tint a rating badge with its own text color. */
+  --surface-inverse: var(--palette-slate-875); /* Time callouts on top of dense calendar tracks. */
+  --surface-scrim: color-mix(
+    in srgb,
+    var(--palette-slate-950) 54%,
+    transparent
+  ); /* Dim the workspace behind a modal. */
+  --surface-scrim-nested: color-mix(
+    in srgb,
+    var(--palette-slate-950) 30%,
+    transparent
+  ); /* Dim a parent modal below a second dialog. */
+
+  /* Typography */
+  --font-family:
+    Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; /* Default UI typeface and platform fallbacks. */
+  --font-size-micro: 0.625rem; /* Compact time ticks and chart annotations only. */
+  --font-size-caption: 0.6875rem; /* Field labels, tooltips and short metadata. */
+  --font-size-label: 0.75rem; /* Buttons, inline messages and status hints. */
+  --font-size-small: 0.8125rem; /* Dense rows and supporting text. */
+  --font-size-body: 0.875rem; /* Reading and editing inside the planner. */
+  --font-size-subheading: 0.9375rem; /* Group headings within panels. */
+  --font-size-heading: 1rem; /* Section titles and touch input text. */
+  --font-size-title: 1.25rem; /* Dialog and workspace headings. */
+  --font-size-page: 1.7rem; /* Standalone page title. */
+  --font-size-display: clamp(3.25rem, 6vw, 5.75rem); /* Landing title on wide screens. */
+  --font-size-display-compact: clamp(2.7rem, 14vw, 4.5rem); /* Landing title on phones. */
+  --font-size-feature: clamp(2.5rem, 7vw, 5rem); /* Large feature or status headings. */
+  --font-weight-regular: 400; /* Running text and entered values. */
+  --font-weight-medium: 500; /* Secondary controls and annotations. */
+  --font-weight-semibold: 600; /* Metadata and navigation with extra emphasis. */
+  --font-weight-label: 680; /* Compact interactive labels and field names. */
+  --font-weight-bold: 700; /* Section headings and selected values. */
+  --font-weight-heavy: 800; /* Short display titles and eyebrows. */
+  --font-leading-single: 1; /* Single-line controls with explicit vertical sizing. */
+  --font-leading-title: 1.2; /* Large headings and summary metrics. */
+  --font-leading-compact: 1.35; /* Dense row labels that may wrap. */
+  --font-leading-body: 1.45; /* Default line height for UI copy. */
+  --font-leading-prose: 1.5; /* Notes, form descriptions and legal copy. */
+  --font-leading-reading: 1.65; /* Long-form paragraphs and Markdown. */
+  --font-leading-display: 0.92; /* Large display titles only. */
+  --font-tracking-display: -0.065em; /* Tighten oversized landing headings. */
+  --font-tracking-title: -0.04em; /* Tighten short page titles. */
+  --font-relative-tick: 0.625em; /* Calendar tick that scales with the grid. */
+  --font-relative-caption: 0.6875em; /* Time callouts relative to the track scale. */
+  --font-relative-label: 0.75em; /* Calendar metadata relative to the grid. */
+  --font-relative-small: 0.8em; /* Supporting labels relative to the container text. */
+  --font-relative-subheading: 0.9375em; /* Larger time annotations within a scaled track. */
+  --font-tracking-eyebrow: 0.08em; /* Uppercase section labels. */
+
+  /* Spacing */
+  --space-half: 0.125rem; /* Tight icon and text adjustments. */
+  --space-1: 0.25rem; /* Label to field, tightly related details. */
+  --space-1-half: 0.375rem; /* Inline icon and label pairs. */
+  --space-2: 0.5rem; /* Sibling controls and dense card padding. */
+  --space-inset: 0.625rem; /* Horizontal inset of field content. */
+  --space-3: 0.75rem; /* Form rows and planner panel gutters. */
+  --space-4: 1rem; /* Independent form groups and page margins. */
+  --space-dialog: 1.25rem; /* Inset around dialog content. */
+  --space-5: 1.5rem; /* Section separation in roomy layouts. */
+  --space-6: 2rem; /* Outer page and hero spacing. */
+
+  /* Sizing */
+  --size-icon-small: 0.75rem; /* Inline indicators in compact rows. */
+  --size-icon: 1rem; /* Standard action glyphs. */
+  --size-icon-large: 1.25rem; /* Prominent symbols and drag affordances. */
+  --size-avatar: 1.5rem; /* Compact avatars and identity markers. */
+  --size-control-small: 1.75rem; /* Compact toolbar buttons. */
+  --size-control: 2rem; /* Standard buttons and action rows. */
+  --size-field: 2.25rem; /* Text fields and selectable rows. */
+  --size-field-editor: 2.375rem; /* Date, time and duration controls. */
+  --size-touch: 2.75rem; /* Large primary buttons and touch targets. */
+  --size-dialog: 32rem; /* Normal modal width before viewport clamping. */
+  --size-dialog-wide: 44rem; /* Data-heavy dialogs on large screens. */
+
+  /* Borders */
+  --color-border: light-dark(
+    var(--palette-slate-150),
+    var(--palette-slate-575)
+  ); /* Separators, card edges and control outlines. */
+  --color-border-strong: light-dark(
+    var(--palette-slate-250),
+    var(--palette-slate-400)
+  ); /* Raised surfaces and hovered fields. */
+  --color-border-inverse: var(--palette-slate-975); /* Edge of inverse calendar callouts. */
+  --color-border-focused: var(--color-brand); /* Keyboard focus, independent from selection. */
+  --color-border-swatch: color-mix(
+    in srgb,
+    var(--color-text) 35%,
+    transparent
+  ); /* Outline narrow color samples in a legend. */
+  --color-border-swatch-subtle: color-mix(
+    in srgb,
+    var(--color-text) 18%,
+    transparent
+  ); /* Inset edge on small day markers. */
+  --border-width: 1px; /* Standard borders and separators. */
+  --border-width-focused: 2px; /* Focus outline thickness and offset. */
+  --border-width-selected: 2px; /* Active tabs and selected item indicators. */
+  --border-default: var(--border-width) solid var(--color-border); /* Shared field and card boundary. */
+  --border-strong: var(--border-width) solid var(--color-border-strong); /* Popovers and raised panels. */
+  --border-warning: var(--border-width) solid
+    color-mix(in srgb, var(--color-warning) 38%, transparent); /* Outline translucent warning badges. */
+  --border-rating: var(--border-width) solid
+    color-mix(in srgb, currentcolor 24%, var(--surface-raised)); /* Outline a rating badge using its text color. */
+  --border-focus: var(--border-width-focused) solid var(--color-border-focused); /* Visible ring for keyboard navigation. */
+
+  /* Radius */
+  --radius-xs: 0.125rem; /* Tiny swatches and inline accents. */
+  --radius-s: 0.25rem; /* Controls, cards and menus. */
+  --radius-m: 0.375rem; /* Buttons, navigation tiles, larger panels and media. */
+  --radius-l: 0.625rem; /* Outer frames and sheet corners. */
+  --radius-pill: 999px; /* Capsules that grow with their labels. */
+  --radius-circle: 50%; /* Circular markers and avatars. */
+
+  /* Elevation */
+  --elevation-card: 0 1px 2px
+    light-dark(
+      color-mix(in srgb, var(--palette-slate-925) 8%, transparent),
+      color-mix(in srgb, var(--palette-neutral-1000) 22%, transparent)
+    ); /* Low lift above an adjacent surface. */
+  --elevation-overlay: 0 10px 30px
+    light-dark(
+      color-mix(in srgb, var(--palette-slate-925) 10%, transparent),
+      color-mix(in srgb, var(--palette-neutral-1000) 30%, transparent)
+    ); /* Menus, dialogs and drag previews. */
+  --elevation-pin: 0 1px 3px color-mix(in srgb, var(--palette-slate-925) 30%, transparent); /* Separate map markers from map tiles. */
+  --elevation-floating: 0 4px 20px color-mix(in srgb, var(--palette-slate-925) 20%, transparent); /* Free-floating tools. */
+  --elevation-sheet: 0 -6px 24px color-mix(in srgb, var(--palette-slate-925) 15%, transparent); /* Mobile sheet above the map. */
+  --elevation-feature: 0 24px 60px color-mix(in srgb, var(--palette-slate-925) 18%, transparent); /* Featured preview on the landing page. */
+  --elevation-inset: inset 0 0 0 1px
+    color-mix(in srgb, var(--palette-neutral-1000) 12%, transparent); /* Contain light imagery on white backgrounds. */
+  --elevation-caption: 0 1px 3px color-mix(in srgb, var(--palette-neutral-1000) 90%, transparent); /* Text shadow for photo attribution. */
+
+  /* Motion */
+  --motion-duration-tooltip: 80ms; /* Brief tooltip reveal. */
+  --motion-duration-fast: 100ms; /* Closing dialogs and temporary labels. */
+  --motion-duration-control: 140ms; /* Feedback on interactive controls. */
+  --motion-duration-panel: 180ms; /* Expand editors and details drawers. */
+  --motion-duration-reorder: 200ms; /* Move a leg following a reorder. */
+  --motion-duration-spin: 700ms; /* Indeterminate progress rotation. */
+  --motion-duration-pulse: 1s; /* Pending route placeholder. */
+  --motion-duration-shimmer: 1.25s; /* Loading skeleton cycle. */
+  --motion-ease-enter: ease-out; /* Decelerate arriving controls. */
+  --motion-ease-panel: ease; /* Expand or collapse panels and contextual hints. */
+  --motion-ease-cycle: ease-in-out; /* Repeating loading indicators. */
+  --motion-ease-exit: ease-in; /* Accelerate dismissing overlays. */
+  --motion-ease-reorder: cubic-bezier(0.2, 0, 0, 1); /* Settle elements into their new order. */
+  --motion-interactive: var(--motion-duration-control) var(--motion-ease-enter); /* Default transition, never animate all properties. */
+
+  /* Opacity */
+  --opacity-muted: 0.6; /* Unavailable actions, drop targets and the low point of a loading pulse. */
+  --opacity-faint: 0.2; /* Mark the original position of an item while dragging it. */
+
+  /* Financial data */
+  --finance-credit: var(--color-success); /* Positive net balance, shown without a minus sign. */
+  --finance-debit: var(--color-danger); /* Negative net balance, paired with a minus sign. */
+  --finance-settled: var(--color-text); /* Zero balance or a completed payment. */
+  --finance-converted: var(
+    --color-text-subtle
+  ); /* Converted equivalent beneath the original amount. */
+  --finance-pending: var(--color-warning); /* Amount awaiting exchange-rate refresh. */
+  --finance-comparison: var(--color-link); /* Category bar relative to the largest amount. */
+  --finance-track: var(--color-border); /* Neutral baseline for comparing spending categories. */
+  --finance-bar-height: var(--space-1); /* Compact bar below each labeled category total. */
+  --finance-hidden: var(
+    --color-text-subtle
+  ); /* Masked amounts. Never rely on CSS to conceal the underlying value. */
+  --finance-numerals: tabular-nums; /* Align changing digits in amounts, splits and balance columns. */
+  --finance-total-size: var(
+    --font-size-title
+  ); /* Emphasize net balances above individual expenses. */
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-tooltip: 0ms;
+    --motion-duration-fast: 0ms;
+    --motion-duration-control: 0ms;
+    --motion-duration-panel: 0ms;
+    --motion-duration-reorder: 0ms;
+    --motion-duration-spin: 0ms;
+    --motion-duration-pulse: 0ms;
+    --motion-duration-shimmer: 0ms;
+  }
+}

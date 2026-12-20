@@ -1,6 +1,6 @@
 .thumbnail,
 .cover {
-  background: var(--muted-surface);
+  background: var(--surface-sunken);
   object-fit: cover;
   pointer-events: none;
   user-select: none;
@@ -39,22 +39,22 @@
   position: absolute;
   top: var(--space-2);
   right: var(--space-2);
-  border-color: var(--border);
-  background: var(--raised);
-  box-shadow: var(--shadow);
+  border-color: var(--color-border);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-card);
 }
 
 .edit:hover:not(:disabled) {
-  background: var(--muted-surface);
+  background: var(--surface-hovered);
 }
 
 .add {
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 
 .add:hover:enabled {
-  border-color: transparent;
-  background: var(--muted-surface);
+  color: var(--color-text);
+  background: var(--surface-hovered);
 }
 
 .credit {
@@ -66,11 +66,11 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-1) var(--space-2);
-  color: rgb(255 255 255 / 85%);
-  font-size: 0.75rem;
-  line-height: 1.35;
+  color: var(--color-photo-caption);
+  font-size: var(--font-size-label);
+  line-height: var(--font-leading-compact);
   text-align: right;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 90%);
+  text-shadow: var(--elevation-caption);
   overflow-wrap: anywhere;
   pointer-events: none;
 }
@@ -81,7 +81,7 @@
 }
 
 .credit a:is(:hover, :focus-visible) {
-  color: white;
+  color: var(--color-text-inverse);
 }
 
 .cover:not([data-photo-loaded]) + .credit {
@@ -96,7 +96,7 @@
 
   [data-photo-loaded],
   [data-photo-loaded] + .credit {
-    animation: reveal var(--transition);
+    animation: reveal var(--motion-interactive);
   }
 }
 

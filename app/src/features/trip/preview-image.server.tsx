@@ -3,6 +3,7 @@ import calendarIcon from "@iconify-icons/lucide/calendar";
 import { renderToStaticMarkup } from "react-dom/server";
 import logo from "../../../public/logo.svg?raw";
 import artwork from "../../../public/opengraph.svg?raw";
+import { blue540, slate600, slate625, slate855 } from "../../styles/palette";
 import { type MapPlan, previewMapSize } from "../google/preview-plan.server";
 import type { TripPreview } from "./preview.server";
 
@@ -12,7 +13,7 @@ function svgImage(svg: string) {
 
 const wordmark = svgImage(logo);
 const calendar = svgImage(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" color="#1389bd">${calendarIcon.body}</svg>`,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" color="${blue540}">${calendarIcon.body}</svg>`,
 );
 const splitAt = 1200 - previewMapSize.width;
 const margin = 52;
@@ -109,7 +110,7 @@ function Title({ title, language, split }: { title: string; language: string; sp
       fontWeight="700"
       fontSize={size}
       letterSpacing={size * -0.012}
-      fill="#102b3d"
+      fill={slate855}
     >
       {lines.map((line, index) => {
         const y = baseline + spacing * index;
@@ -130,7 +131,7 @@ export function renderTripImage({ language, period, duration, title, summary }: 
       xmlnsXlink="http://www.w3.org/1999/xlink"
       fontFamily={`Inter, Noto Sans CJK ${script(language)}, sans-serif`}
       textAnchor="middle"
-      fill="#40596a"
+      fill={slate600}
     >
       <image x="470" y="72" width="260" height="74" xlinkHref={wordmark} />
       <Title title={title} language={language} split={false} />
@@ -159,7 +160,7 @@ export function renderMapImage({ title, language, date }: MapPlan, png: Buffer) 
           fontFamily={`Inter, Noto Sans CJK ${script(language)}, sans-serif`}
           fontSize={Math.min(25, Math.floor((textWidth - 39) / width(date)))}
           fontWeight="500"
-          fill="#385669"
+          fill={slate625}
         >
           {date}
         </text>

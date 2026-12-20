@@ -12,14 +12,14 @@
   }
   .planner-header {
     --nav-gap: clamp(var(--space-6), 10vw - 6rem, 3rem);
-    --separator-width: calc(2 * var(--space-1) + var(--line));
+    --separator-width: calc(2 * var(--space-1) + var(--border-width));
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
     align-items: center;
     gap: var(--space-2) var(--nav-gap);
     padding: var(--space-2);
-    border-bottom: var(--line) solid var(--border);
-    background: var(--raised);
+    border-bottom: var(--border-default);
+    background: var(--surface-raised);
   }
   .planner-header-title {
     display: flex;
@@ -29,10 +29,10 @@
   .planner-header-title h1 {
     min-width: 0;
     margin: 0;
-    padding-inline: 0.375rem;
+    padding-inline: var(--space-1-half);
     overflow: hidden;
-    font-size: 0.875rem;
-    font-weight: 750;
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-bold);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -49,11 +49,11 @@
     gap: var(--space-1);
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-m);
-    color: var(--muted);
-    background: var(--muted-surface);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    line-height: 1;
+    color: var(--color-text-subtle);
+    background: var(--surface-sunken);
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--font-leading-single);
     white-space: nowrap;
   }
   .planner-read-only svg {
@@ -80,13 +80,6 @@
   }
   .planner-header-actions .secondary-button {
     margin-inline: var(--space-1);
-    border-color: transparent;
-    border-radius: var(--radius-m);
-    color: var(--accent-ink);
-    background: var(--accent-soft);
-  }
-  .planner-header-actions .secondary-button:hover {
-    background: var(--hover-surface);
   }
   .planner-header-inline-actions {
     display: flex;
@@ -100,11 +93,11 @@
     justify-content: center;
   }
   .planner-header:not([data-read-only]) .planner-share-button {
-    margin-inline-end: max(0px, var(--nav-slot) / 2 - 1rem);
+    margin-inline-end: max(0px, var(--nav-slot) / 2 - var(--space-4));
   }
   .planner-header .brand-mark {
-    width: 1.5rem;
-    height: 1.5rem;
+    width: var(--size-avatar);
+    height: var(--size-avatar);
   }
   :where(.planner-header[data-read-only]) .icon-button svg,
   .planner-view-tools svg,
@@ -113,39 +106,39 @@
     height: 1.125rem;
   }
   .sync-notice {
-    color: var(--muted);
-    font-size: 0.6875rem;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-caption);
     white-space: nowrap;
   }
   .sync-state {
     width: 0.4375rem;
     height: 0.4375rem;
-    border-radius: 50%;
-    background: var(--success);
+    border-radius: var(--radius-circle);
+    background: var(--color-success);
   }
   .sync-state.state-connecting {
-    background: var(--warning);
+    background: var(--color-warning);
   }
   .sync-state.state-offline {
-    background: var(--danger);
+    background: var(--color-danger);
   }
   .presence-stack {
     display: flex;
-    padding-left: 0.25rem;
+    padding-left: var(--space-1);
   }
   .presence-stack > :is(span, button) {
     display: grid;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: var(--size-control-small);
+    height: var(--size-control-small);
     place-items: center;
     margin-left: -0.3rem;
     padding: 0;
-    border: 2px solid var(--raised);
-    border-radius: 50%;
-    color: #fff;
+    border: 2px solid var(--surface-raised);
+    border-radius: var(--radius-circle);
+    color: var(--color-text-inverse);
     background: var(--person-color);
-    font-size: 0.5625rem;
-    font-weight: 800;
+    font-size: var(--font-size-micro);
+    font-weight: var(--font-weight-heavy);
   }
   .presence-stack > button {
     position: relative;
@@ -155,27 +148,27 @@
     position: absolute;
     right: 0;
     bottom: 0;
-    box-shadow: 0 0 0 2px var(--raised);
+    box-shadow: 0 0 0 2px var(--surface-raised);
   }
   .presence-stack > button:hover {
-    border-color: var(--border-strong);
+    border-color: var(--color-border-strong);
   }
   .presence-stack > .guest-presence {
     display: inline-flex;
     width: auto;
-    height: 2rem;
+    height: var(--size-control);
     align-items: center;
-    gap: 0.375rem;
+    gap: var(--space-1-half);
     padding-inline: var(--space-2);
     border-radius: var(--radius-m);
-    color: var(--muted);
-    background: var(--muted-surface);
-    font-size: 0.75rem;
-    font-weight: 600;
+    color: var(--color-text-subtle);
+    background: var(--surface-sunken);
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-semibold);
     white-space: nowrap;
   }
   .presence-stack > .guest-presence:hover {
-    background: var(--hover-surface);
+    background: var(--surface-hovered);
   }
 
   .planner-tabs {
@@ -194,10 +187,10 @@
   .planner-view-separator,
   .planner-header-inline-actions::after,
   .planner-view-tools::after {
-    height: 1.5rem;
+    height: var(--size-avatar);
     flex: none;
     margin-inline: var(--space-1);
-    border-inline-start: var(--line) solid var(--border);
+    border-inline-start: var(--border-default);
   }
   .planner-header-inline-actions::after,
   .planner-view-tools::after {
@@ -228,11 +221,11 @@
     width: var(--arrow-width);
     border: 0;
     border-radius: 0;
-    background: var(--raised);
-    color: var(--muted);
+    background: var(--surface-raised);
+    color: var(--color-text-subtle);
     transition:
-      opacity 100ms ease-out,
-      visibility 100ms;
+      opacity var(--motion-duration-fast) var(--motion-ease-enter),
+      visibility var(--motion-duration-fast);
   }
   .date-scroll[inert] {
     visibility: hidden;
@@ -242,7 +235,7 @@
     position: absolute;
     inset-block: 0;
     width: var(--space-3);
-    background: linear-gradient(to right, var(--raised), transparent);
+    background: linear-gradient(to right, var(--surface-raised), transparent);
     pointer-events: none;
     content: "";
   }
@@ -288,36 +281,37 @@
     place-items: center;
     border: 0;
     border-radius: var(--radius-m);
-    color: var(--muted);
+    color: var(--color-text-subtle);
     background: transparent;
   }
   .date-tabs button {
     align-content: center;
-    gap: 0.125rem;
-    line-height: 1;
+    gap: var(--space-half);
+    line-height: var(--font-leading-single);
     scroll-margin-inline: calc(var(--space-1) / 2);
   }
   .date-tabs button span {
-    font-size: 0.625rem;
-    font-weight: 550;
+    font-size: var(--font-size-micro);
+    font-weight: var(--font-weight-semibold);
   }
   .date-tabs button strong {
-    font-size: 0.875rem;
+    font-size: var(--font-size-body);
     font-variant-numeric: tabular-nums;
   }
   .date-tabs button:focus-visible {
-    outline-offset: -2px;
+    outline-offset: calc(-1 * var(--border-width-focused));
   }
   .date-tabs button:hover:not(.active),
   .planner-view-tools button:hover:not(:disabled, [aria-pressed="true"]),
   .planner-source-tabs button:hover:not([aria-selected="true"]) {
-    color: var(--ink);
-    background: var(--hover-surface);
+    color: var(--color-text);
+    background: var(--surface-hovered);
   }
+  .planner-header-actions .secondary-button:not(:hover),
   .date-tabs button.active,
   .planner-view-tools button[aria-pressed="true"] {
-    color: var(--accent-ink);
-    background: var(--accent-soft);
+    color: var(--color-link);
+    background: var(--color-selected);
   }
 
   .planner-body {
@@ -333,7 +327,7 @@
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
     overflow: hidden;
-    border-right: 1px solid var(--border);
+    border-right: var(--border-default);
     background: var(--surface);
   }
   .planner-scroll {
@@ -348,8 +342,8 @@
     padding: 0;
   }
   .planner-search-button svg {
-    width: 1.5rem;
-    height: 1.5rem;
+    width: var(--size-avatar);
+    height: var(--size-avatar);
   }
   .planner-scroll > [data-trip-calendar] {
     min-height: 0;
@@ -366,25 +360,25 @@
     top: 50%;
     left: var(--panel-width);
     display: grid;
-    width: 2rem;
+    width: var(--size-control);
     height: 3.5rem;
     padding: 0;
     place-items: center;
     transform: translateY(-50%);
-    color: var(--muted);
-    background: var(--raised);
-    border: 1px solid var(--border);
+    color: var(--color-text-subtle);
+    background: var(--surface-raised);
+    border: var(--border-default);
     border-left: 0;
     border-radius: 0 var(--radius-s) var(--radius-s) 0;
-    box-shadow: var(--shadow);
+    box-shadow: var(--elevation-card);
     cursor: grab;
     touch-action: none;
     user-select: none;
   }
   .panel-resizer:hover {
     cursor: grab;
-    color: var(--ink);
-    background: var(--hover-surface);
+    color: var(--color-text);
+    background: var(--surface-hovered);
   }
   .panel-resizer:active {
     cursor: grabbing;

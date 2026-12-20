@@ -13,12 +13,12 @@
   display: grid;
   gap: var(--space-3);
   padding-top: var(--space-3);
-  border-top: var(--line) solid var(--border);
+  border-top: var(--border-default);
 }
 
 .createTitle {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--font-size-body);
 }
 
 .create :global(.field-error) {

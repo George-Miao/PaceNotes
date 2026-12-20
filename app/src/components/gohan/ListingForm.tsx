@@ -1,6 +1,7 @@
 import { Icon } from "@iconify/react";
 import mapPinIcon from "@iconify-icons/lucide/map-pin";
 import { useEffect, useState } from "react";
+import { FieldError } from "~/components/ui/FieldError";
 import { addRestaurant } from "~/features/gohan/gohan.functions";
 import { failureText } from "~/features/gohan/messages";
 import {
@@ -64,9 +65,7 @@ export function ListingForm({
   if (venue === "unavailable") {
     return (
       <div className={styles.row}>
-        <span className="field-error" role="alert">
-          {text("placeDetailsUnavailable")}
-        </span>
+        <FieldError inline>{text("placeDetailsUnavailable")}</FieldError>
         <button type="button" className="text-button" onClick={() => setVenue(null)}>
           {text("retry")}
         </button>
@@ -177,11 +176,7 @@ export function ListingForm({
           </button>
         </div>
       </fieldset>
-      {error ? (
-        <span className="field-error" role="alert">
-          {failureText(error, text)}
-        </span>
-      ) : null}
+      {error ? <FieldError inline>{failureText(error, text)}</FieldError> : null}
     </form>
   );
 }

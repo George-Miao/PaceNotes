@@ -1,4 +1,6 @@
-export const inboxColor = { background: "#666666", text: "#ffffff" };
+import { blue610, neutral0, neutral600, neutral1000 } from "../../styles/palette";
+
+export const inboxColor = { background: neutral600, text: neutral0 };
 
 const alternativeColors = new Map<string, string>();
 const dayColors = Array.from({ length: 30 }, (_, index) => {
@@ -13,7 +15,7 @@ export function alternativeDayColor(background: string): string {
 }
 
 export function dayColor(index: number): { background: string; text: string } {
-  return dayColors[index % dayColors.length] ?? { background: "#007bb8", text: "#ffffff" };
+  return dayColors[index % dayColors.length] ?? { background: blue610, text: neutral0 };
 }
 
 function hslToHex(hue: number, saturation: number, lightness: number): string {
@@ -52,5 +54,5 @@ function contrastText(background: string): string {
       return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
     })
     .reduce((total, channel, index) => total + channel * ([0.2126, 0.7152, 0.0722][index] ?? 0), 0);
-  return luminance > 0.179 ? "#000000" : "#ffffff";
+  return luminance > 0.179 ? neutral1000 : neutral0;
 }

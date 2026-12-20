@@ -12,7 +12,7 @@
 }
 
 .upload {
-  min-height: 1.75rem;
+  min-height: var(--size-control-small);
   gap: var(--space-1);
 }
 
@@ -21,7 +21,7 @@
 }
 
 .upload:disabled {
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 
 .list,
@@ -33,7 +33,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
 }
 
 .list {
@@ -61,8 +61,8 @@
   gap: var(--space-1);
   align-items: center;
   min-width: 0;
-  min-height: 1.5rem;
-  color: var(--muted);
+  min-height: var(--size-avatar);
+  color: var(--color-text-subtle);
   text-decoration: none;
 }
 
@@ -88,12 +88,12 @@
 }
 
 .editList button {
-  width: 1.5rem;
-  min-height: 1.5rem;
+  width: var(--size-avatar);
+  min-height: var(--size-avatar);
 }
 
 .list svg,
 .editList svg {
-  width: 0.75rem;
-  height: 0.75rem;
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
 }

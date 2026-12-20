@@ -5,7 +5,7 @@
   grid-row: 3;
   padding: 0;
   margin: 0;
-  border-right: var(--line) solid var(--border);
+  border-right: var(--border-default);
   background: var(--surface);
 }
 
@@ -14,12 +14,15 @@
   overflow: clip;
   isolation: isolate;
   border: 0;
-  background-image: linear-gradient(var(--border) var(--line), transparent var(--line));
+  background-image: linear-gradient(
+    var(--color-border) var(--border-width),
+    transparent var(--border-width)
+  );
   background-repeat: repeat-y;
 }
 
 .stayArea {
-  --stay-stripe-color: color-mix(in srgb, var(--border-strong) 45%, transparent);
+  --stay-stripe-color: var(--color-stay-stripe);
 
   position: absolute;
   z-index: 2;
@@ -27,23 +30,23 @@
   right: 0;
   left: 0;
   min-height: 0.75em;
-  background-color: color-mix(in srgb, var(--surface) 90%, var(--border));
+  background-color: var(--surface-stay);
   background-image: repeating-linear-gradient(
     135deg,
     transparent 0 0.45em,
-    var(--stay-stripe-color) 0.45em calc(0.45em + var(--line)),
-    transparent calc(0.45em + var(--line)) 0.9em
+    var(--stay-stripe-color) 0.45em calc(0.45em + var(--border-width)),
+    transparent calc(0.45em + var(--border-width)) 0.9em
   );
-  border-bottom: var(--route-stroke, calc(2 * var(--line))) solid var(--border-strong);
-  color: var(--muted);
+  border-bottom: var(--route-stroke, calc(2 * var(--border-width))) solid var(--color-border-strong);
+  color: var(--color-text-subtle);
 }
 
 .stayConflict {
-  --stay-stripe-color: color-mix(in srgb, currentcolor 45%, transparent);
+  --stay-stripe-color: var(--color-stay-stripe-conflict);
 
-  background-color: color-mix(in srgb, currentcolor 12%, var(--surface));
-  border-bottom-color: var(--danger);
-  color: var(--danger);
+  background-color: var(--surface-stay-conflict);
+  border-bottom-color: var(--color-danger);
+  color: var(--color-danger);
 }
 
 .staySelect {
@@ -59,7 +62,7 @@
   border: 0;
   background: transparent;
   color: inherit;
-  font-size: 0.8em;
+  font-size: var(--font-relative-small);
 }
 
 button.staySelect,
@@ -96,10 +99,10 @@ button.blockSelect {
   overflow: hidden;
   border-radius: var(--radius-s);
   background: transparent;
-  color: var(--ink);
-  font-size: 0.6875em;
+  color: var(--color-text);
+  font-size: var(--font-relative-caption);
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  line-height: var(--font-leading-single);
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -107,8 +110,8 @@ button.blockSelect {
   transform: translate(-50%, calc(-100% - 0.35em));
 }
 .stayLeaveConflict {
-  color: var(--danger);
-  font-weight: 700;
+  color: var(--color-danger);
+  font-weight: var(--font-weight-bold);
 }
 
 .stayHandle {
@@ -126,7 +129,7 @@ button.blockSelect {
 }
 .stayArea:not(.stayConflict):has(.stayHandle:hover),
 .stayArea:not(.stayConflict):has(.stayHandle:focus-visible) {
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--color-brand);
 }
 
 .block {
@@ -138,17 +141,17 @@ button.blockSelect {
   gap: 0.15em;
   overflow: visible;
   padding: 0;
-  border: var(--line) solid var(--border-strong);
-  border-left: 0.2em solid var(--accent);
+  border: var(--border-strong);
+  border-left: 0.2em solid var(--color-brand);
   border-radius: var(--radius-s);
-  background: var(--raised);
-  box-shadow: var(--shadow);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-card);
   cursor: default;
 }
 
 .dragOrigin {
   cursor: grab;
-  opacity: 0.2;
+  opacity: var(--opacity-faint);
 }
 
 .dropPreview,
@@ -158,40 +161,39 @@ button.blockSelect {
   gap: 0.15em;
   overflow: hidden;
   padding: 0.4em 0.5em;
-  border: var(--line) dashed var(--accent);
+  border: var(--border-width) dashed var(--color-brand);
   border-radius: var(--radius-s);
-  color: var(--ink);
+  color: var(--color-text);
   pointer-events: none;
 }
 
 .dropPreview {
   position: absolute;
   z-index: 5;
-  background: color-mix(in srgb, var(--accent) 20%, var(--raised));
-  opacity: 0.5;
+  background: var(--surface-drop-target);
+  opacity: var(--opacity-muted);
 }
 
 .dragProxy {
   position: fixed;
   z-index: 100;
-  background: var(--raised);
-  box-shadow: var(--shadow-panel);
-  opacity: 0.92;
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-overlay);
 }
 
 .dropPreview strong,
 .dragProxy strong {
   overflow: hidden;
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .dropPreview time,
 .dragProxy time {
-  color: var(--muted);
-  font-size: 0.65em;
+  color: var(--color-text-subtle);
+  font-size: var(--font-relative-tick);
 }
 
 .blockSelect {
@@ -222,12 +224,12 @@ button.blockSelect {
 }
 
 .blockSelect:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: -2px;
+  outline: var(--border-width-focused) solid var(--color-link);
+  outline-offset: calc(-1 * var(--border-width-focused));
 }
 
 .selected {
-  outline: 2px solid var(--accent-ink);
+  outline: var(--border-width-focused) solid var(--color-link);
   outline-offset: 1px;
 }
 
@@ -239,8 +241,8 @@ button.blockSelect {
 }
 
 .block strong {
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-bold);
 }
 
 .blockTitle {
@@ -254,7 +256,7 @@ button.blockSelect {
   flex: none;
   width: 1em;
   height: 1em;
-  color: var(--accent);
+  color: var(--color-brand);
 }
 
 .blockTitle span {
@@ -265,8 +267,8 @@ button.blockSelect {
 }
 
 .block time {
-  color: var(--muted);
-  font-size: 0.65em;
+  color: var(--color-text-subtle);
+  font-size: var(--font-relative-tick);
 }
 
 .readOnly.shared {
@@ -303,14 +305,14 @@ button.blockSelect {
   padding-block: 0;
   gap: 0;
   align-content: center;
-  line-height: 1.1;
+  line-height: var(--font-leading-title);
 }
 
 .block[data-compact="inline"] .blockSelect {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  line-height: 1;
+  line-height: var(--font-leading-single);
 }
 
 .block[data-compact="inline"] time {
@@ -320,9 +322,9 @@ button.blockSelect {
 
 .provisional {
   border-style: dashed;
-  background: var(--muted-surface);
+  background: var(--surface-sunken);
   box-shadow: none;
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 
 .resizeStart,
@@ -359,11 +361,11 @@ button.blockSelect {
 
 .routeGap i {
   position: relative;
-  width: var(--route-stroke, calc(2 * var(--line)));
+  width: var(--route-stroke, calc(2 * var(--border-width)));
   height: 100%;
   justify-self: start;
   margin-left: 0.2em;
-  background: var(--route-line, var(--border-strong));
+  background: var(--route-line, var(--color-border-strong));
 }
 
 .routeGap i::after {
@@ -371,8 +373,8 @@ button.blockSelect {
   bottom: 0;
   left: 50%;
   width: 0.7em;
-  height: var(--route-stroke, calc(2 * var(--line)));
-  background: var(--route-line, var(--border-strong));
+  height: var(--route-stroke, calc(2 * var(--border-width)));
+  background: var(--route-line, var(--color-border-strong));
   content: "";
   transform: translateX(-50%);
 }
@@ -389,8 +391,8 @@ button.blockSelect {
   padding: 0.15em 0.35em;
   border-radius: var(--radius-s);
   background: var(--surface);
-  color: var(--muted);
-  font-size: 0.65em;
+  color: var(--color-text-subtle);
+  font-size: var(--font-relative-tick);
   white-space: nowrap;
 }
 
@@ -424,12 +426,12 @@ button.blockSelect {
 }
 
 .routeConflict {
-  --route-line: var(--danger);
+  --route-line: var(--color-danger);
 }
 
 .routeConflict .routeInfo {
-  color: var(--danger);
-  font-weight: 700;
+  color: var(--color-danger);
+  font-weight: var(--font-weight-bold);
 }
 
 .shared .routeGap i {
@@ -442,7 +444,7 @@ button.blockSelect {
   left: calc(var(--gutter) + 1.25rem);
   align-self: start;
   padding-block: 0;
-  line-height: 1.1;
+  line-height: var(--font-leading-title);
 }
 
 .overflow {
@@ -463,10 +465,10 @@ button.blockSelect {
   width: 100%;
   overflow: hidden;
   padding: 0.5em;
-  border: var(--line) dashed var(--border-strong);
+  border: var(--border-width) dashed var(--color-border-strong);
   border-radius: var(--radius-s);
-  background: var(--muted-surface);
-  color: var(--muted);
+  background: var(--surface-sunken);
+  color: var(--color-text-subtle);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -6,106 +6,95 @@
   .icon-button,
   .text-button {
     display: inline-flex;
-    min-height: 2rem;
+    min-height: var(--size-control);
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
     padding: 0 var(--space-3);
-    border: var(--line) solid transparent;
-    border-radius: var(--radius-s);
+    border: var(--border-width) solid transparent;
+    border-radius: var(--radius-m);
     background: transparent;
-    font-size: 0.75rem;
-    font-weight: 680;
-    line-height: 1;
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-label);
+    line-height: var(--font-leading-single);
     text-decoration: none;
     white-space: nowrap;
     transition:
-      color var(--transition),
-      background var(--transition),
-      border-color var(--transition);
+      color var(--motion-interactive),
+      background var(--motion-interactive),
+      border-color var(--motion-interactive);
     user-select: none;
+
+    &:is(:disabled, [aria-disabled="true"]) {
+      color: var(--color-text-subtlest);
+      background: transparent;
+      opacity: var(--opacity-muted);
+    }
   }
   .primary-button {
-    border-color: var(--accent-strong);
-    color: var(--on-accent);
-    background: var(--accent-fill);
-  }
-  .primary-button:hover {
-    background: var(--accent-strong);
+    color: var(--color-link);
+    background: var(--color-selected);
   }
   .secondary-button {
-    border-color: var(--border);
-    background: var(--raised);
-  }
-  .secondary-button:hover {
-    border-color: var(--border);
-    background: var(--muted-surface);
-  }
-  .ghost-button:hover {
-    border-color: transparent;
-    background: var(--muted-surface);
+    color: var(--color-text);
+    background: var(--surface-raised);
   }
   .ghost-button {
-    border-color: transparent;
-    color: var(--muted);
-  }
-  .ghost-button.danger-ghost:not(:disabled) {
-    color: var(--danger);
-  }
-  .ghost-button.danger-ghost:hover:not(:disabled) {
-    background: var(--danger-soft);
-  }
-  .danger-button {
-    border-color: var(--danger);
-    color: #fff;
-    background: var(--danger-fill);
-  }
-  .danger-button:hover {
-    background: var(--danger-strong);
-  }
-  .primary-button:disabled,
-  .secondary-button:disabled,
-  .ghost-button:disabled,
-  .danger-button:disabled {
-    border-color: var(--border);
-    color: var(--faint);
-    background: var(--muted-surface);
-    opacity: 0.65;
+    color: var(--color-text-subtle);
   }
   .icon-button {
-    width: 2rem;
+    width: var(--size-control);
     padding: 0;
-    border-color: transparent;
-    color: var(--icon-ink);
+    color: var(--color-icon);
   }
-  .icon-button:disabled,
-  .icon-button[aria-disabled="true"] {
-    color: var(--faint);
-    opacity: 0.55;
+  .text-button {
+    min-height: auto;
+    padding: 0;
+    color: var(--color-link);
   }
-  .icon-button:hover:not(:disabled):not([aria-disabled="true"]) {
-    border-color: var(--border);
-    color: var(--icon-ink);
-    background: var(--raised);
+  :is(.primary-button, .secondary-button, .ghost-button, .icon-button, .text-button):hover:where(
+    :not(:disabled, [aria-disabled="true"])
+  ) {
+    color: var(--color-text);
+    background: var(--surface-hovered);
+  }
+  :is(.secondary-button, .ghost-button, .icon-button):where([aria-pressed="true"]):not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    color: var(--color-link);
+    background: var(--color-selected);
+  }
+  .danger-icon,
+  .danger-ghost {
+    color: var(--color-danger);
+  }
+  .danger-button,
+  :is(.danger-icon, .danger-ghost):hover:where(:not(:disabled, [aria-disabled="true"])) {
+    color: var(--color-danger);
+    background: var(--color-danger-subtle);
+  }
+  .danger-button:hover:enabled {
+    background: var(--color-danger-hovered);
   }
   .icon-tooltip {
     position: fixed;
     z-index: 1000;
     width: max-content;
     max-width: min(18rem, calc(100vw - 1rem));
-    padding: 0.25rem 0.5rem;
-    border: var(--line) solid var(--border-strong);
+    padding: var(--space-1) var(--space-2);
+    border: var(--border-strong);
     border-radius: var(--radius-s);
     color: var(--surface);
-    background: var(--ink);
-    box-shadow: var(--shadow);
-    font-size: 0.6875rem;
-    font-weight: 650;
-    line-height: 1.35;
+    background: var(--color-text);
+    box-shadow: var(--elevation-card);
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-label);
+    line-height: var(--font-leading-compact);
     text-align: center;
     pointer-events: none;
     opacity: 0;
-    animation: icon-tooltip-in 80ms ease-out forwards;
+    animation: icon-tooltip-in var(--motion-duration-tooltip) var(--motion-ease-enter) forwards;
   }
   .icon-tooltip[data-side="bottom"] {
     transform: translateX(-50%);
@@ -118,35 +107,28 @@
       opacity: 1;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .icon-tooltip {
-      animation-duration: 0ms;
-    }
-  }
-  .danger-icon {
-    color: var(--danger);
-  }
-  .danger-icon:hover:not(:disabled):not([aria-disabled="true"]) {
-    border-color: var(--danger);
-    color: #fff;
-    background: var(--danger-fill);
-  }
-  .text-button {
-    min-height: auto;
-    padding: 0;
-    color: var(--accent-ink);
-  }
   button svg,
   a svg {
-    width: 1rem;
-    height: 1rem;
+    width: var(--size-icon);
+    height: var(--size-icon);
   }
   .large-button {
     width: 100%;
-    min-height: 2.75rem;
-    font-size: 0.875rem;
+    min-height: var(--size-touch);
+    font-size: var(--font-size-body);
   }
 
+  .menu-surface {
+    padding: var(--space-1);
+    border: var(--border-strong);
+    border-radius: var(--radius-s);
+    background: var(--surface-raised);
+    box-shadow: var(--elevation-overlay);
+    color: var(--color-text);
+  }
+  .menu-surface :where(button, a, [role="option"])[data-highlighted] {
+    background: var(--surface-sunken);
+  }
   .field {
     display: grid;
     gap: var(--space-1);
@@ -157,36 +139,41 @@
   .field > label,
   .field-label,
   .field-line > span {
-    color: var(--muted);
-    font-size: 0.6875rem;
-    font-weight: 680;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-label);
   }
+  .field-control,
+  .dialog-body > input,
   .field input,
   .field select,
   .field textarea {
     width: 100%;
     max-width: 100%;
-    min-height: 2.25rem;
-    padding: 0.45rem 0.625rem;
-    border: var(--line) solid var(--border);
+    min-height: var(--size-field);
+    padding: var(--space-1-half) var(--space-inset);
+    border: var(--border-default);
     border-radius: var(--radius-s);
-    color: var(--ink);
-    background: var(--raised);
+    color: var(--color-text);
+    background: var(--surface-raised);
   }
   .field textarea {
     resize: vertical;
-    line-height: 1.5;
+    line-height: var(--font-leading-prose);
     overflow-wrap: anywhere;
   }
+  .field-control:hover:not(:disabled),
+  .dialog-body > input:hover,
   .field input:hover,
   .field select:hover,
   .field textarea:hover {
-    border-color: var(--border-strong);
+    border-color: var(--color-border-strong);
   }
-  .field-error {
+  .field-error,
+  .field > .field-error {
     margin: var(--space-2) 0 0;
-    color: var(--danger);
-    font-size: 0.75rem;
+    color: var(--color-danger);
+    font-size: var(--font-size-label);
   }
   .field-line {
     min-width: 0;
@@ -208,17 +195,35 @@
   }
   .section-heading h2 {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-size-body);
   }
   .section-heading > span {
-    color: var(--muted);
-    font-size: 0.6875rem;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-caption);
   }
   .eyebrow {
-    color: var(--accent-ink);
-    font-size: 0.6875rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
+    color: var(--color-link);
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-heavy);
+    letter-spacing: var(--font-tracking-eyebrow);
     text-transform: uppercase;
+  }
+
+  [data-amount],
+  [data-balance] {
+    font-variant-numeric: var(--finance-numerals);
+  }
+  [data-balance="positive"] {
+    color: var(--finance-credit);
+  }
+  [data-balance="negative"] {
+    color: var(--finance-debit);
+  }
+  [data-balance="settled"] {
+    color: var(--finance-settled);
+  }
+  [data-balance="hidden"],
+  [data-amount="hidden"] {
+    color: var(--finance-hidden);
   }
 }

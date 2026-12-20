@@ -1,0 +1,71 @@
+/* Fixed sRGB shades, light to dark. UI styles consume the aliases in tokens.css. */
+:root {
+  --palette-neutral-0: white;
+  --palette-neutral-1000: black;
+
+  --palette-slate-10: #fafcff;
+  --palette-slate-25: #f0f7fc;
+  --palette-slate-30: #f2f6fa;
+  --palette-slate-35: #f0f6fb;
+  --palette-slate-50: #e6f0f8;
+  --palette-slate-150: #c3d0dc;
+  --palette-slate-155: #c1d0dd;
+  --palette-slate-200: #a9b9c7;
+  --palette-slate-250: #94aabd;
+  --palette-slate-400: #73869a;
+  --palette-slate-500: #5d7080;
+  --palette-slate-550: #526575;
+  --palette-slate-575: #4d6071;
+  --palette-slate-700: #3a4a59;
+  --palette-slate-750: #31404c;
+  --palette-slate-800: #2a3541;
+  --palette-slate-825: #26323d;
+  --palette-slate-850: #202a34;
+  --palette-slate-860: #1c2935;
+  --palette-slate-875: #22272d;
+  --palette-slate-900: #10202e;
+  --palette-slate-925: #191e24;
+  --palette-slate-950: #14191e;
+  --palette-slate-975: #111418;
+
+  --palette-blue-50: #eaf7ff;
+  --palette-blue-200: #a4e9ff;
+  --palette-blue-205: #a8e8ff;
+  --palette-blue-500: #2495c9;
+  --palette-blue-550: #0e8ab7;
+  --palette-blue-600: #087cc0;
+  --palette-blue-650: #006eae;
+  --palette-blue-675: #0069aa;
+  --palette-blue-750: #245875;
+
+  --palette-rose-50: #fce9eb;
+  --palette-rose-100: #f9dce0;
+  --palette-rose-300: #f3919a;
+  --palette-rose-650: #a23b48;
+  --palette-rose-850: #56373f;
+  --palette-rose-875: #50353c;
+
+  --palette-red-250: #ffac9c;
+  --palette-red-500: #e8452c;
+  --palette-red-600: #c7331d;
+
+  --palette-amber-50: #fff3df;
+  --palette-amber-200: #ffd171;
+  --palette-amber-250: #efc178;
+  --palette-amber-450: #d49a1a;
+  --palette-amber-650: #946100;
+  --palette-amber-675: #88600e;
+  --palette-amber-850: #51432d;
+
+  --palette-green-50: #e3f5eb;
+  --palette-green-250: #86e0b1;
+  --palette-green-300: #80caa3;
+  --palette-green-500: #2f9e6a;
+  --palette-green-650: #18764a;
+  --palette-green-675: #25704f;
+  --palette-green-850: #2e4d3d;
+
+  --palette-brown-200: #e0c5b1;
+  --palette-brown-400: #9a9187;
+  --palette-brown-650: #7b6656;
+}

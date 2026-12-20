@@ -9,18 +9,18 @@
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-3);
-    border: var(--line) solid var(--border-strong);
+    border: var(--border-strong);
     border-radius: var(--radius-m);
-    background: var(--raised);
-    box-shadow: var(--shadow-panel);
+    background: var(--surface-raised);
+    box-shadow: var(--elevation-overlay);
   }
   .update-toast-copy {
     display: grid;
     flex: 1;
   }
   .update-toast span {
-    color: var(--muted);
-    font-size: 0.6875rem;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-caption);
   }
   .planner-loading,
   .not-found {
@@ -29,20 +29,20 @@
     place-content: center;
     place-items: center;
     gap: var(--space-2);
-    color: var(--muted);
+    color: var(--color-text-subtle);
   }
   .planner-loading strong,
   .not-found strong {
-    color: var(--ink);
-    font-size: 1.25rem;
+    color: var(--color-text);
+    font-size: var(--font-size-title);
   }
   .spinner {
-    width: 1.5rem;
-    height: 1.5rem;
-    border: 2px solid var(--border);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.7s linear infinite;
+    width: var(--size-avatar);
+    height: var(--size-avatar);
+    border: 2px solid var(--color-border);
+    border-top-color: var(--color-brand);
+    border-radius: var(--radius-circle);
+    animation: spin var(--motion-duration-spin) linear infinite;
   }
 
   .static-page {
@@ -58,20 +58,20 @@
   }
   .static-page h1 {
     margin: var(--space-2) 0 var(--space-4);
-    font-size: clamp(2.5rem, 7vw, 5rem);
-    letter-spacing: -0.055em;
+    font-size: var(--font-size-feature);
+    letter-spacing: var(--font-tracking-title);
   }
   .static-page .lead {
-    color: var(--muted);
-    font-size: 1.1rem;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-heading);
   }
   .static-page h2 {
     margin-top: var(--space-6);
-    font-size: 1rem;
+    font-size: var(--font-size-heading);
   }
   .static-page.static-page li,
   .static-page.static-page p {
-    line-height: 1.7;
+    line-height: var(--font-leading-reading);
   }
   .static-page > footer {
     display: flex;
@@ -80,7 +80,7 @@
     gap: var(--space-4);
     margin: auto auto 0;
     padding: var(--space-5);
-    border-top: var(--line) solid var(--border);
+    border-top: var(--border-default);
   }
 
   @keyframes spin {
@@ -90,7 +90,7 @@
   }
   @keyframes pulse {
     from {
-      opacity: 0.45;
+      opacity: var(--opacity-muted);
     }
     to {
       opacity: 1;

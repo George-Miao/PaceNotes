@@ -1,17 +1,17 @@
 .name {
   width: min(13rem, 90%);
-  height: 1.25rem;
+  height: var(--size-icon-large);
 }
 
 .action {
-  width: 2rem;
-  height: 2rem;
+  width: var(--size-control);
+  height: var(--size-control);
 }
 
 .short,
 .line,
 .excerpt {
-  height: 1rem;
+  height: var(--size-icon);
 }
 
 .short {
@@ -23,10 +23,10 @@
 }
 
 .control {
-  height: 2.25rem;
+  height: var(--size-field);
 }
 
 .submit {
   width: 7rem;
-  height: 2rem;
+  height: var(--size-control);
 }

@@ -3,32 +3,32 @@
 }
 
 .icons button[aria-selected="true"] {
-  color: var(--accent-ink);
+  color: var(--color-link);
 }
 
 .icons button:focus-visible {
-  outline-offset: -2px;
+  outline-offset: calc(-1 * var(--border-width-focused));
 }
 
 .indicator {
   position: absolute;
-  bottom: calc(-1 * (var(--space-1) + var(--line)));
+  bottom: calc(-1 * (var(--space-1) + var(--border-width)));
   left: 0;
   width: var(--active-tab-width);
   height: 2px;
   border-radius: var(--radius-s);
-  background: var(--accent-ink);
+  background: var(--color-link);
   transform: translateX(var(--active-tab-left));
   pointer-events: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .indicator {
-    transition: transform var(--transition);
+    transition: transform var(--motion-interactive);
   }
 
   .icons button {
-    transition: background-color var(--transition);
+    transition: background-color var(--motion-interactive);
   }
 }
 
@@ -38,23 +38,23 @@
   gap: var(--space-1);
   padding: 0.1875rem;
   border-radius: var(--radius-m);
-  background: var(--muted-surface);
+  background: var(--surface-sunken);
 }
 
 .tabs button {
   flex: 1;
-  min-height: 2rem;
-  border: var(--line) solid transparent;
+  min-height: var(--size-control);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-s);
-  color: var(--muted);
+  color: var(--color-text-subtle);
   background: transparent;
-  font-size: 0.75rem;
-  font-weight: 680;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-label);
 }
 
 .tabs button[aria-selected="true"] {
-  border-color: var(--border);
-  color: var(--accent-ink);
-  background: var(--raised);
-  box-shadow: var(--shadow);
+  border-color: var(--color-border);
+  color: var(--color-link);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-card);
 }

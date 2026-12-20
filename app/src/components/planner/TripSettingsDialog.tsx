@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from "react";
 import { CurrencyDropdown } from "~/components/expenses/CurrencyDropdown";
 import { LayerSetting } from "~/components/gohan/LayerSetting";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
+import { FieldError } from "~/components/ui/FieldError";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import { useGohan } from "~/features/gohan/context";
@@ -228,11 +229,7 @@ export function TripSettingsDialog({
             value={draft.timeZone}
             onChange={(event) => edit("timeZone", event.target.value)}
           />
-          {invalidZone ? (
-            <span className="field-error" role="alert">
-              {text("invalidTimeZone")}
-            </span>
-          ) : null}
+          {invalidZone ? <FieldError inline>{text("invalidTimeZone")}</FieldError> : null}
         </label>
         <div className={styles.preferences}>
           <div className="field">
@@ -331,9 +328,7 @@ export function TripSettingsDialog({
           />
         ) : null}
         {conflict || saveError ? (
-          <p className="field-error" role="alert">
-            {conflict ? text("tripChanged") : saveError}
-          </p>
+          <FieldError>{conflict ? text("tripChanged") : saveError}</FieldError>
         ) : null}
         <div className={modalStyles.actions}>
           <button

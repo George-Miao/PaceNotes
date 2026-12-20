@@ -8,6 +8,7 @@ import { authConfig } from "./src/features/auth/config.server.ts";
 import { gohanConnectable } from "./src/features/gohan/config.server.ts";
 import { createTripText } from "./src/features/trip/language.tsx";
 import { tripLanguages } from "./src/features/trip/model.ts";
+import { neutral25, neutral50 } from "./src/styles/palette.ts";
 
 const manifest = {
   name: "PaceNotes",
@@ -16,8 +17,8 @@ const manifest = {
   description_localized: Object.fromEntries(
     tripLanguages.map((language) => [language, createTripText(language)("siteDescription")]),
   ),
-  theme_color: "#f8f8f7",
-  background_color: "#eef0f2",
+  theme_color: neutral25,
+  background_color: neutral50,
   display: "standalone",
   lang: "en",
   id: "/",

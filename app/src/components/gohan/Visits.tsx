@@ -6,6 +6,7 @@ import { type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
 import { PlaceDetails } from "~/components/places/Details";
 import { GooglePlacePicker } from "~/components/places/GooglePlacePicker";
 import { iconForItem } from "~/components/planner/item-icon";
+import { FieldError } from "~/components/ui/FieldError";
 import type { GohanState } from "~/features/gohan/context";
 import { matchRestaurant } from "~/features/gohan/gohan.functions";
 import { failureText } from "~/features/gohan/messages";
@@ -150,9 +151,7 @@ export function Visits({
             {text("gohanSaveBranch")}
           </button>
           {correction && correction !== "saved" ? (
-            <p className="field-error" role="alert">
-              {failureText(correction, text)}
-            </p>
+            <FieldError>{failureText(correction, text)}</FieldError>
           ) : null}
         </div>
       ) : null}

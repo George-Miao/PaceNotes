@@ -55,7 +55,7 @@ export default function ModalDialog({
               <Icon icon={xIcon} aria-hidden="true" />
             </Dialog.Close>
           </div>
-          <div className={styles.body}>{children}</div>
+          <div className={`dialog-body ${styles.body}`}>{children}</div>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

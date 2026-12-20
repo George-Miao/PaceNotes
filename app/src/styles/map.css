@@ -3,7 +3,7 @@
     position: relative;
     width: 100%;
     height: 100%;
-    background: var(--muted-surface);
+    background: var(--surface-sunken);
   }
   .map-canvas {
     width: 100%;
@@ -17,7 +17,7 @@
     display: grid;
     width: min(28rem, calc(100% - 2rem));
     transform: translateX(-50%);
-    box-shadow: var(--shadow);
+    box-shadow: var(--elevation-card);
     pointer-events: none;
   }
   .map-number-marker,
@@ -25,25 +25,25 @@
     position: relative;
     isolation: isolate;
     display: grid;
-    width: 2rem;
-    height: 2rem;
+    width: var(--size-control);
+    height: var(--size-control);
     place-items: center;
     padding: 0;
     border: 0;
-    color: var(--marker-text-color, #fff);
+    color: var(--marker-text-color, var(--color-text-inverse));
     background: transparent;
-    font-size: 0.6875rem;
-    font-weight: 800;
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-heavy);
   }
   .map-number-marker::before,
   .map-marker-stack-pin::before {
     position: absolute;
     inset: 0;
     z-index: -1;
-    border: 3px solid var(--raised);
-    border-radius: 50% 50% 50% 0;
+    border: 3px solid var(--surface-raised);
+    border-radius: var(--radius-circle) var(--radius-circle) var(--radius-circle) 0;
     background: var(--marker-color);
-    box-shadow: var(--shadow);
+    box-shadow: var(--elevation-card);
     content: "";
     transform: rotate(-45deg);
   }
@@ -75,19 +75,19 @@
     top: -0.5rem;
     right: -0.75rem;
     z-index: 5;
-    min-width: 1.5rem;
+    min-width: var(--size-avatar);
     height: 1.375rem;
     align-content: center;
-    padding-inline: 0.3rem;
-    border: var(--line) solid var(--border-strong);
-    border-radius: 999px;
-    color: var(--ink);
-    background: var(--raised);
-    font-size: 0.6875rem;
-    font-weight: 800;
-    line-height: 1;
+    padding-inline: var(--space-1);
+    border: var(--border-strong);
+    border-radius: var(--radius-pill);
+    color: var(--color-text);
+    background: var(--surface-raised);
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-heavy);
+    line-height: var(--font-leading-single);
     text-align: center;
     text-box: trim-both cap alphabetic;
-    box-shadow: var(--shadow);
+    box-shadow: var(--elevation-card);
   }
 }

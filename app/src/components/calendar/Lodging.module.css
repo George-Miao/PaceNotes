@@ -7,9 +7,9 @@
   height: 1.75em;
   align-self: start;
   margin: calc(var(--calendar-lodging-offset) + 0.375em) 0.375em 0.375em;
-  border: var(--line) solid var(--border-strong);
+  border: var(--border-strong);
   border-radius: var(--radius-s);
-  background: var(--muted-surface);
+  background: var(--surface-sunken);
   cursor: pointer;
 }
 
@@ -29,10 +29,10 @@
 .lodgingDragProxy {
   min-width: 0;
   overflow: hidden;
-  border: var(--line) dashed var(--accent);
+  border: var(--border-width) dashed var(--color-brand);
   border-radius: var(--radius-s);
-  color: var(--ink);
-  font-weight: 700;
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
   pointer-events: none;
 }
 
@@ -44,7 +44,7 @@
   gap: 0.35em;
   overflow: hidden;
   padding: 0.375em 0.5em;
-  font-size: 0.75em;
+  font-size: var(--font-relative-label);
 }
 
 .lodgingTarget {
@@ -54,16 +54,15 @@
   z-index: 12;
   align-self: start;
   margin: calc(var(--calendar-lodging-offset) + 0.375em) 0.375em 0.375em;
-  background: color-mix(in srgb, var(--accent) 20%, var(--raised));
-  opacity: 0.55;
+  background: var(--surface-drop-target);
+  opacity: var(--opacity-muted);
 }
 
 .lodgingDragProxy {
   position: fixed;
   z-index: 100;
-  background: var(--raised);
-  box-shadow: var(--shadow-panel);
-  opacity: 0.92;
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-overlay);
 }
 
 .lodgingTarget svg,
@@ -71,7 +70,7 @@
   flex: none;
   width: 1em;
   height: 1em;
-  color: var(--accent);
+  color: var(--color-brand);
 }
 
 .lodgingTarget span,
@@ -85,7 +84,7 @@
 .lodgingTarget small {
   flex: none;
   margin-left: auto;
-  color: var(--muted);
+  color: var(--color-text-subtle);
   font: inherit;
 }
 
@@ -93,7 +92,7 @@
   position: fixed;
   z-index: 11;
   height: 0;
-  border-top: 0.15em solid var(--accent);
+  border-top: 0.15em solid var(--color-brand);
   pointer-events: none;
 }
 
@@ -103,7 +102,7 @@
   top: -0.45em;
   width: 0.15em;
   height: 0.8em;
-  background: var(--accent);
+  background: var(--color-brand);
   content: "";
 }
 
@@ -125,10 +124,10 @@
   padding: 0.375em 0.5em;
   border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--color-text);
   font: inherit;
-  font-size: 0.75em;
-  font-weight: 700;
+  font-size: var(--font-relative-label);
+  font-weight: var(--font-weight-bold);
   text-align: left;
   cursor: inherit;
   height: 100%;
@@ -144,23 +143,23 @@
 .lodgingDuration {
   flex: none;
   margin-inline-start: auto;
-  color: var(--muted);
+  color: var(--color-text-subtle);
   font: inherit;
 }
 
 .lodging svg {
   width: 1em;
   height: 1em;
-  color: var(--accent);
+  color: var(--color-brand);
   vertical-align: -0.15em;
 }
 
 .checkIn {
-  border-left: 0.2em solid var(--accent);
+  border-left: 0.2em solid var(--color-brand);
 }
 
 .checkOut {
-  border-right: 0.2em solid var(--accent);
+  border-right: 0.2em solid var(--color-brand);
 }
 
 .dateHandle {

@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { FieldError } from "~/components/ui/FieldError";
 import {
   type GooglePlaceSelection,
   loadPlacesLibrary,
@@ -79,7 +80,7 @@ export function GooglePlacePicker({
     <section className="place-picker" aria-label={label}>
       <span className="field-label">{label}</span>
       <div ref={hostRef} />
-      {error ? <p className="field-error">{text(error)}</p> : null}
+      {error ? <FieldError>{text(error)}</FieldError> : null}
     </section>
   );
 }

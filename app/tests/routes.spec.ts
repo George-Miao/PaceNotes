@@ -403,7 +403,7 @@ test("routes within one day use one day color", async ({ page }) => {
       .toEqual({ colors: 1, populated: true });
     const railsAreGray = await legs.locator(".leg-rail").evaluateAll((rails) => {
       const probe = document.createElement("span");
-      probe.style.color = "var(--border)";
+      probe.style.color = "var(--color-border)";
       document.body.append(probe);
       const gray = getComputedStyle(probe).color;
       probe.remove();

@@ -2,7 +2,7 @@
   .selector,
   .notice {
     min-width: 0;
-    font-size: 0.75rem;
+    font-size: var(--font-size-label);
   }
 
   .selector {
@@ -12,7 +12,7 @@
     margin-block: var(--space-2);
     padding: var(--space-2);
     border-radius: var(--radius-s);
-    background: var(--accent-soft);
+    background: var(--color-selected);
   }
 
   .row,
@@ -26,8 +26,8 @@
   .notice {
     padding: var(--space-2);
     border-radius: var(--radius-s);
-    background: var(--accent-soft);
-    color: var(--ink);
+    background: var(--color-selected);
+    color: var(--color-text);
     flex-wrap: wrap;
     justify-content: space-between;
     column-gap: var(--space-2);
@@ -35,22 +35,22 @@
 
   .row > button {
     justify-content: center;
-    width: 2rem;
-    min-height: 2rem;
+    width: var(--size-control);
+    min-height: var(--size-control);
     padding: 0;
     border: 0;
-    border-radius: var(--radius-s);
+    border-radius: var(--radius-m);
     background: none;
     color: inherit;
   }
 
   .row > button:hover:enabled,
   .row > button[data-popup-open] {
-    background: var(--hover-surface);
+    background: var(--surface-hovered);
   }
 
   .row > button:disabled {
-    opacity: 0.45;
+    opacity: var(--opacity-muted);
   }
 
   .row > button:not(.trigger),
@@ -64,10 +64,9 @@
     flex: 1;
     justify-content: flex-start;
     padding-inline: var(--space-2);
-    border: var(--line) solid var(--border);
-    background: var(--raised);
-    color: var(--accent-ink);
-    font-weight: 680;
+    background: var(--color-selected);
+    color: var(--color-link);
+    font-weight: var(--font-weight-label);
   }
 
   .trigger span,
@@ -83,8 +82,8 @@
   }
 
   .dates {
-    color: var(--muted);
-    font-size: 0.6875rem;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-caption);
   }
 
   .compact {
@@ -93,7 +92,7 @@
   }
 
   .compact .row {
-    gap: 0.125rem;
+    gap: var(--space-half);
   }
 
   .positioner {
@@ -108,49 +107,49 @@
     max-height: min(24rem, var(--available-height));
     padding: var(--space-1);
     overflow: auto;
-    border: var(--line) solid var(--border-strong);
+    border: var(--border-strong);
     border-radius: var(--radius-s);
-    background: var(--raised);
-    box-shadow: var(--shadow-panel);
+    background: var(--surface-raised);
+    box-shadow: var(--elevation-overlay);
   }
 
   .menu button {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    min-height: 2rem;
+    min-height: var(--size-control);
     padding: var(--space-1) var(--space-2);
     border: 0;
     border-radius: var(--radius-s);
-    color: var(--ink);
+    color: var(--color-text);
     background: transparent;
-    font-size: 0.75rem;
-    font-weight: 620;
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-semibold);
     text-align: left;
     overflow-wrap: anywhere;
   }
 
   .compact .row > button {
-    width: 1.5rem;
-    min-height: 1.75rem;
+    width: var(--size-avatar);
+    min-height: var(--size-control-small);
   }
 
   .check {
     margin-inline-start: auto;
-    font-size: 1rem;
+    font-size: var(--font-size-heading);
   }
 
   .menu button[data-danger] {
-    color: var(--danger);
+    color: var(--color-danger);
   }
 
   .menu button[aria-current="true"] {
-    background: var(--accent-soft);
-    color: var(--accent-ink);
+    background: var(--color-selected);
+    color: var(--color-link);
   }
 
   .menu button:hover,
   .menu button[data-highlighted] {
-    background: var(--hover-surface);
+    background: var(--surface-hovered);
   }
 }

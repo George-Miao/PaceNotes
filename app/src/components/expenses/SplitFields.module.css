@@ -1,56 +1,56 @@
 .splitFieldset {
   display: grid;
-  gap: 0.65rem;
+  gap: var(--space-inset);
   padding: 0;
 }
 
 .splitFieldset legend {
   padding: 0;
-  color: var(--muted);
-  font-size: 0.6875rem;
-  font-weight: 680;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-label);
 }
 
 .radioRow {
   display: inline-grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   justify-self: start;
-  gap: 2px;
+  gap: var(--space-half);
   width: min(100%, 19rem);
-  padding: 2px;
-  border: 1px solid var(--border);
+  padding: var(--space-half);
+  border: var(--border-default);
   border-radius: var(--radius-m);
-  background: var(--muted-surface);
+  background: var(--surface-sunken);
 }
 
 .radioRow label {
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 2.25rem;
+  min-height: var(--size-field);
   align-items: center;
   justify-content: center;
-  padding: 0.35rem 0.6rem;
+  padding: var(--space-1-half) var(--space-inset);
   border-radius: var(--radius-s);
-  color: var(--ink);
-  font-size: 0.8125rem;
-  font-weight: 650;
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-label);
   text-align: center;
   cursor: pointer;
 }
 
 .radioRow label:hover:not(:has(input:checked)) {
-  background: var(--hover-surface);
+  background: var(--surface-hovered);
 }
 
 .radioRow label:has(input:checked) {
-  color: var(--on-accent);
-  background: var(--accent-fill);
+  color: var(--color-link);
+  background: var(--color-selected);
 }
 
 .radioRow label:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--border-focus);
+  outline-offset: var(--border-width-focused);
 }
 
 .radioRow input {
@@ -70,7 +70,7 @@
 .splitPeople {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.65rem;
+  gap: var(--space-inset);
 }
 
 .splitPeople > p {
@@ -84,13 +84,18 @@
   grid-template-columns: minmax(0, 1fr) 7rem;
   min-width: 0;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.65rem;
-  border: 1px solid var(--border);
+  gap: var(--space-2);
+  padding: var(--space-inset);
+  border: var(--border-default);
   border-radius: var(--radius-s);
-  outline-offset: -2px;
+  outline-offset: calc(-1 * var(--border-width-focused));
   background: var(--surface);
   cursor: pointer;
+}
+
+.splitPerson:has(.splitPersonToggle[aria-pressed="true"]) {
+  outline-style: solid;
+  outline-width: var(--border-width-selected);
 }
 
 .splitPerson:has(.splitPersonToggle:disabled) {
@@ -104,7 +109,7 @@
   min-width: 0;
   align-items: center;
   padding: 0;
-  padding-left: 0.65rem;
+  padding-left: var(--space-inset);
   padding-right: calc(7rem + 1.15rem);
   border: 0;
   background: transparent;
@@ -131,9 +136,9 @@
 }
 
 .splitPersonToggle:focus-visible > span {
-  border-radius: 2px;
-  outline: 2px dashed var(--accent);
-  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+  outline: var(--border-width-focused) dashed var(--color-brand);
+  outline-offset: var(--border-width-focused);
 }
 
 .splitAmountField {
@@ -142,38 +147,42 @@
   grid-column: 2;
   display: flex;
   min-width: 0;
-  min-height: 2.25rem;
+  min-height: var(--size-field);
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-1-half);
   padding: 0 0.55rem;
-  border: 1px solid var(--border);
+  border: var(--border-default);
   border-radius: var(--radius-s);
-  background: var(--raised);
+  background: var(--surface-raised);
 }
 
 .splitAmountField:hover {
-  border-color: var(--border-strong);
+  border-color: var(--color-border-strong);
 }
 
 .splitAmountField:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--border-focus);
+  outline-offset: var(--border-width-focused);
 }
 
 .splitAmountField:has(.splitAmount:disabled) {
-  opacity: 0.55;
+  background: var(--surface-sunken);
+}
+
+.splitAmount:disabled {
+  color: var(--color-text-subtlest);
 }
 
 .splitAmount {
   min-width: 0;
   flex: 1;
   width: 100%;
-  padding: 0.4rem 0;
+  padding: var(--space-1-half) 0;
   border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--color-text);
   font: inherit;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: var(--finance-numerals);
   text-align: end;
 }
 
@@ -182,14 +191,14 @@
 }
 
 .splitAmount::placeholder {
-  color: var(--muted);
+  color: var(--color-text-subtle);
   opacity: 1;
 }
 
 .splitCurrency {
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
 }
 
 @media (max-width: 600px) {

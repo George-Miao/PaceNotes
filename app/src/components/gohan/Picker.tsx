@@ -3,6 +3,7 @@ import { Icon } from "@iconify/react";
 import refreshIcon from "@iconify-icons/lucide/refresh-cw";
 import searchIcon from "@iconify-icons/lucide/search";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FieldError } from "~/components/ui/FieldError";
 import { Skeleton } from "~/components/ui/Skeleton";
 import { type GohanState, restaurantForItem } from "~/features/gohan/context";
 import { failureText } from "~/features/gohan/messages";
@@ -106,11 +107,7 @@ function Restaurants({
           <Icon icon={refreshIcon} />
         </button>
       </div>
-      {error && (
-        <p className="field-error" role="alert">
-          {failureText(error, text)}
-        </p>
-      )}
+      {error && <FieldError>{failureText(error, text)}</FieldError>}
       {loading && !results && (
         <div className={styles.browse} role="status" aria-label={text("gohanBrowseLoading")}>
           <Skeleton className={styles.query} />

@@ -10,21 +10,21 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--size-control-small);
+  height: var(--size-control-small);
 }
 
 .colorButton {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--size-avatar);
+  height: var(--size-avatar);
   padding: 0;
-  border: 2px solid var(--raised);
-  border-radius: 50%;
-  outline: var(--line) solid var(--border-strong);
+  border: 2px solid var(--surface-raised);
+  border-radius: var(--radius-circle);
+  outline: var(--border-strong);
 }
 
 .colorButton:hover {
-  outline-color: var(--ink);
+  outline-color: var(--color-text);
 }
 
 .nativeColorInput {

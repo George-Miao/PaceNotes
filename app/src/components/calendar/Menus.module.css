@@ -6,12 +6,13 @@
   align-items: center;
   justify-content: center;
   gap: 0.25em;
-  padding: 0.25rem;
+  padding: var(--space-1);
   border: 0;
-  background: var(--raised);
-  color: var(--accent-ink);
-  font-size: 0.8125rem;
-  font-weight: 680;
+  border-radius: var(--radius-m);
+  background: var(--color-selected);
+  color: var(--color-link);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-label);
   scroll-margin-inline-start: 4.5rem;
 }
 
@@ -37,8 +38,8 @@
 }
 
 .addTrigger:focus {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: -2px;
+  outline: var(--border-width-focused) solid var(--color-link);
+  outline-offset: calc(-1 * var(--border-width-focused));
 }
 
 .addTrigger svg {
@@ -55,11 +56,6 @@
   max-height: calc(100dvh - 0.5em);
   overflow-y: auto;
   gap: 0.125em;
-  padding: 0.25em;
-  border: var(--line) solid var(--border-strong);
-  border-radius: var(--radius-s);
-  background: var(--raised);
-  box-shadow: var(--shadow-panel);
 }
 
 .actionDirections {
@@ -67,7 +63,7 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.125em;
   padding-bottom: 0.25em;
-  border-bottom: var(--line) solid var(--border);
+  border-bottom: var(--border-default);
   margin-bottom: 0.125em;
 }
 
@@ -76,13 +72,13 @@
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
-  color: var(--ink);
+  color: var(--color-text);
   cursor: pointer;
 }
 
 .actionMenu button[data-highlighted],
 .actionMenu button:focus-visible {
-  background: var(--hover-surface);
+  background: var(--surface-hovered);
 }
 
 .directionAction {
@@ -106,12 +102,12 @@
 }
 
 .actionMenu .dangerAction {
-  color: var(--danger);
+  color: var(--color-danger);
 }
 
 .actionMenu .dangerAction[data-highlighted],
 .actionMenu .dangerAction:focus-visible {
-  background: var(--danger-soft);
+  background: var(--color-danger-subtle);
 }
 
 .creationPopover {

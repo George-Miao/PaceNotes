@@ -20,14 +20,14 @@
 
 .archivedSummary {
   padding: var(--space-1) 0;
-  color: var(--muted);
-  font-size: 0.875rem;
-  font-weight: 650;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-label);
 }
 
 .archivedSummary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--border-focus);
+  outline-offset: var(--border-width-focused);
 }
 
 .archivedRows {

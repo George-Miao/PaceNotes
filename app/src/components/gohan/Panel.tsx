@@ -2,6 +2,7 @@ import { Icon } from "@iconify/react";
 import externalLinkIcon from "@iconify-icons/lucide/external-link";
 import heartIcon from "@iconify-icons/lucide/heart";
 import { useState } from "react";
+import { FieldError } from "~/components/ui/FieldError";
 import type { GohanState, gohanDetails } from "~/features/gohan/context";
 import { setWanted } from "~/features/gohan/gohan.functions";
 import { failureText } from "~/features/gohan/messages";
@@ -43,9 +44,7 @@ export default function Panel({
     <section className={styles.panel} aria-label={text("grantGohan")}>
       {error && !(canList && error === "connect") ? (
         <div className={styles.row}>
-          <span role="alert" className="field-error">
-            {failureText(error, text)}
-          </span>
+          <FieldError inline>{failureText(error, text)}</FieldError>
           <button type="button" className="text-button" onClick={gohan.refresh}>
             {text("retry")}
           </button>
@@ -165,9 +164,7 @@ function RestaurantView({
         <Reviews restaurant={detail} />
       ) : error ? (
         <div className={styles.row}>
-          <span className="field-error" role="alert">
-            {failureText(error, text)}
-          </span>
+          <FieldError inline>{failureText(error, text)}</FieldError>
           <button type="button" className="text-button" onClick={retry}>
             {text("retry")}
           </button>
@@ -244,11 +241,7 @@ function Wishlist({ restaurant, editor }: { restaurant: Restaurant; editor: Rest
       >
         <Icon icon={heartIcon} />
       </button>
-      {error ? (
-        <span className="field-error" role="alert">
-          {failureText(error, text)}
-        </span>
-      ) : null}
+      {error ? <FieldError inline>{failureText(error, text)}</FieldError> : null}
     </>
   );
 }

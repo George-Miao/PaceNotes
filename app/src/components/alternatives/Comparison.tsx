@@ -270,6 +270,7 @@ function Comparison({
                       <strong>{text("comparisonRoute", { number: path.number })}</strong>
                       <button
                         type="button"
+                        className="icon-button"
                         aria-label={label}
                         title={label}
                         aria-pressed={visible}

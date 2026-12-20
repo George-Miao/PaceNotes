@@ -16,15 +16,15 @@
   flex: 1;
   max-width: 100%;
   min-width: 0;
-  min-height: 1.5rem;
+  min-height: var(--size-avatar);
   position: relative;
   align-items: center;
   gap: var(--space-2) var(--space-1);
 }
 
 .text {
-  font-size: 1rem;
-  line-height: 1.35;
+  font-size: var(--font-size-heading);
+  line-height: var(--font-leading-compact);
   max-width: 100%;
   min-width: 0;
   overflow: hidden;
@@ -34,24 +34,24 @@
 
 @container (width < 24rem) {
   .title {
-    column-gap: 0.125rem;
+    column-gap: var(--space-half);
   }
 
   .text {
-    font-size: 0.875rem;
+    font-size: var(--font-size-body);
   }
 }
 
 .edit {
   display: inline-grid;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--size-avatar);
+  height: var(--size-avatar);
   flex: 0 0 1.5rem;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-s);
-  color: var(--muted);
+  border-radius: var(--radius-m);
+  color: var(--color-text-subtle);
   background: transparent;
 }
 
@@ -68,18 +68,18 @@
 }
 
 .titleTrigger:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--border-focus);
+  outline-offset: var(--border-width-focused);
 }
 
 .edit svg {
-  width: 0.75rem;
-  height: 0.75rem;
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
 }
 
 .edit:hover {
-  color: var(--ink);
-  background: var(--surface);
+  color: var(--color-text);
+  background: var(--surface-hovered);
 }
 
 .placeActions {
@@ -97,14 +97,14 @@
   box-sizing: border-box;
   overflow: hidden;
   text-overflow: ellipsis;
-  height: 2rem;
+  height: var(--size-control);
   padding: 0 var(--space-1);
-  border: var(--line) solid var(--border-strong);
+  border: var(--border-strong);
   border-radius: var(--radius-s);
-  color: var(--ink);
-  background: var(--raised);
+  color: var(--color-text);
+  background: var(--surface-raised);
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 .label {
@@ -118,30 +118,28 @@
 .headerAction {
   /* Leave room for the header to settle after its opening transition. */
   scroll-margin-block-end: var(--space-2);
-  color: var(--muted);
-  height: 2rem;
-  min-height: 2rem;
+  color: var(--color-text-subtle);
+  height: var(--size-control);
+  min-height: var(--size-control);
   flex: 0 0 2rem;
 }
 
-.headerAction:hover:enabled,
 .headerAction[aria-expanded="true"] {
-  color: var(--ink);
-  border-color: transparent;
-  background: var(--muted-surface);
+  color: var(--color-link);
+  background: var(--color-selected);
 }
 
 .titleEditAction {
-  width: 1.5rem;
-  height: 1.5rem;
-  min-height: 1.5rem;
+  width: var(--size-avatar);
+  height: var(--size-avatar);
+  min-height: var(--size-avatar);
   flex-basis: 1.5rem;
   padding: 0;
 }
 
 .titleEditAction svg {
-  width: 0.75rem;
-  height: 0.75rem;
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
 }
 
 .placeField {
@@ -156,20 +154,20 @@
 .placeField :global(.google-place-picker) {
   display: block;
   box-sizing: border-box;
-  min-height: 2.25rem;
-  border: var(--line) solid var(--border);
+  min-height: var(--size-field);
+  border: var(--border-default);
   border-radius: var(--radius-s);
-  color: var(--ink);
-  background: var(--raised);
+  color: var(--color-text);
+  background: var(--surface-raised);
 }
 
 .placeField :global(.google-place-picker):hover {
-  border-color: var(--border-strong);
+  border-color: var(--color-border-strong);
 }
 
 .placeField :global(.google-place-picker):focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--border-focus);
+  outline-offset: var(--border-width-focused);
 }
 
 .compactPlace {

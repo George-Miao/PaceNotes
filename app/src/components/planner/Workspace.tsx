@@ -139,7 +139,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
             <Dialog.Portal className={modalStyles.portal}>
               <Dialog.Backdrop
                 className={modalStyles.backdrop}
-                style={{ background: "var(--raised)" }}
+                style={{ background: "var(--surface-raised)" }}
               />
               <Dialog.Popup className={modalStyles.modal}>
                 <Dialog.Title>{text("loadingTrip")}</Dialog.Title>

@@ -5,16 +5,16 @@
   height: var(--calendar-track-height);
   grid-column: 1;
   grid-row: 3;
-  border-right: var(--line) solid var(--border);
+  border-right: var(--border-default);
   background: var(--surface);
 }
 
 .timeGutter time {
   position: absolute;
   right: 0.625em;
-  color: var(--muted);
-  font-size: 0.6875em;
-  line-height: 1;
+  color: var(--color-text-subtle);
+  font-size: var(--font-relative-caption);
+  line-height: var(--font-leading-single);
   transform: translateY(-50%);
 }
 
@@ -38,7 +38,7 @@
   height: var(--calendar-track-height);
   grid-column: 2 / -2;
   grid-row: 3;
-  color: var(--border);
+  color: var(--color-border);
   image-rendering: pixelated;
   pointer-events: none;
 }
@@ -57,21 +57,21 @@
   right: 0;
   left: 0;
   height: 0;
-  border-top: var(--line) solid var(--accent-ink);
+  border-top: var(--border-width) solid var(--color-link);
 }
 
 .timeGutter .hoverTime {
   --calendar-hover-arrow-width: 0.4375rem;
   z-index: 2;
-  right: calc(var(--calendar-hover-arrow-width) - var(--line));
+  right: calc(var(--calendar-hover-arrow-width) - var(--border-width));
   padding: 0.35em 0.65em;
-  border: var(--line) solid #111418;
+  border: var(--border-width) solid var(--color-border-inverse);
   border-radius: 0;
-  background: #22272d;
-  color: #fff;
-  font-size: 0.9375em;
+  background: var(--surface-inverse);
+  color: var(--color-text-inverse);
+  font-size: var(--font-relative-subheading);
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 .timeGutter .hoverTime::before,
@@ -83,14 +83,14 @@
   height: 0;
   border-top: 0.45em solid transparent;
   border-bottom: 0.45em solid transparent;
-  border-left: var(--calendar-hover-arrow-width) solid #111418;
+  border-left: var(--calendar-hover-arrow-width) solid var(--color-border-inverse);
   content: "";
   transform: translateY(-50%);
 }
 
 .timeGutter .hoverTime::after {
-  left: calc(100% - var(--line));
+  left: calc(100% - var(--border-width));
   border-top-width: 0.35em;
   border-bottom-width: 0.35em;
-  border-left: 0.45em solid #22272d;
+  border-left: 0.45em solid var(--surface-inverse);
 }

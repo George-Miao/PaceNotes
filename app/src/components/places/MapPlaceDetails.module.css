@@ -8,10 +8,10 @@
   height: 100%;
   max-height: min(60%, 32rem);
   flex-direction: column;
-  border: var(--line) solid var(--border-strong);
+  border: var(--border-strong);
   border-radius: var(--radius-m);
-  background: var(--raised);
-  box-shadow: 0 4px 20px rgb(25 30 36 / 20%);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-floating);
 }
 
 .panel:has(.content[data-unmatched]:not([hidden])) {
@@ -41,7 +41,7 @@
   justify-content: space-between;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
-  border-bottom: var(--line) solid var(--border);
+  border-bottom: var(--border-default);
 }
 .actions {
   display: flex;
@@ -50,15 +50,15 @@
 }
 
 .add {
-  min-height: 2rem;
+  min-height: var(--size-control);
   padding-inline: var(--space-3);
-  line-height: 1.25;
+  line-height: var(--font-leading-title);
   white-space: normal;
 }
 
 .content {
   grid-area: 2 / 1;
-  outline-offset: -2px;
+  outline-offset: calc(-1 * var(--border-width-focused));
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -77,7 +77,7 @@
 .content :global(.place-details-status) {
   margin: 0;
   padding: var(--space-4);
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 
 .viewport {
@@ -94,7 +94,7 @@
   --drawer-limit: min(68dvh, 42rem, 100dvh - 10rem);
   max-height: var(--drawer-limit);
   min-height: clamp(0px, var(--drag-height, var(--preferred-height, 0px)), var(--drawer-limit));
-  border-width: var(--line) 0 0;
+  border-width: var(--border-width) 0 0;
   border-radius: var(--radius-l) var(--radius-l) 0 0;
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -118,7 +118,7 @@
 
 .grip {
   flex: 1;
-  min-width: 1.5rem;
+  min-width: var(--size-avatar);
   height: 2.5rem;
   border: 0;
   padding: 0;
@@ -141,8 +141,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .drawer:not([data-swiping], [data-resizing]) {
     transition:
-      transform 180ms ease,
-      min-height 180ms ease;
+      transform var(--motion-duration-panel) var(--motion-ease-panel),
+      min-height var(--motion-duration-panel) var(--motion-ease-panel);
   }
 
   .drawer[data-starting-style],

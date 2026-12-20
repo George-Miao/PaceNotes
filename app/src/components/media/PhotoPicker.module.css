@@ -5,17 +5,17 @@
 
 .upload {
   width: 8rem;
-  height: 2rem;
+  height: var(--size-control);
 }
 
 .line {
   width: min(100%, 13rem);
-  height: 1rem;
+  height: var(--size-icon);
 }
 
 .label {
   width: 7rem;
-  height: 1.25rem;
+  height: var(--size-icon-large);
   margin-top: var(--space-1);
 }
 
@@ -43,14 +43,14 @@
 .hint,
 .empty {
   flex-basis: 100%;
-  color: var(--muted);
-  font-size: 0.75rem;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-label);
 }
 
 .photos legend {
   margin-bottom: var(--space-2);
-  font-size: 0.8125rem;
-  font-weight: 680;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-label);
 }
 
 .grid {
@@ -82,12 +82,12 @@
   padding: 0;
   border: 2px solid transparent;
   border-radius: var(--radius-m);
-  background: var(--muted-surface);
+  background: var(--surface-sunken);
 }
 
 .choice button:hover:not(:disabled),
 .choice button[aria-pressed="true"]:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--color-brand);
 }
 
 .choice img {
@@ -101,10 +101,10 @@
   position: absolute;
   top: var(--space-1);
   right: var(--space-1);
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--size-avatar);
+  height: var(--size-avatar);
   padding: var(--space-1);
   border-radius: var(--radius-s);
-  background: var(--accent-fill);
-  color: var(--on-accent);
+  background: var(--color-action);
+  color: var(--color-text-inverse);
 }

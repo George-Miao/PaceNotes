@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useId, useMemo, useState } from "react";
 import { Dropdown } from "~/components/ui/Dropdown";
+import { FieldError } from "~/components/ui/FieldError";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import { selectOption, type TripChoice, type TripOption } from "~/features/trip/alternatives";
@@ -36,11 +37,7 @@ function FormActions({ submit, valid, stale }: { submit: string; valid: boolean;
   const text = useTripText();
   return (
     <>
-      {stale && (
-        <p role="alert" className="field-error">
-          {text("tripChanged")}
-        </p>
-      )}
+      {stale && <FieldError>{text("tripChanged")}</FieldError>}
       <div className={modalStyles.actions}>
         <Dialog.Close className="ghost-button">{text("cancel")}</Dialog.Close>
         <button type="submit" className="primary-button" disabled={!valid || stale}>

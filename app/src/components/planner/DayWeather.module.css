@@ -4,49 +4,49 @@
   align-items: center;
   justify-self: start;
   flex: none;
-  gap: 0.25rem;
-  min-height: 1.5rem;
+  gap: var(--space-1);
+  min-height: var(--size-avatar);
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
-  color: var(--muted);
-  font-size: 0.75rem;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-label);
   font-variant-numeric: tabular-nums;
-  font-weight: 520;
-  line-height: 1;
+  font-weight: var(--font-weight-medium);
+  line-height: var(--font-leading-single);
   white-space: nowrap;
 }
 
 .trigger svg,
 .unavailable svg {
-  font-size: 1rem;
+  font-size: var(--font-size-heading);
 }
 
 .trigger {
   margin-inline: calc(-1 * var(--space-1));
-  padding: 0 0.375rem;
+  padding: 0 var(--space-1-half);
 }
 
 .trigger strong {
-  color: var(--ink);
-  font-weight: 650;
+  color: var(--color-text);
+  font-weight: var(--font-weight-label);
 }
 
 .trigger:hover,
 .trigger[data-popup-open] {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
+  color: var(--color-link);
+  background: var(--color-selected);
 }
 
 .separator {
-  color: var(--border-strong);
+  color: var(--color-border-strong);
 }
 
 .loading {
   width: 4.5rem;
   height: 0.8125rem;
   border-radius: var(--radius-s);
-  background: var(--muted-surface);
+  background: var(--surface-sunken);
 }
 
 .positioner {
@@ -58,18 +58,18 @@
   gap: var(--space-1);
   max-width: min(18rem, var(--available-width));
   padding: var(--space-3);
-  border: var(--line) solid var(--border);
+  border: var(--border-default);
   border-radius: var(--radius-m);
-  background: var(--raised);
-  color: var(--muted);
-  box-shadow: var(--shadow-panel);
-  font-size: 0.8125rem;
+  background: var(--surface-raised);
+  color: var(--color-text-subtle);
+  box-shadow: var(--elevation-overlay);
+  font-size: var(--font-size-small);
 }
 
 .name {
   margin: 0;
-  color: var(--ink);
-  font-size: 0.875rem;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
   overflow-wrap: anywhere;
 }
 
@@ -78,8 +78,8 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-1);
-  font-size: 0.75rem;
+  font-size: var(--font-size-label);
 }
 .sources a {
-  color: var(--accent-ink);
+  color: var(--color-link);
 }

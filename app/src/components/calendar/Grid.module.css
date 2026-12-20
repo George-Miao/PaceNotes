@@ -32,8 +32,8 @@
   min-width: 0;
   gap: var(--space-3);
   padding: var(--space-3);
-  border-top: var(--line) solid var(--border);
-  background: var(--raised);
+  border-top: var(--border-default);
+  background: var(--surface-raised);
   overflow-wrap: anywhere;
 }
 
@@ -43,7 +43,7 @@
 
 .root > :global(.item-editor) > :global(.item-editor-content) {
   border: 0;
-  border-top: var(--line) solid var(--border);
+  border-top: var(--border-default);
   border-radius: 0;
 }
 
@@ -78,7 +78,7 @@
 .allDayCell {
   position: sticky;
   z-index: 8;
-  background: var(--raised);
+  background: var(--surface-raised);
 }
 
 .endHeader,
@@ -86,19 +86,19 @@
   position: sticky;
   z-index: 8;
   grid-column: -2;
-  background: var(--raised);
+  background: var(--surface-raised);
 }
 
 .endHeader {
   top: 0;
   grid-row: 1;
-  border-bottom: var(--line) solid var(--border);
+  border-bottom: var(--border-default);
 }
 
 .endAllDay {
   top: var(--calendar-header-height);
   grid-row: 2;
-  border-bottom: var(--line) solid var(--border);
+  border-bottom: var(--border-default);
 }
 
 .endTrack {
@@ -113,8 +113,8 @@
   left: 0;
   grid-column: 1;
   grid-row: 1;
-  border-right: var(--line) solid var(--border);
-  border-bottom: var(--line) solid var(--border);
+  border-right: var(--border-default);
+  border-bottom: var(--border-default);
 }
 
 .dayHeader {
@@ -126,9 +126,9 @@
   justify-content: space-between;
   gap: 0.5em;
   grid-row: 1;
-  padding: 0.125rem 0.75em;
-  border-right: var(--line) solid var(--border);
-  border-bottom: var(--line) solid var(--border);
+  padding: var(--space-half) 0.75em;
+  border-right: var(--border-default);
+  border-bottom: var(--border-default);
   cursor: default;
 }
 
@@ -143,7 +143,7 @@
 
 .hasChoices .dayHeader {
   height: var(--calendar-header-height);
-  padding-bottom: calc(var(--calendar-choices-height) + 0.25rem);
+  padding-bottom: calc(var(--calendar-choices-height) + var(--space-1));
 }
 
 .choices {
@@ -152,12 +152,12 @@
   height: var(--calendar-choices-height);
   overflow-y: auto;
   overscroll-behavior: contain;
-  font-size: 0.8rem;
+  font-size: var(--font-size-small);
 }
 
 .dayHeader time {
-  font-size: 0.8em;
-  font-weight: 800;
+  font-size: var(--font-relative-small);
+  font-weight: var(--font-weight-heavy);
   white-space: nowrap;
 }
 .dayHeading {
@@ -180,20 +180,20 @@
   gap: 0.1875rem;
   padding: 0.0625rem 0.3125rem;
   overflow: hidden;
-  border: var(--line) solid color-mix(in srgb, var(--warning) 38%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--warning) 9%, transparent);
-  color: var(--warning);
-  font-size: 0.75rem;
-  font-weight: 620;
-  line-height: 1.25;
+  border: var(--border-warning);
+  border-radius: var(--radius-pill);
+  background: var(--surface-warning-overlay);
+  color: var(--color-warning);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--font-leading-title);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .missingLodging svg {
   flex: none;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small);
 }
 
 .allDayLabel {
@@ -206,17 +206,17 @@
   grid-column: 1;
   grid-row: 2;
   padding: 0.75em 0.625em;
-  border-right: var(--line) solid var(--border);
-  border-bottom: var(--line) solid var(--border);
-  color: var(--muted);
-  font-size: 0.625em;
+  border-right: var(--border-default);
+  border-bottom: var(--border-default);
+  color: var(--color-text-subtle);
+  font-size: var(--font-relative-tick);
 }
 
 .allDayCell {
   top: var(--calendar-header-height);
   min-height: max(3em, var(--calendar-lodging-height));
-  border-right: var(--line) solid var(--border);
-  border-bottom: var(--line) solid var(--border);
+  border-right: var(--border-default);
+  border-bottom: var(--border-default);
 }
 
 .allDayCell:focus-within {
@@ -226,8 +226,8 @@
 .selectionBox {
   position: fixed;
   z-index: 100;
-  border: var(--line) solid var(--accent-ink);
-  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
+  border: var(--border-width) solid var(--color-link);
+  background: var(--surface-selection-overlay);
   pointer-events: none;
 }
 
@@ -239,10 +239,10 @@
   max-width: calc(100% - 1em);
   margin: 0 auto;
   padding: 0.5em 0.75em;
-  border: var(--line) solid var(--border);
+  border: var(--border-default);
   border-radius: var(--radius-s);
-  background: var(--raised);
-  box-shadow: var(--shadow-panel);
-  color: var(--danger);
-  font-size: 0.75em;
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-overlay);
+  color: var(--color-danger);
+  font-size: var(--font-relative-label);
 }

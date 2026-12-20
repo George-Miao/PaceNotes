@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
 import paperclipIcon from "@iconify-icons/lucide/paperclip";
 import { useRef, useState } from "react";
+import { FieldError } from "~/components/ui/FieldError";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import { uploadMedia } from "~/features/media/client";
@@ -88,11 +89,7 @@ export function AttachmentEditor({ itemId }: { itemId: string }) {
           </button>
         </>
       )}
-      {error || full ? (
-        <p className="field-error" role="alert">
-          {text(error ?? "mediaLimit")}
-        </p>
-      ) : null}
+      {error || full ? <FieldError>{text(error ?? "mediaLimit")}</FieldError> : null}
       {pending ? (
         <Modal
           title={text("mediaDeleteConfirm", { name: pending.name })}

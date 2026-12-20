@@ -4,7 +4,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   min-width: 0;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small);
 }
 
 .actions,
@@ -13,8 +13,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
-  font-size: 0.75rem;
-  color: var(--muted);
+  font-size: var(--font-size-label);
+  color: var(--color-text-subtle);
 }
 
 .match {
@@ -36,7 +36,7 @@
 }
 
 .query {
-  height: 2.25rem;
+  height: var(--size-field);
 }
 
 .placeholder {
@@ -47,29 +47,29 @@
 
 .name {
   width: 55%;
-  height: 1rem;
+  height: var(--size-icon);
 }
 
 .meta {
   width: 75%;
-  height: 0.75rem;
+  height: var(--size-icon-small);
 }
 
 .results button {
-  min-height: 2.25rem;
+  min-height: var(--size-field);
   border: 0;
-  border-top: var(--line) solid var(--border);
+  border-top: var(--border-default);
   padding: var(--space-2) var(--space-1);
   background: transparent;
   text-align: left;
 }
 
 .results button:hover {
-  background: var(--hover-surface);
+  background: var(--surface-hovered);
 }
 
 .results button:focus-visible {
-  outline-offset: -2px;
+  outline-offset: calc(-1 * var(--border-width-focused));
 }
 
 .results strong {
@@ -79,7 +79,7 @@
 
 .results small {
   display: block;
-  color: var(--muted);
+  color: var(--color-text-subtle);
   overflow-wrap: anywhere;
 }
 
@@ -88,5 +88,5 @@
   justify-items: center;
   padding: var(--space-3);
   gap: var(--space-1);
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }

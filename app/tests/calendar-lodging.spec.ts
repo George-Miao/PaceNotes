@@ -429,7 +429,7 @@ test("calendar colors the full stay when departure conflicts", async ({ page }) 
       const backgroundColor = original.backgroundColor;
       const backgroundImage = original.backgroundImage;
       const dangerProbe = document.createElement("span");
-      dangerProbe.style.color = "var(--danger)";
+      dangerProbe.style.color = "var(--color-danger)";
       element.append(dangerProbe);
       const danger = getComputedStyle(dangerProbe).color;
       dangerProbe.remove();

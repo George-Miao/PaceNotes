@@ -44,13 +44,13 @@
   }
 
   .manager h3 {
-    font-size: 0.9375rem;
+    font-size: var(--font-size-subheading);
   }
 
   .manager small,
   .picker legend {
-    color: var(--muted);
-    font-size: 0.75rem;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-label);
   }
 
   .manager.overview {
@@ -78,7 +78,7 @@
     align-self: start;
     width: 0.875rem;
     height: 0.875rem;
-    margin-block-start: 0.125rem;
+    margin-block-start: var(--space-half);
   }
 
   .toolbar {
@@ -88,7 +88,7 @@
 
   .toolbar .compare {
     padding-inline: var(--space-2);
-    color: var(--ink);
+    color: var(--color-text);
   }
 
   .toolbar > :global(.icon-button) {
@@ -98,7 +98,7 @@
 
   .manager.optionList {
     gap: 0;
-    border-top: var(--line) solid var(--border);
+    border-top: var(--border-default);
     padding-block: 0;
   }
 
@@ -108,7 +108,7 @@
   }
 
   .option + .option {
-    border-top: var(--line) solid var(--border);
+    border-top: var(--border-default);
   }
 
   .option:last-child {
@@ -124,30 +124,30 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 2rem;
-    height: 2rem;
+    width: var(--size-control);
+    height: var(--size-control);
     padding: 0;
     border: none;
-    border-radius: var(--radius-s);
-    color: var(--muted);
+    border-radius: var(--radius-m);
+    color: var(--color-text-subtle);
     background: transparent;
   }
 
   .optionHeader > button:enabled:hover,
   .optionHeader > button[data-popup-open] {
-    color: var(--ink);
-    background: var(--hover-surface);
+    color: var(--color-text);
+    background: var(--surface-hovered);
   }
 
   .optionHeader > button:disabled {
-    background: var(--accent-soft);
-    color: var(--accent-ink);
+    background: var(--color-selected);
+    color: var(--color-link);
     cursor: default;
   }
 
   .option > :global(.markdown-preview) {
-    color: var(--muted);
-    font-size: 0.8125rem;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-small);
   }
 
   @media (width <= 34rem) {
@@ -175,7 +175,7 @@
     justify-self: start;
     min-width: 0;
     max-width: 100%;
-    line-height: 1.35;
+    line-height: var(--font-leading-compact);
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -225,14 +225,14 @@
   }
 
   .badge {
-    color: var(--accent-ink);
-    font-size: 0.75rem;
-    font-weight: 680;
+    color: var(--color-link);
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-label);
   }
 
   .add {
     margin-block-start: var(--space-1);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-small);
   }
 
   .add > div {
@@ -241,7 +241,7 @@
   }
 
   .add > button {
-    min-height: 2.25rem;
+    min-height: var(--size-field);
     padding-inline: var(--space-2);
   }
 
@@ -273,16 +273,16 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     column-gap: var(--space-2);
-    font-size: 0.8125rem;
-    min-height: 2rem;
+    font-size: var(--font-size-small);
+    min-height: var(--size-control);
   }
 
   .day {
     grid-column: 1 / -1;
     margin-top: var(--space-1);
-    font-size: 0.75rem;
-    font-weight: 650;
-    color: var(--muted);
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-label);
+    color: var(--color-text-subtle);
   }
 
   .item .tools {
@@ -296,13 +296,13 @@
   .entry svg {
     width: 0.875rem;
     height: 0.875rem;
-    color: var(--muted);
+    color: var(--color-text-subtle);
   }
 
   .entry time {
     flex: none;
     font-variant-numeric: tabular-nums;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
   }
 
   .entry small {
@@ -315,41 +315,41 @@
     overflow: auto;
     overscroll-behavior: contain;
     padding: var(--space-1);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-small);
   }
 
   .picker legend {
-    font-weight: 680;
+    font-weight: var(--font-weight-label);
   }
 
   .check {
-    min-height: 2rem;
+    min-height: var(--size-control);
     padding: var(--space-1);
     border-radius: var(--radius-s);
     cursor: pointer;
   }
 
   .check:hover {
-    background: var(--muted-surface);
+    background: var(--surface-sunken);
   }
 
   .check:has(:checked) {
-    background: var(--accent-soft);
+    background: var(--color-selected);
   }
 
   .check input {
     flex: none;
-    width: 1rem;
-    height: 1rem;
+    width: var(--size-icon);
+    height: var(--size-icon);
     margin: 0;
-    accent-color: var(--accent-fill);
+    accent-color: var(--color-action);
   }
 
   .empty {
     flex-direction: column;
     justify-content: center;
     padding-block: var(--space-4);
-    color: var(--muted);
+    color: var(--color-text-subtle);
     text-align: center;
   }
 }

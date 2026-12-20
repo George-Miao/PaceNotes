@@ -13,19 +13,19 @@
   width: 2.5rem;
   min-height: 2.5rem;
   padding: 0;
-  box-shadow: var(--shadow);
+  box-shadow: var(--elevation-card);
 }
 
 .filter svg,
 .placeholder {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: var(--size-icon-large);
+  height: var(--size-icon-large);
 }
 
 .filter[data-popup-open] {
-  color: var(--accent-ink);
-  border-color: var(--accent-ink);
-  background: var(--accent-soft);
+  color: var(--color-link);
+  border-color: var(--color-link);
+  background: var(--color-selected);
 }
 
 .positioner {
@@ -40,11 +40,11 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: var(--space-3);
-  border: var(--line) solid var(--border-strong);
+  border: var(--border-strong);
   border-radius: var(--radius-m);
-  background: var(--raised);
-  box-shadow: var(--shadow-panel);
-  font-size: 0.8125rem;
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-overlay);
+  font-size: var(--font-size-small);
 }
 
 .header {
@@ -56,15 +56,15 @@
 .heading {
   flex: 1;
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--font-size-body);
 }
 
 .status {
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 
 .error {
-  color: var(--danger);
+  color: var(--color-danger);
 }
 
 .marker,
@@ -74,7 +74,7 @@
   justify-content: center;
   min-width: 1.625rem;
   height: 1.625rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0;
 }
 
@@ -92,48 +92,48 @@
 
 .symbol {
   display: block;
-  width: 1.25rem;
-  height: 1.25rem;
-  padding: 0.125rem;
-  border-radius: 50%;
-  background: #9a9187;
-  color: #fff;
-  box-shadow: 0 1px 3px rgb(25 30 36 / 30%);
+  width: var(--size-icon-large);
+  height: var(--size-icon-large);
+  padding: var(--space-half);
+  border-radius: var(--radius-circle);
+  background: var(--color-pin-neutral);
+  color: var(--color-text-inverse);
+  box-shadow: var(--elevation-pin);
   pointer-events: none;
 }
 
 .symbol[data-verdict="must"] {
-  background: #e8452c;
+  background: var(--color-pin-high);
 }
 
 .symbol[data-verdict="ok"] {
-  background: #2f9e6a;
+  background: var(--color-pin-good);
 }
 
 .symbol[data-verdict="filler"] {
-  background: #d49a1a;
+  background: var(--color-pin-mid);
 }
 
 .symbol[data-verdict="bad"] {
-  background: #7b6656;
+  background: var(--color-pin-low);
 }
 
 .cluster {
   gap: var(--space-1);
   padding: 0 0.4375rem;
-  border: var(--line) solid var(--border-strong);
-  background: var(--raised);
-  color: var(--ink);
-  font-size: 0.75rem;
-  font-weight: 750;
-  box-shadow: var(--shadow);
+  border: var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-bold);
+  box-shadow: var(--elevation-card);
 }
 
 .cluster .symbol {
   width: 0.875rem;
   height: 0.875rem;
   padding: 0;
-  color: var(--accent-ink);
+  color: var(--color-link);
   background: transparent;
   box-shadow: none;
 }
@@ -157,8 +157,8 @@
   align-items: center;
   gap: var(--space-1);
   width: max-content;
-  height: 1.5rem;
-  padding: 0 0.125rem 0 var(--space-1);
+  height: var(--size-avatar);
+  padding: 0 var(--space-half) 0 var(--space-1);
 }
 
 :global(.map-marker-stack-more) > .symbol {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { FieldError } from "~/components/ui/FieldError";
 import { useTripText } from "~/features/trip/language";
 import { getTripMetadata } from "~/features/trip/trip.functions";
 
@@ -55,7 +56,7 @@ export function PublicItinerarySetting({
         {text("webPublicItinerary")}
       </label>
       {failed ? (
-        <p className="field-error" role="alert">
+        <FieldError>
           {text("settingsSaveFailed")}{" "}
           <button
             type="button"
@@ -67,7 +68,7 @@ export function PublicItinerarySetting({
           >
             {text("retry")}
           </button>
-        </p>
+        </FieldError>
       ) : null}
     </div>
   );

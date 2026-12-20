@@ -71,7 +71,7 @@ function DayRouteControl({ stops }: { stops: readonly MapStop[] | undefined }) {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner className={styles.positioner} align="end" sideOffset={4}>
-          <Menu.Popup className={styles.menu} aria-label={label}>
+          <Menu.Popup className={`menu-surface ${styles.menu}`} aria-label={label}>
             {links.map(({ url, from, to }, index) => {
               const part = text("dayRoutePart", { number: index + 1, from, to });
               return (
@@ -299,7 +299,7 @@ function DayAddControl({
         <Menu.Portal>
           <Menu.Positioner className={styles.positioner} align="end" sideOffset={4}>
             <Menu.Popup
-              className={styles.menu}
+              className={`menu-surface ${styles.menu}`}
               aria-label={text("addItemToDay", { date: dayLabel })}
             >
               {itemTypes.map(({ type, icon }) => {

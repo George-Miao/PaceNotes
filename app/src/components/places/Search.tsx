@@ -1,4 +1,5 @@
 import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
+import { FieldError } from "~/components/ui/FieldError";
 import { useGohan } from "~/features/gohan/context";
 import type { GooglePlaceSelection } from "~/features/google/google";
 import { useTripText } from "~/features/trip/language";
@@ -174,7 +175,7 @@ export function PlaceSearch({
         </div>
       ) : null}
       {placing ? <p role="status">{text("checkingPlacement")}</p> : null}
-      {error ? <p className="field-error">{error}</p> : null}
+      {error ? <FieldError>{error}</FieldError> : null}
     </section>
   );
 }

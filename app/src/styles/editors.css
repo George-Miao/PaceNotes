@@ -1,10 +1,9 @@
 @layer modules {
   @media (prefers-reduced-motion: no-preference) {
     .item-editor {
-      --editor-duration: 180ms;
       transition:
-        opacity var(--editor-duration) ease,
-        translate var(--editor-duration) ease;
+        opacity var(--motion-duration-panel) var(--motion-ease-panel),
+        translate var(--motion-duration-panel) var(--motion-ease-panel);
     }
     .item-editor[inert] {
       opacity: 0;
@@ -19,9 +18,9 @@
       align-items: start;
       /* Let picker menus overflow only once the row is fully open. */
       transition:
-        grid-template-rows var(--editor-duration) ease,
-        opacity var(--editor-duration) ease,
-        overflow 0s var(--editor-duration) allow-discrete;
+        grid-template-rows var(--motion-duration-panel) var(--motion-ease-panel),
+        opacity var(--motion-duration-panel) var(--motion-ease-panel),
+        overflow 0s var(--motion-duration-panel) allow-discrete;
     }
     .itinerary-unit > .item-editor[inert] {
       grid-template-rows: minmax(0, 0fr);
@@ -52,10 +51,10 @@
     gap: var(--space-3);
     margin: 0;
     padding: var(--space-3);
-    border: var(--line) solid var(--border);
+    border: var(--border-default);
     border-top: 0;
     border-radius: 0 0 var(--radius-s) var(--radius-s);
-    background: var(--raised);
+    background: var(--surface-raised);
   }
   .itinerary-unit > .itinerary-entry:has(+ .item-editor) {
     border-radius: var(--radius-s) var(--radius-s) 0 0;
@@ -68,7 +67,7 @@
     align-items: center;
   }
   .editor-grid {
-    --editor-control-height: 2.375rem;
+    --editor-control-height: var(--size-field-editor);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
@@ -128,6 +127,6 @@
     margin-bottom: 0;
   }
   .markdown-empty {
-    color: var(--muted);
+    color: var(--color-text-subtle);
   }
 }

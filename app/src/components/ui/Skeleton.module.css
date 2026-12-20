@@ -3,16 +3,16 @@
   border-radius: var(--radius-s);
   background: linear-gradient(
     100deg,
-    var(--muted-surface) 20%,
+    var(--surface-sunken) 20%,
     var(--surface) 40%,
-    var(--muted-surface) 60%
+    var(--surface-sunken) 60%
   );
   background-size: 220% 100%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .skeleton {
-    animation: shimmer 1.25s ease-in-out infinite;
+    animation: shimmer var(--motion-duration-shimmer) var(--motion-ease-cycle) infinite;
   }
 }
 

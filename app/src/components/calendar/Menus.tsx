@@ -182,7 +182,7 @@ function ContextMenuSurface({
           sticky
         >
           <Menu.Popup
-            className={styles.actionMenu}
+            className={`menu-surface ${styles.actionMenu}`}
             aria-label={label}
             finalFocus={() => restoreFocus.current}
             onFocus={(event) => {

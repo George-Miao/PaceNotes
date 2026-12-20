@@ -1,5 +1,5 @@
 .noteStack button[data-option] {
-  border-bottom: 2px solid var(--accent);
+  border-bottom: 2px solid var(--color-brand);
 }
 
 [data-calendar-day-header]:has(.noteStack button:hover),
@@ -32,10 +32,10 @@
   place-items: center;
   margin-left: -0.65em;
   padding: 0;
-  border: var(--line) solid var(--border-strong);
-  border-radius: 50%;
-  background: var(--raised);
-  color: var(--accent);
+  border: var(--border-strong);
+  border-radius: var(--radius-circle);
+  background: var(--surface-raised);
+  color: var(--color-brand);
   cursor: pointer;
 }
 
@@ -59,23 +59,23 @@
   width: max-content;
   max-width: 16rem;
   visibility: hidden;
-  padding: 0.4rem 0.55rem;
-  border: var(--line) solid var(--border-strong);
+  padding: var(--space-1-half) 0.55rem;
+  border: var(--border-strong);
   border-radius: var(--radius-s);
-  background: var(--raised);
-  box-shadow: var(--shadow-panel);
-  color: var(--ink);
-  font-size: 0.75rem;
-  font-weight: 500;
-  line-height: 1.35;
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-overlay);
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--font-leading-compact);
   opacity: 0;
   pointer-events: none;
   text-align: left;
   transform: translate(-50%, -0.2rem);
   transition:
-    opacity 100ms ease,
-    transform 100ms ease,
-    visibility 100ms;
+    opacity var(--motion-duration-fast) var(--motion-ease-panel),
+    transform var(--motion-duration-fast) var(--motion-ease-panel),
+    visibility var(--motion-duration-fast);
   white-space: normal;
 }
 

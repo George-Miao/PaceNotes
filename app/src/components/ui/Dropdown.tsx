@@ -115,7 +115,7 @@ export function Dropdown({
           ref={attachTrigger}
           id={id}
           aria-label={`${label}: ${selected?.ariaLabel ?? selected?.label ?? displayPlaceholder}`}
-          className={styles.trigger}
+          className={`field-control ${styles.trigger}`}
         >
           {selected ? (
             <span className={`${styles.value}${selected.muted ? ` ${styles.muted}` : ""}`}>
@@ -140,7 +140,7 @@ export function Dropdown({
             collisionPadding={8}
             alignItemWithTrigger={false}
           >
-            <Select.Popup aria-label={label} className={styles.list}>
+            <Select.Popup aria-label={label} className={`menu-surface ${styles.list}`}>
               <DropdownItems options={options} />
             </Select.Popup>
           </Select.Positioner>

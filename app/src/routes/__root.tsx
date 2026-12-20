@@ -7,6 +7,7 @@ import { IconButtonTooltips } from "~/components/ui/IconButtonTooltips";
 import { getPublicConfig } from "~/features/config/public-config";
 import { UiLanguageContext } from "~/features/trip/ui-language";
 import appCss from "~/styles/app.css?url";
+import { neutral25 } from "~/styles/palette";
 
 const PageNotFound = lazy(() =>
   import("~/features/trip/route-state").then((m) => ({ default: m.PageNotFound })),
@@ -23,7 +24,7 @@ export const Route = createRootRoute({
       { title: "PaceNotes" },
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { name: "theme-color", content: "#f8f8f7" },
+      { name: "theme-color", content: neutral25 },
       {
         name: "description",
         content: loaderData?.description,

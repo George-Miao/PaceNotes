@@ -10,10 +10,10 @@
   gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-s);
-  background: var(--warning-soft);
-  color: var(--ink);
-  font-size: 0.8125rem;
-  line-height: 1.45;
+  background: var(--color-warning-subtle);
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  line-height: var(--font-leading-body);
   overflow-wrap: anywhere;
 }
 

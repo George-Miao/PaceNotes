@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { blue225 } from "../../styles/palette";
 import { dayColor } from "../trip/day-colors";
 import { googleCache } from "./cache.server";
 import { googleServerKey } from "./key.server";
@@ -129,7 +130,7 @@ function staticMap(paths: Path[], language: string, key: string) {
   params.set("language", language);
   params.set("key", key);
   params.append("style", "feature:poi|visibility:off");
-  params.append("style", "feature:water|element:geometry|color:0xb7e5fa");
+  params.append("style", `feature:water|element:geometry|color:0x${blue225.slice(1)}`);
   const markers = new Map<string, Set<string>>();
   let longest = 0;
   let totalPoints = 0;
