@@ -3,6 +3,10 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    devshell = {
+      url = "github:numtide/devshell";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     flake-utils.url = "github:numtide/flake-utils";
   };
 
@@ -10,6 +14,7 @@
     {
       self,
       nixpkgs,
+      devshell,
       flake-utils,
     }:
     flake-utils.lib.eachSystem
@@ -212,22 +217,35 @@
             motis-build = flake-utils.lib.mkApp { drv = motisBuild; };
             motis = flake-utils.lib.mkApp { drv = motisRun; };
           };
-          devShells.default = pkgs.mkShell {
-            packages = [
+          devShells.default = devshell.legacyPackages.${system}.mkShell {
+            devshell.name = "pacenotes";
+            devshell.packages = [
               pkgs.infisical
               pkgs.nodejs_24
               pkgs.typescript
               (lib.getBin pkgs.librsvg)
               pnpm
-              pkgs.postgresql_18
+              (lib.getBin pkgs.postgresql_18)
               pkgs.docker-compose
             ];
-            FONTCONFIG_FILE = previewFonts;
-            PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
-            PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
-            shellHook = ''
-              export PATH="$PWD/app/node_modules/.bin:$PATH"
-            '';
+            env = [
+              {
+                name = "FONTCONFIG_FILE";
+                value = previewFonts;
+              }
+              {
+                name = "PLAYWRIGHT_BROWSERS_PATH";
+                value = pkgs.playwright-driver.browsers;
+              }
+              {
+                name = "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD";
+                value = "1";
+              }
+              {
+                name = "PATH";
+                prefix = "app/node_modules/.bin";
+              }
+            ];
           };
           packages = {
             default = app;
