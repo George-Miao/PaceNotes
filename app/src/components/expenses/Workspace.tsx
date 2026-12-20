@@ -9,27 +9,29 @@ import walletIcon from "@iconify-icons/lucide/wallet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { FriendName } from "~/components/tripmates/FriendName";
+import { FieldError } from "~/components/ui/FieldError";
 import { MarkdownExcerpt } from "~/components/ui/MarkdownExcerpt";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import { setTripCurrency } from "~/features/collaboration/document";
 import { exportExpensesCsv } from "~/features/expense/expense-csv";
-import type { ExpenseCategory, Settlement } from "~/features/expense/model";
+import type { Settlement } from "~/features/expense/model";
 import {
   balances,
   browserCurrency,
-  categoryTotals,
   hasStaleConversions,
   suggestSettlements,
 } from "~/features/expense/money";
+import { useAmountVisibility } from "~/features/expense/visibility";
 import type { GooglePlaceView } from "~/features/google/google";
 import { useTripText, useUiLanguage } from "~/features/trip/language";
 import type { TripSnapshot } from "~/features/trip/model";
 import { CurrencyDropdown } from "./CurrencyDropdown";
 import { ExpenseEditor } from "./Editor";
-import { categoryIcons, categoryLabel, MoneyDisplay } from "./helpers";
+import { Balance, MoneyDisplay } from "./helpers";
 import { ExpenseLedger } from "./Ledger";
 import { SettlementEditor } from "./SettlementEditor";
+import { SpendingByCategory } from "./SpendingByCategory";
 import styles from "./Workspace.module.css";
 
 type Props = {
@@ -73,6 +75,7 @@ export function ExpensesWorkspace({
   const [pageError, setPageError] = useState("");
   const text = useTripText();
   const language = useUiLanguage();
+  const { visible } = useAmountVisibility();
 
   const paymentDateFormat = useMemo(
     () =>
@@ -95,7 +98,7 @@ export function ExpensesWorkspace({
     ? [activeFriend, ...friends.filter((friend) => friend.id !== activeFriend.id)]
     : friends;
   const stale = hasStaleConversions(snapshot);
-  const net = currency && !stale ? balances(snapshot) : {};
+  const net = visible && currency && !stale ? balances(snapshot) : {};
   const suggestions =
     dialog?.kind === "settleUp" && currency && !stale ? suggestSettlements(snapshot) : [];
 
@@ -162,13 +165,16 @@ export function ExpensesWorkspace({
               className="icon-button"
               aria-label={text("expenseExport")}
               title={text("expenseExport")}
-              disabled={!currency}
+              disabled={!currency || !visible}
             >
               <Icon icon={downloadIcon} aria-hidden="true" />
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Positioner className={styles.exportPositioner} align="end" sideOffset={4}>
-                <Menu.Popup className={styles.exportPopup} aria-label={text("expenseExportFormat")}>
+                <Menu.Popup
+                  className={`menu-surface ${styles.exportPopup}`}
+                  aria-label={text("expenseExportFormat")}
+                >
                   <Menu.Item nativeButton render={<button type="button" />} onClick={exportCsv}>
                     CSV
                   </Menu.Item>
@@ -190,11 +196,7 @@ export function ExpensesWorkspace({
         </div>
       </header>
 
-      {pageError ? (
-        <p role="alert" className="field-error">
-          {pageError}
-        </p>
-      ) : null}
+      {pageError ? <FieldError>{pageError}</FieldError> : null}
       {!currency ? (
         <div className={styles.notice}>
           <div>
@@ -228,9 +230,7 @@ export function ExpensesWorkspace({
                       <span className={styles.selfBadge}>{text("expenseYou")}</span>
                     ) : null}
                   </div>
-                  <strong className={(net[friend.id] ?? 0) < 0 ? styles.negative : styles.positive}>
-                    <MoneyDisplay amountMinor={net[friend.id] ?? 0} currency={currency} />
-                  </strong>
+                  <Balance amountMinor={net[friend.id] ?? 0} currency={currency} />
                 </div>
               ))
             ) : (
@@ -327,7 +327,9 @@ export function ExpensesWorkspace({
                           currency={settlement.currency}
                         />
                       </strong>
-                      {settlement.currency !== currency && !settlement.conversion.stale ? (
+                      {visible &&
+                      settlement.currency !== currency &&
+                      !settlement.conversion.stale ? (
                         <small>
                           (
                           <MoneyDisplay
@@ -352,28 +354,7 @@ export function ExpensesWorkspace({
       ) : null}
       {dialog?.kind === "categories" && currency ? (
         <Modal title={text("expenseSpendingByCategory")} onClose={closeDialog}>
-          <div className={styles.categoryTotals}>
-            {stale ? (
-              <p role="status" className={styles.warning}>
-                {text("expenseRatesRefreshing")}
-              </p>
-            ) : (
-              Object.entries(categoryTotals(snapshot)).map(([category, total]) => {
-                const expenseCategory = category as ExpenseCategory;
-                return (
-                  <div key={category}>
-                    <span className={styles.categoryName}>
-                      <Icon icon={categoryIcons[expenseCategory]} aria-hidden="true" />
-                      {categoryLabel(expenseCategory, text)}
-                    </span>
-                    <strong>
-                      <MoneyDisplay amountMinor={total} currency={currency} />
-                    </strong>
-                  </div>
-                );
-              })
-            )}
-          </div>
+          <SpendingByCategory snapshot={snapshot} currency={currency} stale={stale} />
           <div className={modalStyles.actions}>
             <Dialog.Close className="secondary-button">{text("expenseClose")}</Dialog.Close>
           </div>
@@ -438,11 +419,7 @@ function CurrencyDialog({ document, onClose }: { document: Y.Doc; onClose: () =>
           <span>{text("tripCurrency")}</span>
           <CurrencyDropdown label={text("tripCurrency")} value={currency} onChange={setCurrency} />
         </div>
-        {error ? (
-          <p role="alert" className="field-error">
-            {error}
-          </p>
-        ) : null}
+        {error ? <FieldError>{error}</FieldError> : null}
         <div className={modalStyles.actions}>
           <Dialog.Close className="ghost-button">{text("cancel")}</Dialog.Close>
           <button type="submit" className="primary-button">

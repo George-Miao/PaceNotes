@@ -7,8 +7,9 @@ import userIcon from "@iconify-icons/lucide/user";
 import { useRef, useState } from "react";
 import type * as Y from "yjs";
 import { TripmateFields } from "~/components/tripmates/Fields";
-import { friendDropdownOption } from "~/components/tripmates/FriendName";
+import { friendDropdownOption, tripmateColor } from "~/components/tripmates/FriendName";
 import { Dropdown } from "~/components/ui/Dropdown";
+import { FieldError } from "~/components/ui/FieldError";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import { createTripmate, upsertFriends } from "~/features/collaboration/document";
@@ -16,8 +17,6 @@ import type { Friend } from "~/features/expense/model";
 import { useTripText } from "~/features/trip/language";
 import type { TripSnapshot } from "~/features/trip/model";
 import styles from "./TripmatesDialog.module.css";
-
-const friendColors = ["#087e9f", "#9560a6", "#b06235", "#437e5d", "#a94e75", "#566fb1"] as const;
 
 type FriendDraft = Pick<Friend, "name" | "color" | "archived">;
 
@@ -118,11 +117,7 @@ export function TripmatesDialog({
           </details>
         ) : null}
       </div>
-      {error ? (
-        <p role="alert" className="field-error">
-          {error}
-        </p>
-      ) : null}
+      {error ? <FieldError>{error}</FieldError> : null}
       <div className={modalStyles.actions}>
         <button type="button" className="secondary-button" onClick={() => setAddOpen(true)}>
           <Icon icon={plusIcon} aria-hidden="true" /> {text("expenseAddTripmate")}
@@ -134,7 +129,7 @@ export function TripmatesDialog({
       {addOpen ? (
         <AddTripmateDialog
           document={document}
-          nextColor={friendColors[friends.length % friendColors.length] ?? friendColors[0]}
+          nextColor={tripmateColor(friends.length)}
           reservedNames={friends.map((friend) =>
             (drafts[friend.id]?.name ?? friend.name).trim().toLowerCase(),
           )}
@@ -200,11 +195,7 @@ function AddTripmateDialog({
           }}
           onColorChange={setColor}
         />
-        {error ? (
-          <p role="alert" className="field-error">
-            {error}
-          </p>
-        ) : null}
+        {error ? <FieldError>{error}</FieldError> : null}
         <div className={modalStyles.actions}>
           <Dialog.Close className="secondary-button">{text("cancel")}</Dialog.Close>
           <button type="submit" className="primary-button" disabled={!name.trim()}>

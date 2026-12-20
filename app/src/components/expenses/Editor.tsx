@@ -4,13 +4,15 @@ import trashIcon from "@iconify-icons/lucide/trash-2";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
+import { FieldError } from "~/components/ui/FieldError";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import { removeExpense, upsertExpense } from "~/features/collaboration/document";
 import { defaultExpenseCategory } from "~/features/expense/category";
 import { convertExpense } from "~/features/expense/exchange.functions";
 import type { Expense, ExpenseCategory, Split } from "~/features/expense/model";
-import { currencyDigits, formatMoney, revalueAtRate } from "~/features/expense/money";
+import { currencyDigits, revalueAtRate } from "~/features/expense/money";
+import { useAmountVisibility } from "~/features/expense/visibility";
 import type { GooglePlaceView } from "~/features/google/google";
 import { useGooglePlaceViews } from "~/features/google/use-place-views";
 import { optionOwners } from "~/features/trip/alternatives";
@@ -55,6 +57,7 @@ export function ExpenseEditor({
   const modal = useRef<Dialog.Root.Actions>(null);
   const addingFromEntry = fromEntry && expense === null;
   const text = useTripText();
+  const { visible, formatAmount } = useAmountVisibility();
   const language = useUiLanguage();
   const itemDateFormat = useMemo(
     () =>
@@ -91,7 +94,14 @@ export function ExpenseEditor({
     setDraft((current) => (current.category === category ? current : { ...current, category }));
   }, [categoryEdited, linkedItem, linkedPlace]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<
+    | string
+    | {
+        key: "expenseSharesExceedAmount" | "expenseSharesMustTotal";
+        amount: number;
+        currency: string;
+      }
+  >("");
   const currency = snapshot.currency ?? "USD";
   const active = Object.values(snapshot.friends)
     .filter((friend) => !friend.archived)
@@ -143,7 +153,7 @@ export function ExpenseEditor({
     draft.followsItemDate && draft.itemId ? (linkedItem?.dayId ?? null) : draft.date;
   const conversionPreview = useConversionPreview(
     expense,
-    amount,
+    visible ? amount : null,
     draft.currency,
     currency,
     conversionDate,
@@ -198,13 +208,11 @@ export function ExpenseEditor({
       const total = Object.values(shares).reduce((sum, value) => sum + BigInt(value), 0n);
       const unspecified = draft.participants.length - Object.keys(shares).length;
       if (total > BigInt(amount)) {
-        setError(
-          text("expenseSharesExceedAmount", { amount: formatMoney(amount, draft.currency) }),
-        );
+        setError({ key: "expenseSharesExceedAmount", amount, currency: draft.currency });
         return;
       }
       if (!unspecified && total !== BigInt(amount)) {
-        setError(text("expenseSharesMustTotal", { amount: formatMoney(amount, draft.currency) }));
+        setError({ key: "expenseSharesMustTotal", amount, currency: draft.currency });
         return;
       }
       if (BigInt(amount) - total < BigInt(unspecified)) {
@@ -284,7 +292,7 @@ export function ExpenseEditor({
       className={modalStyles.form}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) void save();
+        if (visible && !busy) void save();
       }}
     >
       <div className={styles.formGrid}>
@@ -406,9 +414,11 @@ export function ExpenseEditor({
         amount={amount}
       />
       {error ? (
-        <p role="alert" className="field-error">
-          {error}
-        </p>
+        <FieldError>
+          {typeof error === "string"
+            ? error
+            : text(error.key, { amount: formatAmount(error.amount, error.currency) })}
+        </FieldError>
       ) : null}
       <div className={modalStyles.actions}>
         {expense ? (
@@ -416,7 +426,7 @@ export function ExpenseEditor({
             type="button"
             className="ghost-button danger-ghost"
             onClick={remove}
-            disabled={busy}
+            disabled={busy || !visible}
           >
             <Icon icon={trashIcon} aria-hidden="true" /> {text("delete")}
           </button>
@@ -425,7 +435,7 @@ export function ExpenseEditor({
         <Dialog.Close className="ghost-button" disabled={busy}>
           {text("cancel")}
         </Dialog.Close>
-        <button type="submit" className="primary-button" disabled={busy}>
+        <button type="submit" className="primary-button" disabled={busy || !visible}>
           {text(busy ? "expenseSaving" : "expenseSaveExpense")}
         </button>
       </div>

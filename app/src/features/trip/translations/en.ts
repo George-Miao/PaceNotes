@@ -580,6 +580,7 @@ export const en = {
   expenseAddTripmatesForCosts: "Add Tripmates to start sharing costs.",
   expenseAllCategories: "All categories",
   expenseAmount: "Amount",
+  amountHidden: "Amount hidden",
   expenseAmountPaid: "Amount paid",
   expenseArchive: "Archive",
   expenseArchived: "Archived",

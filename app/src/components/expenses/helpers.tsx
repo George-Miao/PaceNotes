@@ -8,18 +8,15 @@ import ticketIcon from "@iconify-icons/lucide/ticket";
 import trainFrontIcon from "@iconify-icons/lucide/train-front";
 import { friendDropdownOption } from "~/components/tripmates/FriendName";
 import type { DropdownOption } from "~/components/ui/Dropdown";
-import type { Conversion, ExpenseCategory, Friend } from "~/features/expense/model";
-import { currencyDigits, currencySymbol, formatMoney, toMinor } from "~/features/expense/money";
+import {
+  type Conversion,
+  type ExpenseCategory,
+  expenseCategories,
+  type Friend,
+} from "~/features/expense/model";
+import { currencyDigits, currencySymbol, toMinor } from "~/features/expense/money";
+import { useAmountVisibility } from "~/features/expense/visibility";
 
-const categories = [
-  "food",
-  "transport",
-  "lodging",
-  "activities",
-  "shopping",
-  "fees",
-  "other",
-] as const satisfies readonly ExpenseCategory[];
 export const categoryIcons = {
   food: coffeeIcon,
   transport: trainFrontIcon,
@@ -46,7 +43,7 @@ export function categoryLabel(category: ExpenseCategory, text: ExpenseCategoryTe
 }
 
 export function categoryOptions(text: ExpenseCategoryText): readonly DropdownOption[] {
-  return categories.map((category) => ({
+  return expenseCategories.map((category) => ({
     value: category,
     label: categoryLabel(category, text),
     icon: <Icon icon={categoryIcons[category]} aria-hidden="true" />,
@@ -116,16 +113,30 @@ export function identityConversion(amountMinor: number, date: string | null): Co
   };
 }
 
-export function MoneyDisplay({ amountMinor, currency }: { amountMinor: number; currency: string }) {
-  const full = formatMoney(amountMinor, currency);
-  const unsigned = amountMinor < 0 ? formatMoney(-amountMinor, currency) : full;
+type MoneyProps = { amountMinor: number; currency: string };
+
+export function MoneyDisplay({ amountMinor, currency }: MoneyProps) {
+  const { visible, formatAmount } = useAmountVisibility();
+  const full = formatAmount(amountMinor, currency);
+  const unsigned = visible && amountMinor < 0 ? formatAmount(-amountMinor, currency) : full;
   return (
     <>
-      <span aria-hidden="true">
-        {amountMinor < 0 ? "-" : ""}
-        {currencySymbol(currency)} {unsigned.replace(currency, "").trim()}
+      <span data-amount={visible ? "visible" : "hidden"} aria-hidden="true">
+        {visible
+          ? `${amountMinor < 0 ? "-" : ""}${currencySymbol(currency)} ${unsigned.replace(currency, "").trim()}`
+          : "••••"}
       </span>
       <span className="sr-only">{full}</span>
     </>
+  );
+}
+
+export function Balance({ amountMinor, currency }: MoneyProps) {
+  const { visible } = useAmountVisibility();
+  const state = amountMinor < 0 ? "negative" : amountMinor > 0 ? "positive" : "settled";
+  return (
+    <strong data-balance={visible ? state : "hidden"}>
+      <MoneyDisplay amountMinor={amountMinor} currency={currency} />
+    </strong>
   );
 }

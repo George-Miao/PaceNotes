@@ -1,23 +1,21 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
 import trashIcon from "@iconify-icons/lucide/trash-2";
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { Dropdown } from "~/components/ui/Dropdown";
+import { FieldError } from "~/components/ui/FieldError";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import { readTripDocument, removeSettlement } from "~/features/collaboration/document";
 import type { Settlement } from "~/features/expense/model";
-import {
-  formatMoney,
-  hasStaleConversions,
-  isMoneyInput,
-  outstandingDebt,
-} from "~/features/expense/money";
+import { hasStaleConversions, outstandingDebt } from "~/features/expense/money";
 import { changePayment, type PaymentReceipt } from "~/features/expense/payment.functions";
 import { beginPayment } from "~/features/expense/payment-history";
+import { useAmountVisibility } from "~/features/expense/visibility";
 import { useTripText } from "~/features/trip/language";
 import type { TripSnapshot } from "~/features/trip/model";
+import { AmountInput } from "./CurrencyAmountInput";
 import { CurrencyDropdown } from "./CurrencyDropdown";
 import { expenseFriendOptions, inputAmount, parsedAmount } from "./helpers";
 import styles from "./Workspace.module.css";
@@ -26,6 +24,7 @@ function paymentHistoryAction(
   tripId: string,
   tripCurrency: string,
   receipt: PaymentReceipt,
+  formatAmount: (amount: number, currency: string) => string,
   text: (
     key: "expenseOverpaymentError" | "expenseExchangeRatesRefreshing" | "expenseSaveFailed",
     values?: Record<string, string | number>,
@@ -39,7 +38,7 @@ function paymentHistoryAction(
     try {
       let result = await send(false);
       if (result.status === "overpayment") {
-        const amount = formatMoney(result.outstanding, tripCurrency);
+        const amount = formatAmount(result.outstanding, tripCurrency);
         if (!window.confirm(text("expenseOverpaymentError", { amount }))) return "retry";
         result = await send(true);
       }
@@ -75,6 +74,8 @@ export function SettlementEditor({
   onClose: () => void;
 }) {
   const text = useTripText();
+  const amountId = useId();
+  const { visible, formatAmount, formatHistoryAmount } = useAmountVisibility();
   const currency = snapshot.currency ?? "USD";
   const friends = Object.values(snapshot.friends).sort((a, b) => a.name.localeCompare(b.name));
   const friendOptions = expenseFriendOptions(friends, text);
@@ -94,7 +95,7 @@ export function SettlementEditor({
   const [note, setNote] = useState(settlement?.note ?? "");
   const modal = useRef<Dialog.Root.Actions>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | { outstanding: number }>("");
   const [overpayPrompt, setOverpayPrompt] = useState(false);
   const [overpayAcknowledged, setOverpayAcknowledged] = useState(false);
   const [conflict, setConflict] = useState(false);
@@ -155,9 +156,7 @@ export function SettlementEditor({
         },
       });
       if (result.status === "overpayment") {
-        setError(
-          text("expenseOverpaymentError", { amount: formatMoney(result.outstanding, currency) }),
-        );
+        setError({ outstanding: result.outstanding });
         setOverpayPrompt(true);
         return;
       }
@@ -170,7 +169,9 @@ export function SettlementEditor({
         return;
       }
       if (JSON.stringify(result.receipt.after) !== JSON.stringify(settlement)) {
-        record(paymentHistoryAction(snapshot.id, currency, result.receipt, text));
+        record(
+          paymentHistoryAction(snapshot.id, currency, result.receipt, formatHistoryAmount, text),
+        );
       }
       saved = true;
       modal.current?.close();
@@ -225,7 +226,7 @@ export function SettlementEditor({
         className={modalStyles.form}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!busy) void save();
+          if (visible && !busy) void save();
         }}
       >
         <p className={styles.helper}>{text("expensePaymentHelper")}</p>
@@ -260,16 +261,15 @@ export function SettlementEditor({
               }}
             />
           </div>
-          <label className="field">
+          <label className="field" htmlFor={amountId}>
             <span>{text("expenseAmountPaid")}</span>
-            <input
+            <AmountInput
+              id={amountId}
               required
               disabled={busy}
-              inputMode="decimal"
-              value={amount}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (!isMoneyInput(value, money)) return;
+              currency={money}
+              amount={amount}
+              onAmountChange={(value) => {
                 setAmount(value);
                 setOverpayPrompt(false);
                 setOverpayAcknowledged(false);
@@ -280,7 +280,7 @@ export function SettlementEditor({
             <span>{text("expenseCurrencyPaid")}</span>
             <CurrencyDropdown
               label={text("expenseCurrencyPaid")}
-              disabled={busy}
+              disabled={busy || !visible}
               value={money}
               onChange={(value) => {
                 setMoney(value);
@@ -297,7 +297,10 @@ export function SettlementEditor({
           </p>
         ) : outstanding !== null ? (
           <p className={styles.fieldHint}>
-            {text("expenseRemainingDebt", { amount: formatMoney(outstanding, currency), currency })}
+            {text("expenseRemainingDebt", {
+              amount: formatAmount(outstanding, currency),
+              currency,
+            })}
           </p>
         ) : null}
         {overpay ? <p className={styles.warning}>{text("expenseOverpaymentWarning")}</p> : null}
@@ -323,9 +326,13 @@ export function SettlementEditor({
           />
         </label>
         {error ? (
-          <p role="alert" className="field-error">
-            {error}
-          </p>
+          <FieldError>
+            {typeof error === "string"
+              ? error
+              : text("expenseOverpaymentError", {
+                  amount: formatAmount(error.outstanding, currency),
+                })}
+          </FieldError>
         ) : null}
         <div className={modalStyles.actions}>
           {settlement ? (
@@ -333,7 +340,7 @@ export function SettlementEditor({
               type="button"
               className="ghost-button danger-ghost"
               onClick={remove}
-              disabled={busy}
+              disabled={busy || !visible}
             >
               <Icon icon={trashIcon} aria-hidden="true" /> {text("delete")}
             </button>
@@ -342,7 +349,11 @@ export function SettlementEditor({
           <Dialog.Close className="ghost-button" disabled={busy}>
             {text("cancel")}
           </Dialog.Close>
-          <button type="submit" className="primary-button" disabled={busy || stale || !entered}>
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={!visible || busy || stale || !entered}
+          >
             {text(busy ? "expenseSaving" : "expenseRecordPayment")}
           </button>
         </div>

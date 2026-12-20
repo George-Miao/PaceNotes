@@ -7,7 +7,8 @@ import { removeExpense, upsertExpense } from "~/features/collaboration/document"
 import { defaultExpenseCategory } from "~/features/expense/category";
 import { convertExpense } from "~/features/expense/exchange.functions";
 import type { Expense } from "~/features/expense/model";
-import { currencyDigits, formatMoney, revalueAtRate, toMinor } from "~/features/expense/money";
+import { currencyDigits, revalueAtRate, toMinor } from "~/features/expense/money";
+import { useAmountVisibility } from "~/features/expense/visibility";
 import type { GooglePlaceView } from "~/features/google/google";
 import { optionOwners } from "~/features/trip/alternatives";
 import { useTripText } from "~/features/trip/language";
@@ -44,6 +45,7 @@ export function ExpenseCostControl({
   selectedFriendId: string | null;
 }) {
   const text = useTripText();
+  const { visible, formatAmount } = useAmountVisibility();
   const expense = Object.values(snapshot.expenses).find((entry) => entry.itemId === itemId);
   const savedAmountMinor = expense?.amountMinor;
   const savedCurrency = expense?.currency;
@@ -65,7 +67,8 @@ export function ExpenseCostControl({
   }, [savedAmountMinor, savedCurrency, snapshot.currency]);
 
   async function save(nextCurrency = currency, nextAmount = amount) {
-    if (!nextAmount.trim() || !nextCurrency || !snapshot.currency || busyRef.current) return;
+    if (!visible || !nextAmount.trim() || !nextCurrency || !snapshot.currency || busyRef.current)
+      return;
     if (!selectedFriendId || snapshot.friends[selectedFriendId]?.archived) {
       setError(text("costChooseIdentityBeforeAdding"));
       return;
@@ -203,7 +206,7 @@ export function ExpenseCostControl({
             <>
               <button
                 type="button"
-                className={styles.action}
+                className={`icon-button ${styles.action}`}
                 aria-label={text("costDetails")}
                 aria-expanded={detailsOpen}
                 disabled={!selectedFriendId}
@@ -213,14 +216,14 @@ export function ExpenseCostControl({
               </button>
               <button
                 type="button"
-                className={`${styles.action} ${styles.dangerAction}`}
+                className={`icon-button danger-icon ${styles.action}`}
                 aria-label={text("costClear")}
-                disabled={!selectedFriendId}
+                disabled={!selectedFriendId || !visible}
                 onClick={() => {
                   if (
                     window.confirm(
                       text("costDeleteConfirm", {
-                        amount: formatMoney(expense.amountMinor, expense.currency),
+                        amount: formatAmount(expense.amountMinor, expense.currency),
                       }),
                     )
                   )
@@ -233,7 +236,7 @@ export function ExpenseCostControl({
           ) : (
             <button
               type="button"
-              className={styles.action}
+              className={`icon-button ${styles.action}`}
               aria-label={text("costDetails")}
               aria-expanded={detailsOpen}
               disabled={!snapshot.currency || !selectedFriendId}

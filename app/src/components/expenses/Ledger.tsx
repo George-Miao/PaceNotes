@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 import { mapEntry } from "~/components/places/map-hover";
 import { Dropdown, type DropdownOption } from "~/components/ui/Dropdown";
 import type { Expense, ExpenseCategory, Friend } from "~/features/expense/model";
-import { formatMoney } from "~/features/expense/money";
+import { useAmountVisibility } from "~/features/expense/visibility";
 import { useTripText, useUiLanguage } from "~/features/trip/language";
 import type { TripSnapshot } from "~/features/trip/model";
 import {
@@ -65,6 +65,7 @@ export function ExpenseLedger({
   const [mineOnly, setMineOnly] = useState(false);
 
   const text = useTripText();
+  const { visible, formatAmount } = useAmountVisibility();
   const language = useUiLanguage();
   const expenseDateFormat = useMemo(
     () => new Intl.DateTimeFormat(language, { month: "short", day: "numeric", timeZone: "UTC" }),
@@ -228,7 +229,7 @@ export function ExpenseLedger({
                     participantIds.length ? "expenseEditSharedWith" : "expenseEditPaidBy",
                     {
                       title,
-                      amount: formatMoney(expense.amountMinor, expense.currency),
+                      amount: formatAmount(expense.amountMinor, expense.currency),
                       payer: snapshot.friends[expense.payerId]?.name ?? unknownName,
                       names: participantIds
                         .map((id) => snapshot.friends[id]?.name ?? unknownName)
@@ -261,7 +262,10 @@ export function ExpenseLedger({
                           currency={expense.currency}
                         />
                       </strong>
-                      {currency && expense.currency !== currency && !expense.conversion.stale ? (
+                      {visible &&
+                      currency &&
+                      expense.currency !== currency &&
+                      !expense.conversion.stale ? (
                         <small>
                           (
                           <MoneyDisplay
@@ -280,7 +284,7 @@ export function ExpenseLedger({
                             key={id}
                             className={styles.expenseAvatar}
                             title={friend?.name ?? unknownName}
-                            style={{ borderColor: friend?.color ?? "var(--border)" }}
+                            style={{ borderColor: friend?.color ?? "var(--color-border)" }}
                           >
                             {friend?.name.charAt(0).toLocaleUpperCase() ?? "?"}
                           </span>

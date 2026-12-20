@@ -575,6 +575,7 @@ export const es: Messages = {
   expenseAddTripmatesForCosts: "Añade compañeros de viaje para empezar a compartir costes.",
   expenseAllCategories: "Todas las categorías",
   expenseAmount: "Importe",
+  amountHidden: "Importe oculto",
   expenseAmountPaid: "Importe pagado",
   expenseArchive: "Archivar",
   expenseArchived: "Archivados",

@@ -549,6 +549,7 @@ export const zhCN: Messages = {
   expenseAddTripmatesForCosts: "添加同行者后即可分摊费用。",
   expenseAllCategories: "所有类别",
   expenseAmount: "金额",
+  amountHidden: "金额已隐藏",
   expenseAmountPaid: "已付金额",
   expenseArchive: "归档",
   expenseArchived: "已归档",

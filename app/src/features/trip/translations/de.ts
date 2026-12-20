@@ -587,6 +587,7 @@ export const de: Messages = {
   expenseAddTripmatesForCosts: "Fügen Sie Mitreisende hinzu, um Kosten gemeinsam zu tragen.",
   expenseAllCategories: "Alle Kategorien",
   expenseAmount: "Betrag",
+  amountHidden: "Betrag ausgeblendet",
   expenseAmountPaid: "Gezahlter Betrag",
   expenseArchive: "Archivieren",
   expenseArchived: "Archiviert",

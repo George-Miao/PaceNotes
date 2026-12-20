@@ -549,6 +549,7 @@ export const zhTW: Messages = {
   expenseAddTripmatesForCosts: "新增同行者以開始分攤費用。",
   expenseAllCategories: "所有類別",
   expenseAmount: "金額",
+  amountHidden: "金額已隱藏",
   expenseAmountPaid: "付款金額",
   expenseArchive: "封存",
   expenseArchived: "已封存",

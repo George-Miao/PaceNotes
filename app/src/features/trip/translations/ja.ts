@@ -567,6 +567,7 @@ export const ja: Messages = {
   expenseAddTripmatesForCosts: "費用を分担するには旅行仲間を追加してください。",
   expenseAllCategories: "すべてのカテゴリー",
   expenseAmount: "金額",
+  amountHidden: "金額は非表示です",
   expenseAmountPaid: "支払額",
   expenseArchive: "アーカイブ",
   expenseArchived: "アーカイブ済み",

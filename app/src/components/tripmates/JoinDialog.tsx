@@ -2,15 +2,14 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Icon } from "@iconify/react";
 import pencilIcon from "@iconify-icons/lucide/pencil";
 import { type ReactNode, useRef, useState } from "react";
+import { FieldError } from "~/components/ui/FieldError";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
 import type { Friend } from "~/features/expense/model";
 import { useTripText } from "~/features/trip/language";
 import { TripmateFields } from "./Fields";
-import { FriendName } from "./FriendName";
+import { FriendName, tripmateColor } from "./FriendName";
 import styles from "./JoinDialog.module.css";
-
-const colors = ["#087e9f", "#9560a6", "#b06235", "#437e5d", "#a94e75", "#566fb1"];
 
 export function TripmateJoinDialog({
   friends,
@@ -29,9 +28,7 @@ export function TripmateJoinDialog({
     .sort((left, right) => left.name.localeCompare(right.name));
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
-  const [color, setColor] = useState(
-    colors[Object.keys(friends).length % colors.length] ?? "#087e9f",
-  );
+  const [color, setColor] = useState(() => tripmateColor(Object.keys(friends).length));
   const [error, setError] = useState("");
   const modal = useRef<Dialog.Root.Actions>(null);
   const selection = useRef<string | null>(null);
@@ -109,11 +106,7 @@ export function TripmateJoinDialog({
             {text("tripmateJoinCreate")}
           </button>
         </div>
-        {error ? (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <FieldError>{error}</FieldError> : null}
       </form>
       {editing ? renderManager(() => setEditing(false)) : null}
     </Modal>

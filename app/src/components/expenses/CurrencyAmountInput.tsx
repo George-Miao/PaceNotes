@@ -1,8 +1,41 @@
-import type { KeyboardEventHandler, ReactNode } from "react";
+import type { ComponentProps, KeyboardEventHandler, ReactNode } from "react";
 import { isMoneyInput } from "~/features/expense/money";
+import { useAmountVisibility } from "~/features/expense/visibility";
 import { useTripText } from "~/features/trip/language";
 import styles from "./CurrencyAmountInput.module.css";
 import { CurrencyDropdown } from "./CurrencyDropdown";
+
+type AmountProps = Omit<ComponentProps<"input">, "value" | "type" | "inputMode" | "onChange"> & {
+  currency: string;
+  amount: string;
+  onAmountChange: (amount: string) => void;
+};
+
+export function AmountInput({
+  currency,
+  amount,
+  onAmountChange,
+  disabled,
+  placeholder,
+  ...props
+}: AmountProps) {
+  const text = useTripText();
+  const { visible } = useAmountVisibility();
+  return (
+    <input
+      {...props}
+      type="text"
+      inputMode="decimal"
+      value={visible ? amount : ""}
+      disabled={disabled || !visible}
+      placeholder={visible ? placeholder : text("amountHidden")}
+      onChange={(event) => {
+        const value = event.target.value;
+        if (isMoneyInput(value, currency)) onAmountChange(value);
+      }}
+    />
+  );
+}
 
 type Props = {
   currency: string;
@@ -40,6 +73,7 @@ export function CurrencyAmountInput({
   preview,
 }: Props) {
   const text = useTripText();
+  const { visible } = useAmountVisibility();
   return (
     <div className={`${styles.control} ${className ?? ""}`}>
       <CurrencyDropdown
@@ -48,28 +82,24 @@ export function CurrencyAmountInput({
         label={text("currency")}
         value={currency}
         onChange={onCurrencyChange}
-        disabled={currencyDisabled}
+        disabled={currencyDisabled || !visible}
         compact
         placeholder={text("currency")}
       />
-      <input
+      <AmountInput
         id={amountId}
         aria-label={text("amount")}
-        type="text"
-        inputMode="decimal"
-        value={amount}
+        currency={currency}
+        amount={amount}
         disabled={amountDisabled}
         required={required}
         placeholder={placeholder}
         aria-describedby={describedBy}
-        onChange={(event) => {
-          const value = event.target.value;
-          if (isMoneyInput(value, currency)) onAmountChange(value);
-        }}
+        onAmountChange={onAmountChange}
         onBlur={onAmountBlur}
         onKeyDown={onAmountKeyDown}
       />
-      {preview ? (
+      {visible && preview ? (
         <span className={styles.preview} role="status">
           {preview}
         </span>

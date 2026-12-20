@@ -1,8 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 import { FriendName } from "~/components/tripmates/FriendName";
 import type { Friend } from "~/features/expense/model";
-import { formatMoney, isMoneyInput } from "~/features/expense/money";
+import { useAmountVisibility } from "~/features/expense/visibility";
 import { useTripText } from "~/features/trip/language";
+import { AmountInput } from "./CurrencyAmountInput";
 import { type ExpenseDraft, splitPreview } from "./expense-draft";
 import { inputAmount } from "./helpers";
 import styles from "./SplitFields.module.css";
@@ -20,6 +21,7 @@ export function ExpenseSplitFields({
   amount: number | null;
 }) {
   const text = useTripText();
+  const { visible, formatAmount } = useAmountVisibility();
   const { automaticShares, splitIssue } = splitPreview(draft, amount);
   const toggleParticipant = (id: string) =>
     setDraft((current) => ({
@@ -61,7 +63,7 @@ export function ExpenseSplitFields({
               <div
                 className={styles.splitPerson}
                 key={friend.id}
-                style={selected ? { outline: `2px solid ${friend.color}` } : undefined}
+                style={selected ? { outlineColor: friend.color } : undefined}
               >
                 <button
                   type="button"
@@ -73,20 +75,17 @@ export function ExpenseSplitFields({
                   <FriendName friend={friend} />
                 </button>
                 <div className={styles.splitAmountField}>
-                  <input
+                  <AmountInput
                     className={styles.splitAmount}
-                    type="text"
-                    inputMode="decimal"
-                    value={selected ? (draft.shares[friend.id] ?? "") : ""}
+                    currency={draft.currency}
+                    amount={selected ? (draft.shares[friend.id] ?? "") : ""}
                     disabled={!selected}
                     placeholder={
-                      automaticShare === undefined
+                      !visible || automaticShare === undefined
                         ? ""
                         : inputAmount(automaticShare, draft.currency)
                     }
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      if (!isMoneyInput(value, draft.currency)) return;
+                    onAmountChange={(value) => {
                       setDraft({
                         ...draft,
                         shares: { ...draft.shares, [friend.id]: value },
@@ -106,7 +105,7 @@ export function ExpenseSplitFields({
           })}
           {splitIssue && amount !== null ? (
             <p role="alert" className={shared.warning}>
-              {text(splitIssue, { amount: formatMoney(amount, draft.currency) })}
+              {text(splitIssue, { amount: formatAmount(amount, draft.currency) })}
             </p>
           ) : null}
         </div>

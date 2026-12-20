@@ -582,6 +582,7 @@ export const fr: Messages = {
     "Ajoutez des compagnons de voyage pour commencer à partager les coûts.",
   expenseAllCategories: "Toutes les catégories",
   expenseAmount: "Montant",
+  amountHidden: "Montant masqué",
   expenseAmountPaid: "Montant payé",
   expenseArchive: "Archiver",
   expenseArchived: "Archivés",
