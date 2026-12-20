@@ -424,33 +424,27 @@ test("calendar colors the full stay when departure conflicts", async ({ page }) 
       canvas.parentElement?.style.removeProperty("--calendar-track-height");
     });
     const appearance = await stay.evaluate((element) => {
-      const original = getComputedStyle(element);
-      const color = original.color;
-      const backgroundColor = original.backgroundColor;
-      const backgroundImage = original.backgroundImage;
-      const dangerProbe = document.createElement("span");
-      dangerProbe.style.color = "var(--color-danger)";
-      element.append(dangerProbe);
-      const danger = getComputedStyle(dangerProbe).color;
-      dangerProbe.remove();
-      const htmlElement = element as HTMLElement;
-      htmlElement.style.color = "rgb(0, 0, 255)";
-      const changed = getComputedStyle(element);
-      const changedBackgroundColor = changed.backgroundColor;
-      const changedBackgroundImage = changed.backgroundImage;
-      htmlElement.style.removeProperty("color");
-      return {
-        color,
-        danger,
-        backgroundColor,
-        backgroundImage,
-        changedBackgroundColor,
-        changedBackgroundImage,
+      const probe = document.createElement("span");
+      probe.style.color = "var(--color-danger)";
+      probe.style.backgroundColor = "var(--surface-stay-conflict)";
+      probe.style.borderColor = "var(--color-stay-stripe-conflict)";
+      element.append(probe);
+      const expected = getComputedStyle(probe);
+      const actual = getComputedStyle(element);
+      const colors = {
+        color: actual.color,
+        backgroundColor: actual.backgroundColor,
+        backgroundImage: actual.backgroundImage,
+        danger: expected.color,
+        surface: expected.backgroundColor,
+        stripe: expected.borderTopColor,
       };
+      probe.remove();
+      return colors;
     });
     expect(appearance.color).toBe(appearance.danger);
-    expect(appearance.backgroundColor).not.toBe(appearance.changedBackgroundColor);
-    expect(appearance.backgroundImage).not.toBe(appearance.changedBackgroundImage);
+    expect(appearance.backgroundColor).toBe(appearance.surface);
+    expect(appearance.backgroundImage).toContain(appearance.stripe);
   } finally {
     await page.goto("/");
     await db.delete(trips).where(eq(trips.id, id));
@@ -490,15 +484,14 @@ test("calendar blocks travel before lodging leave time", async ({ page }, testIn
     await expect(stay).toBeVisible();
     await expect(track.locator("[data-calendar-route-leg]")).toHaveCount(0);
     const lineColors = await stay.evaluate((element) => {
-      const danger = getComputedStyle(element).getPropertyValue("--danger");
       const probe = document.createElement("span");
-      probe.style.color = danger;
-      document.body.append(probe);
-      const normalizedDanger = getComputedStyle(probe).color;
+      probe.style.color = "var(--color-danger)";
+      element.append(probe);
+      const danger = getComputedStyle(probe).color;
       probe.remove();
       return {
         line: getComputedStyle(element).borderBottomColor,
-        danger: normalizedDanger,
+        danger,
       };
     });
     expect(lineColors.line).toBe(lineColors.danger);

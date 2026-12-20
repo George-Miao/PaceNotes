@@ -209,8 +209,8 @@ test("calendar transport legs follow overlap lanes and reduce details by width",
           const info = element.querySelector("[data-calendar-route-info]");
           if (!line || !info) return null;
           const probe = document.createElement("span");
-          probe.style.color = getComputedStyle(element).getPropertyValue("--danger");
-          document.body.append(probe);
+          probe.style.color = "var(--color-danger)";
+          element.append(probe);
           const danger = getComputedStyle(probe).color;
           probe.remove();
           return {
