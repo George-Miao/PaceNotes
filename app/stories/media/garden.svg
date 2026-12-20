@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <title>Autumn trees and a pagoda reflected in the garden pond</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#9bbbbf"/><stop offset=".55" stop-color="#ffe8b9"/><stop offset="1" stop-color="#599890"/></linearGradient>
+    <g id="pine"><path d="M0 0v-62" stroke="#543e2e" stroke-width="7"/><path fill="#21473d" d="M-32-25-9-43h-17l18-18h-15L0-90l23 29H8l18 18H9l23 18z"/></g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h640v400H0z"/>
+  <circle cx="411" cy="118" r="49" fill="#fff1c7"/>
+  <path fill="#849784" d="M0 190 160 65l112 77 30-16 114 58 135-82 89 60v92H0z"/>
+  <path fill="#50745e" d="M0 210 76 151l117 27L393 223l136-61 111-33v131L0 265z"/>
+  <path fill="#344d37" d="M0 212q100-45 240 8t200-2 200-43v91l-184-8-219 4L0 304z"/>
+  <g transform="translate(202 250)"><path fill="#9e3927" d="M-5 0v-110H5V0zm-7-54v-62h24v62z"/><path fill="#402f25" d="M-3-99v-41h6v41z"/><path fill="#2b3736" d="M0-115q32 33 58 28L20-77h-40l-38-10q26 5 58-28"/><path fill="#c54c29" d="M-40-77h80V0h-80z"/><path fill="#ffc977" d="M-32-70h64v15h-64zM-32-21h64V0h-64z"/><path fill="#283c37" d="M-27-56q-19 18-50 17l31 9h92l31-9q-31 1-50-17z"/></g>
+  <path fill="none" stroke="#f9ecb4" stroke-linecap="round" stroke-width="3" d="M234 276h96m-40 18h100m-65 28h62m-140-6h37m-95-26h21m-85 38h75"/>
+  <use href="#pine" transform="translate(65 270) scale(2.5)"/><use href="#pine" transform="translate(123 264) scale(1.1)"/>
+  <use href="#pine" transform="translate(516 250) scale(1.6)"/><use href="#pine" transform="translate(580 253) scale(2.2)"/>
+  <path fill="#1b372f" d="M0 325q107 16 200 53t246-55q58-51 194-51v128H0z"/>
+  <path d="M640 25 541 79 403 75m141 0-79 70" stroke="#422e22" stroke-width="13" fill="none"/>
+  <path fill="#b54b25" d="M333 83q-13-29 37-31 20-61 77-35 33-32 85-17h108v83q-29 10-61-16-50 41-81 6-45 32-85 15-35 21-80-5"/>
+  <path fill="#e78b39" d="M404 67q-46 12-72-13 6-30 47-26 7-26 47-14 25 5 26 37-17 20-48 16M478 116q-26-19-55 3-29-3-40 22 10 18 42 11 36 20 55-4 28-11-2-32"/>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <title>Soba noodles with egg, seaweed and spring onions</title>
+  <defs>
+    <pattern id="wood" width="160" height="400" patternUnits="userSpaceOnUse"><path fill="#af7149" d="M0 0h160v400H0z"/><path stroke="#945836" fill="none" d="M1 0v400M5 0v400M34 0q-28 230 0 400M55 0q20 130 11 400M80 0q4 102 1 400M125 0q-42 250 14 400M134 0q-44 200 10 400"/></pattern>
+    <pattern id="noodles" width="150" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(36)"><path d="M0 4Q42-3 75 8t75-4M0 16q40-7 75 3t75-3" fill="none" stroke="#dfb375" stroke-width="8"/></pattern>
+  </defs>
+  <path fill="url(#wood)" d="M0 0h640v400H0z"/>
+  <path fill="#31272a" d="M65 28h510v344H65z"/>
+  <circle cx="279" cy="203" r="185" fill="#151f23"/>
+  <circle cx="275" cy="193" r="180" fill="#f6eee4" stroke="#352a23" stroke-width="4"/>
+  <circle cx="275" cy="193" r="152" fill="#774226" stroke="#355969" stroke-width="8"/>
+  <circle cx="275" cy="193" r="137" fill="url(#noodles)"/>
+  <path d="M244 76l64-12 48 113-68 11zm50 19 60-23 43 95-57 23z" fill="#1b372f"/>
+  <ellipse cx="196" cy="159" rx="50" ry="60" transform="rotate(26 196 159)" fill="#fff5dc"/>
+  <circle cx="200" cy="154" r="33" fill="#ffb324"/>
+  <g stroke="#739938" fill="#b8ce5a" stroke-width="7"><circle cx="347" cy="217" r="13"/><circle cx="324" cy="238" r="12"/><circle cx="360" cy="256" r="14"/><circle cx="305" cy="214" r="11"/><circle cx="324" cy="276" r="12"/></g>
+  <g stroke="#d9a967" stroke-linecap="round" stroke-width="9"><path d="M481 365 509 26"/><path d="M515 365 527 26"/></g>
+</svg>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2400" viewBox="-1200 -1200 2400 2400">
+  <title>Illustrated street grid of Kyoto along the Kamo River</title>
+  <defs>
+    <pattern id="grid" width="110" height="130" patternUnits="userSpaceOnUse">
+      <rect width="110" height="130" fill="#ecebe6" stroke="#fff" stroke-width="10"/>
+      <path d="M0 35h110M0 80h110M45 0v130M78 35v95" stroke="white" stroke-width="2"/>
+    </pattern>
+    <path id="roads" d="M-1000-260H980M-1000-130H980M-1000 20H980M-1000 180H980M-1000 390H980M-142-900V240L-60 440V1100M-440-900V900M-340-900V900M198-900 160 900"/>
+  </defs>
+  <path fill="url(#grid)" d="M-1200-1200h2400v2400h-2400z"/>
+  <path fill="#c4dcb3" d="M-325-295h132v165h-132zm190-210H30v231h-165zm496 170 460-350V900L315 650l60-375-85-201z"/>
+  <path d="M165-1200 110-200 81 75 52 180 30 355 45 1200M110-200-190-900" stroke="#a5cee4" stroke-width="23" fill="none"/>
+  <use href="#roads" fill="none" stroke="#d1ccc3" stroke-width="12"/>
+  <use href="#roads" fill="none" stroke="#fff9df" stroke-width="10"/>
+  <path d="M-1000 325H-200l220 22 980 82" stroke="#c4c2bc" stroke-width="9" fill="none"/>
+  <path d="M-1000 325H-200l220 22 980 82" stroke="white" stroke-dasharray="8 8" stroke-width="4" fill="none"/>
+  <g fill="#64605b" font-family="sans-serif" font-size="14" letter-spacing="2" text-anchor="middle">
+    <text x="-270" y="-102">NIJŌ</text><text x="-53" y="-178">NAKAGYŌ</text>
+    <text x="-90" y="235">SHIMOGYŌ</text><text x="240" y="26">GION</text>
+    <text fill="#415f74" transform="translate(100 -76) rotate(-84)">KAMO</text>
+  </g>
+</svg>

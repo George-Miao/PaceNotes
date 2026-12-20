@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <title>Hot green tea and a sweet on a lacquer tray</title>
+  <defs>
+    <linearGradient id="light" x2="1" y2="1"><stop stop-color="#d8e8d4"/><stop offset="1" stop-color="#77a699"/></linearGradient>
+    <linearGradient id="cup"><stop stop-color="#b7a177"/><stop offset=".3" stop-color="#faedcc"/><stop offset="1" stop-color="#bba57d"/></linearGradient>
+  </defs>
+  <path fill="url(#light)" d="M0 0h640v400H0z"/>
+  <path fill="#384e4b" d="M0 288 640 120v280H0z"/>
+  <path fill="#713f35" d="M85 295 502 185l132 97-426 108z"/>
+  <ellipse fill="#2f2622" cx="298" cy="269" rx="134" ry="37"/>
+  <path fill="url(#cup)" d="M165 157q24 113 78 113l8 12h85l8-12q70-7 80-113z"/>
+  <ellipse cx="294" cy="157" rx="130" ry="44" fill="#ffedc2"/>
+  <ellipse cx="294" cy="161" rx="118" ry="35" fill="#6f9331"/>
+  <path fill="none" stroke="#bdd65d" stroke-width="6" stroke-linecap="round" d="M237 161q16-15 65-14t50 15-77 6"/>
+  <path fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".45" d="M263 100q28-20 0-48M320 103q24-18 4-40t0-36"/>
+  <ellipse cx="470" cy="269" rx="73" ry="23" fill="#e6e2d9"/>
+  <path fill="#e5aaae" d="M429 264q0-49 41-49t41 49q-37 16-82 0"/>
+  <path stroke="#6f9061" stroke-width="10" fill="none" d="M458 222q14-18 33 4"/>
+</svg>

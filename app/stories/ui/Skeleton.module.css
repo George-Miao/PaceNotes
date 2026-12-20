@@ -1,0 +1,16 @@
+.group {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 24rem;
+}
+.image {
+  aspect-ratio: 16 / 9;
+}
+.title {
+  height: var(--size-icon);
+  width: 60%;
+}
+.detail {
+  height: var(--size-icon-small);
+  width: 85%;
+}
