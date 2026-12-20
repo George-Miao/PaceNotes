@@ -140,6 +140,10 @@ export const en = {
   webSignInTrip: "Sign in to open this trip.",
   webEditors: "Anyone signed in with the trip link can edit or delete the trip.",
   webPublicItinerary: "Public itinerary",
+  publicItineraryHelp: "What is visible in a public itinerary?",
+  publicItineraryHint:
+    "Let anyone with the link view the itinerary, map, all route options and notes without signing in. Expenses, tripmates, booking details and uploads stay private.",
+  sharingUnconfirmed: "Could not confirm who can view this trip.",
   gohanErrorDisabled: "Gohan is not enabled.",
   gohanErrorConnect: "Connect your Gohan account to continue.",
   gohanErrorForbidden: "Your account does not have access to Gohan.",
@@ -377,8 +381,7 @@ export const en = {
   conflict: "conflict",
   cancel: "Cancel",
   shareTitle: "Anyone with this link can edit",
-  shareBody:
-    "The trip has no account or access control. Share the full URL only with people who may change or delete the trip.",
+  shareBody: "No sign-in required. Share only with people you trust to edit or delete this trip.",
   copyLink: "Copy link",
   deleteTripTitle: "Delete this trip?",
   deleteTripBody:

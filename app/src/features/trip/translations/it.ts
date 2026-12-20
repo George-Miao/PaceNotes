@@ -147,6 +147,10 @@ export const it: Messages = {
   webEditors:
     "Chiunque abbia effettuato l’accesso e abbia il link può modificare o eliminare il viaggio.",
   webPublicItinerary: "Itinerario pubblico",
+  publicItineraryHelp: "Cosa si vede in un itinerario pubblico?",
+  publicItineraryHint:
+    "Consenti a chiunque abbia il link di vedere l’itinerario, la mappa, tutte le alternative e le note senza accedere. Spese, compagni di viaggio, dettagli delle prenotazioni e file caricati restano privati.",
+  sharingUnconfirmed: "Impossibile confermare chi può vedere questo viaggio.",
   gohanErrorDisabled: "Gohan non è attivo.",
   gohanErrorConnect: "Collega il tuo account Gohan per continuare.",
   gohanErrorForbidden: "Il tuo account non ha accesso a Gohan.",
@@ -392,7 +396,7 @@ export const it: Messages = {
   cancel: "Annulla",
   shareTitle: "Chiunque abbia questo link può modificare",
   shareBody:
-    "Il viaggio non ha account o controllo degli accessi. Condividi l'URL completo solo con persone che possono modificare o eliminare il viaggio.",
+    "Non è necessario accedere. Condividi il link solo con chi è autorizzato a modificare o eliminare questo viaggio.",
   copyLink: "Copia link",
   deleteTripTitle: "Eliminare questo viaggio?",
   deleteTripBody:

@@ -1,9 +1,17 @@
 import type { Meta } from "@storybook/react-vite";
+import { useEffect, useEffectEvent } from "react";
 import { useTripDialogs } from "~/components/planner/useTripDialogs";
+import { setPublicItinerary } from "../trips";
 import { type Sample, TripComponents } from "./TripComponents";
 
-function Share({ trip, session, navigation }: Sample) {
+function Share({ trip, session, navigation, scenario }: Sample & { scenario: string }) {
   const { controls, shareDialog } = useTripDialogs(trip, session.settings, navigation);
+  const open = useEffectEvent(controls.share);
+  const { tripId } = session.settings;
+  useEffect(() => {
+    if (scenario === "Public") void setPublicItinerary({ data: { id: tripId, enabled: true } });
+    open();
+  }, [scenario, tripId]);
   return (
     <>
       <button className="primary-button" type="button" onClick={controls.share}>
@@ -16,10 +24,12 @@ function Share({ trip, session, navigation }: Sample) {
 
 export default {
   title: "Components/Trip management/Share trip",
-  args: { scenario: "Populated" },
-  argTypes: { scenario: { control: "select", options: ["Populated", "Link-only"] } },
+  args: { scenario: "Private" },
+  argTypes: { scenario: { control: "select", options: ["Private", "Public", "Link-only"] } },
   render: ({ scenario }) => (
-    <TripComponents scenario={scenario}>{(sample) => <Share {...sample} />}</TripComponents>
+    <TripComponents scenario={scenario}>
+      {(sample) => <Share {...sample} scenario={scenario} />}
+    </TripComponents>
   ),
 } satisfies Meta<{ scenario: string }>;
 

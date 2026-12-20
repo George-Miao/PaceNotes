@@ -13,7 +13,7 @@ There is no trip owner, membership list, or trip directory. Treat the complete U
 
 ### Anonymous itinerary viewing
 
-With sign-in enabled, trips are private by default, including existing trips. A signed-in editor with the link can select or clear **Public itinerary** in **Trip settings**. Access changes only when the editor selects **Save settings**.
+With sign-in enabled, trips are private by default, including existing trips. A signed-in editor with the link can open **Share** and select or clear **Public itinerary**. The change takes effect immediately. Copying the link does not change access.
 
 - **Included in anonymous view**: the itinerary, the map, and all alternative routes and notes. A visitor can switch options and compare routes without changing the trip. Do not put private information in an option name or note.
 - **Excluded from anonymous view**: uploaded images, attachments and their names, reservation provider and confirmation fields, tripmates, expenses, payments, balances, and the editable collaboration document.

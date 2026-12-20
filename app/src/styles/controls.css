@@ -77,9 +77,16 @@
   .danger-button:hover:enabled {
     background: var(--color-danger-hovered);
   }
-  .icon-tooltip {
-    position: fixed;
+  .icon-button.help-trigger {
+    width: var(--size-control-small);
+    min-height: var(--size-control-small);
+    vertical-align: middle;
+  }
+  .help-positioner {
     z-index: 1000;
+  }
+  .help-tooltip,
+  .icon-tooltip {
     width: max-content;
     max-width: min(18rem, calc(100vw - 1rem));
     padding: var(--space-1) var(--space-2);
@@ -91,10 +98,19 @@
     font-size: var(--font-size-caption);
     font-weight: var(--font-weight-label);
     line-height: var(--font-leading-compact);
-    text-align: center;
-    pointer-events: none;
     opacity: 0;
     animation: icon-tooltip-in var(--motion-duration-tooltip) var(--motion-ease-enter) forwards;
+  }
+  .help-tooltip {
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-medium);
+  }
+  .icon-tooltip {
+    position: fixed;
+    z-index: 1000;
+    text-align: center;
+    pointer-events: none;
   }
   .icon-tooltip[data-side="bottom"] {
     transform: translateX(-50%);

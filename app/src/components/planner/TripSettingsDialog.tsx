@@ -26,10 +26,8 @@ import {
   tripSettingsSchema,
 } from "~/features/trip/model";
 import { addDateDays } from "~/features/trip/temporal";
-import { setPublicItinerary } from "~/features/trip/trip.functions";
 import { DeleteTripDialog } from "./DeleteTripDialog";
 import { iconForTravelMode } from "./item-icon";
-import { PublicItinerarySetting } from "./PublicItinerarySetting";
 import styles from "./TripSettingsDialog.module.css";
 
 const languageLabels: Record<TripLanguage, string> = {
@@ -48,7 +46,6 @@ type SettingsFields = TripSettingsForm & { currency: string; gohanLayer: boolean
 
 export function TripSettingsDialog({
   title,
-  signedIn,
   paused,
   snapshot,
   settings,
@@ -58,7 +55,6 @@ export function TripSettingsDialog({
   onClose,
 }: {
   title: string;
-  signedIn: boolean;
   paused: boolean;
   snapshot: TripSnapshot;
   settings: TripSettingsForm;
@@ -67,7 +63,6 @@ export function TripSettingsDialog({
   onSave: (settings: TripSettingsForm, currencyChanged: boolean) => void;
   onClose: () => void;
 }) {
-  const publicViewTripId = signedIn ? snapshot.id : null;
   const [deleteOpen, setDeleteOpen] = useState(false);
   const gohan = useGohan();
   const current = {
@@ -76,7 +71,6 @@ export function TripSettingsDialog({
     gohanLayer: gohan?.layerEnabled ?? false,
   };
   const [edits, setEdits] = useState<Partial<SettingsFields>>({});
-  const [publicChange, setPublicChange] = useState<boolean | "failed">();
   const [baseline, setBaseline] = useState(current);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -89,7 +83,7 @@ export function TripSettingsDialog({
     (key) => key !== "gohanLayer" && edits[key] !== current[key],
   );
   const layerChanged = gohanLayer !== current.gohanLayer;
-  const dirty = settingsChanged || layerChanged || typeof publicChange === "boolean";
+  const dirty = settingsChanged || layerChanged;
   const conflict = editedKeys.some(
     (key) => baseline[key] !== current[key] && edits[key] !== current[key],
   );
@@ -120,7 +114,7 @@ export function TripSettingsDialog({
   }, [snapshot, draft.startDate, draft.endDate, parsed.success]);
   const invalidZone =
     !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === "timeZone");
-  const canSave = parsed.success && !conflict && !busy && !paused && publicChange !== "failed";
+  const canSave = parsed.success && !conflict && !busy && !paused;
   const modal = useRef<Dialog.Root.Actions>(null);
 
   return (
@@ -153,17 +147,6 @@ export function TripSettingsDialog({
               }
               if (settingsChanged) onSave(draft, currencyChanged);
               if (layerChanged) gohan?.saveLayer(gohanLayer);
-              if (publicViewTripId && typeof publicChange === "boolean") {
-                try {
-                  await setPublicItinerary({
-                    data: { id: publicViewTripId, enabled: publicChange },
-                  });
-                } catch {
-                  // A lost response can hide a successful update. Read the setting again on retry.
-                  setPublicChange("failed");
-                  return;
-                }
-              }
               modal.current?.close();
             } catch (error) {
               setSaveError(
@@ -317,16 +300,6 @@ export function TripSettingsDialog({
         {gohan && (
           <LayerSetting checked={gohanLayer} onChange={(enabled) => edit("gohanLayer", enabled)} />
         )}
-        {publicViewTripId ? (
-          <PublicItinerarySetting
-            tripId={publicViewTripId}
-            value={publicChange}
-            onChange={(value) => {
-              setPublicChange(value);
-              setSaveError(null);
-            }}
-          />
-        ) : null}
         {conflict || saveError ? (
           <FieldError>{conflict ? text("tripChanged") : saveError}</FieldError>
         ) : null}

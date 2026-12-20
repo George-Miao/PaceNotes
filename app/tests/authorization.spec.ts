@@ -363,11 +363,13 @@ test("credentials protect external reads, expire on revocation, and never replac
     await expect(page).toHaveURL(tripUrl);
     const openSettings = page.getByRole("button", { name: "Trip settings", exact: true });
     const settings = page.getByRole("dialog", { name: "Trip settings" });
-    const visible = settings.getByRole("checkbox", { name: "Public itinerary", exact: true });
     const save = settings.getByRole("button", { name: "Save settings" });
+    const openShare = page.getByRole("button", { name: "Share", exact: true });
+    const shareDialog = page.getByRole("dialog", { name: "Share", exact: true });
+    const visible = shareDialog.getByRole("checkbox", { name: "Public itinerary", exact: true });
+    const copyLink = shareDialog.getByRole("button", { name: "Copy link" });
     await openSettings.click();
-    await expect(visible).toBeEnabled();
-    await expect(visible).not.toBeChecked();
+    await expect(settings.getByRole("checkbox", { name: "Public itinerary" })).toHaveCount(0);
     const end = settings.getByLabel("End", { exact: true });
     await end.fill("2027-05-13");
     const impact = settings.getByRole("status").filter({ hasText: "Affected options" });
@@ -377,19 +379,24 @@ test("credentials protect external reads, expire on revocation, and never replac
     await expect(impact).toContainText("Final day: Later tour");
     await end.fill("2027-05-14");
     await expect(impact).toHaveCount(0);
-    await visible.check();
-    let discardPrompt = "";
-    page.once("dialog", (dialog) => {
-      discardPrompt = dialog.message();
-      void dialog.accept();
-    });
-    await settings.getByRole("button", { name: "Cancel" }).click();
+    await settings.getByLabel("Trip time zone").fill("Europe/Paris");
+    await save.click();
     await expect(settings).toHaveCount(0);
-    expect(discardPrompt).toBe("Discard unsaved trip settings?");
-    await openSettings.click();
+    await openShare.click();
     await expect(visible).toBeEnabled();
     await expect(visible).not.toBeChecked();
-    await visible.check();
+    await expect(visible).toHaveAccessibleDescription(/without signing in/);
+    const help = shareDialog.getByRole("button", {
+      name: "What is visible in a public itinerary?",
+    });
+    const tooltip = page.getByRole("tooltip").filter({ hasText: "without signing in" });
+    await expect(tooltip).toBeHidden();
+    await help.hover();
+    await expect(tooltip).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toBeHidden();
+    await expect(shareDialog).toBeVisible();
+    await expect(visible).not.toBeChecked();
     const browser = page.context().browser();
     if (!browser) throw new Error("Browser required");
     const guest = await browser.newContext();
@@ -410,10 +417,10 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(privateMessage).toBeVisible();
       const previewHtml = async () => (await http.get(tripUrl)).text();
       expect(await previewHtml()).not.toContain("Shared test itinerary");
-      await settings.getByLabel("Trip time zone").fill("Europe/Paris");
-      await save.click();
-      await expect(settings).toHaveCount(0);
+      await visible.check();
       await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
+      await copyLink.click();
+      await expect(shareDialog).toHaveCount(0);
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
       expect((await visitor.content()).includes("Private member record")).toBe(false);
       expect((await visitor.content()).includes("private.pdf")).toBe(false);
@@ -502,8 +509,9 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(lastStop).toBeVisible();
       await openSettings.click();
       await expect(settings.getByLabel("Trip time zone")).toHaveValue("Europe/Paris");
+      await settings.getByRole("button", { name: "Cancel" }).click();
+      await openShare.click();
       await expect(visible).toBeChecked();
-      await visible.uncheck();
       const response = await visitor.reload();
       const html = await response?.text();
       expect(html).toContain('property="og:title" content="Shared test itinerary"');
@@ -514,9 +522,9 @@ test("credentials protect external reads, expire on revocation, and never replac
       expect((await http.get(image)).headers()["content-type"]).toBe("image/png");
       await expect(itinerary.first()).toBeVisible();
       await expect(lastStop).toBeVisible();
-      await save.click();
-      await expect(settings).toHaveCount(0);
+      await visible.uncheck();
       await expect(itinerary).toHaveCount(0, { timeout: 20_000 });
+      await shareDialog.getByRole("button", { name: "Close dialog" }).click();
       await expect(privateMessage).toBeVisible();
       await expect(
         visitor.getByRole("link", { name: "Sign in", exact: true }).first(),
@@ -525,10 +533,12 @@ test("credentials protect external reads, expire on revocation, and never replac
       expect((await http.get(image)).status()).toBe(404);
       expect((await page.request.get(image)).status()).toBe(404);
       // No edit changed the document revision while this itinerary was private.
-      await openSettings.click();
+      await openShare.click();
+      await expect(visible).toBeEnabled();
+      await expect(visible).not.toBeChecked();
       await visible.check();
-      await save.click();
-      await expect(settings).toHaveCount(0);
+      await copyLink.click();
+      await expect(shareDialog).toHaveCount(0);
       await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
       expect((await http.get(image)).status()).toBe(404);

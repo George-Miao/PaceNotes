@@ -1,75 +1,53 @@
-import { useCallback, useEffect, useState } from "react";
+import { useId } from "react";
 import { FieldError } from "~/components/ui/FieldError";
+import { HelpTooltip } from "~/components/ui/HelpTooltip";
 import { useTripText } from "~/features/trip/language";
-import { getTripMetadata } from "~/features/trip/trip.functions";
 
 export function PublicItinerarySetting({
-  tripId,
   value,
+  saving,
   onChange,
+  onRetry,
 }: {
-  tripId: string;
-  value: boolean | "failed" | undefined;
-  onChange: (value: boolean | undefined) => void;
+  value: boolean | "loading" | "failed";
+  saving: boolean;
+  onChange: (value: boolean) => void;
+  onRetry: () => void;
 }) {
   const text = useTripText();
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const failed = loadFailed || value === "failed";
-  const unknown = enabled === null || failed;
-  const readSetting = useCallback(
-    async (signal?: AbortSignal) => {
-      setLoadFailed(false);
-      setEnabled(null);
-      try {
-        const trip = await getTripMetadata({ data: { id: tripId }, ...(signal ? { signal } : {}) });
-        if (signal?.aborted) return;
-        if (trip?.access === "signed-in") setEnabled(trip.publicItinerary);
-        else setLoadFailed(true);
-      } catch {
-        if (!signal?.aborted) setLoadFailed(true);
-      }
-    },
-    [tripId],
-  );
-  useEffect(() => {
-    const controller = new AbortController();
-    void readSetting(controller.signal);
-    return () => controller.abort();
-  }, [readSetting]);
-
+  const description = useId();
+  const hint = text("publicItineraryHint");
+  const unknown = typeof value !== "boolean";
   return (
-    <div>
-      <label>
-        <input
-          type="checkbox"
-          checked={(value ?? enabled) === true}
-          disabled={unknown}
-          ref={(input) => {
-            if (input) input.indeterminate = unknown;
-          }}
-          onChange={(event) => {
-            const next = event.target.checked;
-            onChange(next === enabled ? undefined : next);
-          }}
-        />{" "}
-        {text("webPublicItinerary")}
-      </label>
-      {failed ? (
-        <FieldError>
-          {text("settingsSaveFailed")}{" "}
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => {
-              onChange(undefined);
-              void readSetting();
+    <>
+      <div>
+        <label>
+          <input
+            type="checkbox"
+            aria-describedby={description}
+            checked={value === true}
+            disabled={saving || unknown}
+            ref={(input) => {
+              if (input) input.indeterminate = unknown;
             }}
-          >
+            onChange={(event) => onChange(event.target.checked)}
+          />{" "}
+          {text("webPublicItinerary")}
+        </label>
+        <HelpTooltip label={text("publicItineraryHelp")}>{hint}</HelpTooltip>
+        <span id={description} hidden>
+          {hint}
+        </span>
+      </div>
+      {saving && <span role="status">{text("settingsSaving")}</span>}
+      {value === "failed" && (
+        <FieldError>
+          {text("sharingUnconfirmed")}{" "}
+          <button type="button" className="text-button" onClick={onRetry}>
             {text("retry")}
           </button>
         </FieldError>
-      ) : null}
-    </div>
+      )}
+    </>
   );
 }

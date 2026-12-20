@@ -143,6 +143,10 @@ export const ja: Messages = {
   webSignInTrip: "この旅行を開くにはログインしてください。",
   webEditors: "ログインした人は、旅行のリンクがあれば旅行を編集または削除できます。",
   webPublicItinerary: "旅程を公開",
+  publicItineraryHelp: "旅程を公開すると何が表示されますか？",
+  publicItineraryHint:
+    "リンクを知っている人は、ログインせずに旅程、地図、すべてのルート候補とメモを閲覧できます。支出、同行者、予約の詳細、アップロードしたファイルは非公開のままです。",
+  sharingUnconfirmed: "この旅行を閲覧できる人を確認できませんでした。",
   gohanErrorDisabled: "Gohan は有効になっていません。",
   gohanErrorConnect: "続行するには Gohan アカウントを連携してください。",
   gohanErrorForbidden: "このアカウントでは Gohan にアクセスできません。",
@@ -385,7 +389,7 @@ export const ja: Messages = {
   cancel: "キャンセル",
   shareTitle: "リンクを知っている人は編集できます",
   shareBody:
-    "この旅行にはアカウントやアクセス制御がありません。旅行を変更または削除してよい人とのみ完全なURLを共有してください。",
+    "ログインは不要です。この旅行を編集または削除してもよい人にだけリンクを共有してください。",
   copyLink: "リンクをコピー",
   deleteTripTitle: "この旅行を削除しますか？",
   deleteTripBody:

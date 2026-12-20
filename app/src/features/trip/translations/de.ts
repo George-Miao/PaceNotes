@@ -147,6 +147,10 @@ export const de: Messages = {
   webSignInTrip: "Melde dich an, um diese Reise zu öffnen.",
   webEditors: "Wer angemeldet ist und den Link hat, kann die Reise bearbeiten oder löschen.",
   webPublicItinerary: "Öffentlicher Reiseplan",
+  publicItineraryHelp: "Was ist in einem öffentlichen Reiseplan sichtbar?",
+  publicItineraryHint:
+    "Alle mit dem Link können den Reiseplan, die Karte, alle Routenoptionen und Notizen ohne Anmeldung ansehen. Ausgaben, Mitreisende, Buchungsdetails und hochgeladene Dateien bleiben privat.",
+  sharingUnconfirmed: "Es konnte nicht bestätigt werden, wer diese Reise sehen kann.",
   gohanErrorDisabled: "Gohan ist nicht aktiviert.",
   gohanErrorConnect: "Verbinde dein Gohan-Konto, um fortzufahren.",
   gohanErrorForbidden: "Dein Konto hat keinen Zugriff auf Gohan.",
@@ -398,7 +402,7 @@ export const de: Messages = {
   cancel: "Abbrechen",
   shareTitle: "Jeder mit diesem Link kann bearbeiten",
   shareBody:
-    "Die Reise hat kein Konto und keine Zugriffskontrolle. Teilen Sie die vollständige URL nur mit Personen, die die Reise ändern oder löschen dürfen.",
+    "Keine Anmeldung erforderlich. Teilen Sie den Link nur mit Personen, die diese Reise bearbeiten oder löschen dürfen.",
   copyLink: "Link kopieren",
   deleteTripTitle: "Diese Reise löschen?",
   deleteTripBody:

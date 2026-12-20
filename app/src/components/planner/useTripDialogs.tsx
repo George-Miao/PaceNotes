@@ -1,7 +1,4 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { lazy, Suspense, useState } from "react";
-import { Modal } from "~/components/ui/Modal";
-import modalStyles from "~/components/ui/Modal.module.css";
 import { setTripSettings, validateTripSettings } from "~/features/collaboration/document";
 import { rebaseTripCurrency } from "~/features/expense/rebase.functions";
 import { financialFingerprint } from "~/features/expense/revision";
@@ -9,6 +6,7 @@ import { saveUiLanguage } from "~/features/trip/browser-language";
 import type { PlannerSession, PlannerTrip } from "./usePlannerSession";
 import type { PlannerNavigation } from "./usePlannerView";
 
+const ShareDialog = lazy(() => import("./ShareDialog"));
 const TripSettingsDialog = lazy(() =>
   import("./TripSettingsDialog").then(({ TripSettingsDialog }) => ({
     default: TripSettingsDialog,
@@ -16,24 +14,17 @@ const TripSettingsDialog = lazy(() =>
 );
 
 export function useTripDialogs(
-  { document, snapshot, canonicalSnapshot, paused, text }: PlannerTrip,
+  { document, snapshot, canonicalSnapshot, paused }: PlannerTrip,
   { tripId, signedIn, title, uiLanguage, setUiLanguage }: PlannerSession["settings"],
   { currentDay, setNavigationDay, setActiveDay }: PlannerNavigation,
 ) {
   const [shareOpen, setShareOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const share = async () => {
-    const firstShare = localStorage.getItem(`pacenotes-shared-${tripId}`) !== "true";
-    if (firstShare) {
-      setShareOpen(true);
-      return;
-    }
-    await copyOrShare(title);
-  };
-  const confirmShare = async () => {
-    localStorage.setItem(`pacenotes-shared-${tripId}`, "true");
-    await copyOrShare(title);
+  const sharedKey = `pacenotes-shared-${tripId}`;
+  const share = () => {
+    if (signedIn || localStorage.getItem(sharedKey) !== "true") setShareOpen(true);
+    else void copyOrShare(title);
   };
 
   return {
@@ -46,7 +37,6 @@ export function useTripDialogs(
         <TripSettingsDialog
           snapshot={canonicalSnapshot}
           title={title}
-          signedIn={signedIn}
           paused={paused}
           settings={{
             startDate: snapshot.startDate,
@@ -87,15 +77,18 @@ export function useTripDialogs(
       </Suspense>
     ) : null,
     shareDialog: shareOpen ? (
-      <Modal title={text(signedIn ? "share" : "shareTitle")} onClose={() => setShareOpen(false)}>
-        <p>{text(signedIn ? "webEditors" : "shareBody")}</p>
-        <div className={modalStyles.actions}>
-          <Dialog.Close className="ghost-button">{text("cancel")}</Dialog.Close>
-          <Dialog.Close className="primary-button" onClick={confirmShare}>
-            {text("copyLink")}
-          </Dialog.Close>
-        </div>
-      </Modal>
+      <Suspense fallback={null}>
+        <ShareDialog
+          key={tripId}
+          tripId={tripId}
+          signedIn={signedIn}
+          onClose={() => setShareOpen(false)}
+          onShare={() => {
+            if (!signedIn) localStorage.setItem(sharedKey, "true");
+            void copyOrShare(title);
+          }}
+        />
+      </Suspense>
     ) : null,
   };
 }
