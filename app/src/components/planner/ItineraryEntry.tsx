@@ -13,7 +13,7 @@ import { MarkdownExcerpt } from "~/components/ui/MarkdownExcerpt";
 import type { GooglePlaceView } from "~/features/google/google";
 import { itemTitle } from "~/features/google/item-title";
 import { googleMapsRouteUrl } from "~/features/google/route-export";
-import type { RouteLeg } from "~/features/routing/route-legs";
+import type { MapStop, RouteLeg } from "~/features/routing/route-legs";
 import {
   createTripText,
   formatTravelDuration,
@@ -44,6 +44,20 @@ export type EntryActions = Pick<PlannerEditor, "removeItem"> &
     prepareEditor: () => void;
   };
 
+function StopNumber({ stop }: { stop: MapStop }) {
+  const text = useTripText();
+  return (
+    <span
+      className="entry-stop"
+      role="img"
+      aria-label={text("stopLabel", { index: stop.index, label: stop.label })}
+      style={{ outlineColor: stop.color }}
+    >
+      {stop.index}
+    </span>
+  );
+}
+
 export const ItineraryEntry = memo(function ItineraryEntry({
   item,
   dayId,
@@ -52,6 +66,7 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   boundary,
   boundaryDate,
   places,
+  stopsByPlace,
   leg,
   continuation,
   distanceUnit,
@@ -70,6 +85,7 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   boundary: "start" | "end" | null;
   boundaryDate: string | undefined;
   places: ReadonlyMap<string, GooglePlaceView>;
+  stopsByPlace: ReadonlyMap<string, MapStop>;
   leg: RouteLeg | undefined;
   continuation: boolean;
   distanceUnit: DistanceUnit;
@@ -85,6 +101,10 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   const text = useTripText();
   const expandable = !editing && Boolean(item.details.trim());
   const title = itemTitle(item, places, text);
+  const marker = mapEntry(item);
+  const stop = stopsByPlace.get(marker["data-map-place"]);
+  const toId = marker["data-map-to"];
+  const destination = toId && toId !== stop?.placeId ? stopsByPlace.get(toId) : undefined;
   const renderEntry = (drag?: DraggableProvided, state?: DraggableStateSnapshot) => {
     const style: CSSProperties | undefined = state?.isDropAnimating
       ? { ...drag?.draggableProps.style, transitionDuration: "0.01s" }
@@ -110,11 +130,17 @@ export const ItineraryEntry = memo(function ItineraryEntry({
         ) : null}
         <article
           ref={drag?.innerRef}
-          {...mapEntry(item)}
+          {...marker}
           {...drag?.draggableProps}
           style={style}
           className={`itinerary-entry${boundary ? " lodging-boundary" : ""}${selected ? " is-selected" : ""}${state?.isDragging ? " is-dragging" : ""}`}
         >
+          {(stop || destination) && (
+            <span className="entry-stops">
+              {stop && <StopNumber stop={stop} />}
+              {destination && <StopNumber stop={destination} />}
+            </span>
+          )}
           <time>
             {boundary === "start" && item.lodging && boundaryDate
               ? `${text("leaveAt")} ${lodgingLeaveTime(item.lodging, boundaryDate)}`

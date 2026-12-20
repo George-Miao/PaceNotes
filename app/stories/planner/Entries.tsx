@@ -45,6 +45,7 @@ export function Entries({
     dayId: inbox ? null : day.id,
     boundaryDate: day.date,
     places: data.placeViews,
+    stopsByPlace: data.stopsByPlace,
     legs,
     distanceUnit: snapshot.distanceUnit,
     warnings: buildScheduleWarnings(
@@ -74,7 +75,11 @@ export function Entries({
     </>
   );
   return (
-    <div className="planner-days" data-map-scope style={{ maxWidth: "42rem" }}>
+    <div
+      className="planner-days"
+      data-map-scope
+      style={{ maxWidth: "42rem", paddingInline: "var(--space-3)", background: "var(--surface)" }}
+    >
       <section className="day-section" aria-busy={dragging}>
         {heading && (
           <DayHeading

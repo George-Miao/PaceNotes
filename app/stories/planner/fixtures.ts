@@ -160,7 +160,20 @@ export function itinerary(scenario: string): TripSnapshot {
     },
   };
   const entries = [
-    train,
+    scenario === "Shared pins"
+      ? itemForCreate("transport", arrival, {
+          id: train.id,
+          title: "Bus to the gardens",
+          startTime: "10:00",
+          durationMinutes: 25,
+          transport: {
+            mode: "bus",
+            customMode: "",
+            from: { placeId: "station" },
+            to: { placeId: "garden" },
+          },
+        })
+      : train,
     note,
     garden,
     scenario === "Overlap" ? { ...lunch, startTime: "11:15" } : lunch,

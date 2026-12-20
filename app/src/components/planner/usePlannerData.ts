@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GooglePlaceView } from "~/features/google/google";
 import { useGooglePlaceViews } from "~/features/google/use-place-views";
+import type { MapStop } from "~/features/routing/route-legs";
 import { activeChoices, itemsInOrder, placedItem } from "~/features/trip/alternatives";
 import { buildDayPlans } from "~/features/trip/day-plan";
 import type { TripItem, TripSnapshot } from "~/features/trip/model";
@@ -95,6 +96,12 @@ export function usePlanData(
     allowMotis,
   );
 
+  const stopsByPlace = useMemo(() => {
+    const byPlace = new Map<string, MapStop>();
+    for (const stop of stops) byPlace.set(stop.placeId, stop);
+    return byPlace;
+  }, [stops]);
+
   return {
     orderedItems,
     allItems,
@@ -105,6 +112,7 @@ export function usePlanData(
     preview,
     rememberPreview,
     stops,
+    stopsByPlace,
     routeData,
     routeLegs,
     transports,

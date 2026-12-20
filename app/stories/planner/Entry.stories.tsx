@@ -4,11 +4,11 @@ import { TripComponents } from "./TripComponents";
 
 export default {
   title: "Components/Planner/Itinerary entry",
-  args: { scenario: "Populated" },
+  args: { scenario: "Shared pins" },
   argTypes: {
     scenario: {
       control: "select",
-      options: ["Populated", "Overlap", "Lodging", "Inbox", "Read-only"],
+      options: ["Populated", "Shared pins", "Overlap", "Lodging", "Inbox", "Read-only"],
     },
   },
   render: ({ scenario }) => (

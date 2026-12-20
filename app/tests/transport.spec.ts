@@ -87,6 +87,10 @@ test("transport endpoints connect to adjacent itinerary places", async ({ page }
     await expect(unit("Between transports").locator(".transport-leg")).toHaveCount(0);
     await expect(unit("Arriving train").locator(".transport-leg")).toHaveCount(0);
     await expect(unit("After one-sided transport").locator(".transport-leg")).toBeVisible();
+    await expect(unit("Train").locator(".entry-stop")).toHaveText(["2", "3"]);
+    await expect(unit("Departing train").locator(".entry-stop")).toHaveText("5");
+    await expect(unit("Arriving train").locator(".entry-stop")).toHaveText("7");
+    await expect(unit("Unlocated transport").locator(".entry-stop")).toHaveCount(0);
 
     const dayLink = page.getByRole("link", { name: "Open this day in Google Maps" });
     await expect(dayLink).toHaveAttribute("href", /destination_place_id=after-one-sided-transport/);
@@ -349,6 +353,7 @@ test("transport endpoints connect to adjacent itinerary places", async ({ page }
       await expect(
         page.getByRole("button", { name: "Stop 3: After one-sided transport", exact: true }),
       ).toBeVisible();
+      await expect(laterEntry.locator(".entry-stop")).toHaveText("3");
     }
     await expect(page.locator(".map-number-marker")).toHaveCount(8);
     await expect(page.locator(".map-number-marker span")).toHaveText([
@@ -412,6 +417,8 @@ test("places across days have transport unless lodging separates them", async ({
       );
     await expect(days.nth(0).locator(".itinerary-unit .transport-leg")).toBeVisible();
     await expect.poll(routeComputes).toBeGreaterThan(0);
+    await expect(days.nth(0).locator(".entry-stop")).toHaveText(["1", "2"]);
+    await expect(days.nth(1).locator(".entry-stop")).toHaveText(["2", "1"]);
     await expect(days.nth(0).locator(".route-endpoint-start")).toHaveCount(0);
     await expect(days.nth(0).locator(".route-endpoint-end")).toHaveCount(0);
     await expect(days.nth(1).locator(".route-endpoint-start")).toHaveCount(0);

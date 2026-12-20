@@ -53,7 +53,7 @@ function useItinerary({
 }: Props) {
   const uiLanguage = useUiLanguage();
   const { snapshot, choices, displayed, owners } = trip;
-  const { allItems, routeData, placeViews } = data;
+  const { allItems, routeData, placeViews, stopsByPlace } = data;
   const { renderSelectors, actions } = alternatives;
   const anchor = useRef<{ entry: HTMLElement; offset: number } | null>(null);
   const onSelect: SelectEntry = usePlannerAction((button, item, dayId, boundary) => {
@@ -136,6 +136,7 @@ function useItinerary({
       dayActions,
       listProps: {
         places: placeViews,
+        stopsByPlace,
         distanceUnit: snapshot.distanceUnit,
         editing: entryActions,
         onSelect,
@@ -153,6 +154,7 @@ function useItinerary({
       dateFormat,
       dayActions,
       placeViews,
+      stopsByPlace,
       entryActions,
       onSelect,
     ],

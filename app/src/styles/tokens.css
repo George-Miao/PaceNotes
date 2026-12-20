@@ -256,6 +256,7 @@
   --border-width: 1px; /* Standard borders and separators. */
   --border-width-focused: 2px; /* Focus outline thickness and offset. */
   --border-width-selected: 2px; /* Active tabs and selected item indicators. */
+  --border-width-pin: 3px; /* Separate map pins and itinerary numbers from their surroundings. */
   --border-default: var(--border-width) solid var(--color-border); /* Shared field and card boundary. */
   --border-strong: var(--border-width) solid var(--color-border-strong); /* Popovers and raised panels. */
   --border-warning: var(--border-width) solid

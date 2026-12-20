@@ -14,7 +14,7 @@ import {
   useRef,
 } from "react";
 import type { GooglePlaceView } from "~/features/google/google";
-import type { RouteLeg } from "~/features/routing/route-legs";
+import type { MapStop, RouteLeg } from "~/features/routing/route-legs";
 import { routeContinuations } from "~/features/trip/day-plan";
 import { useTripText } from "~/features/trip/language";
 import type { DistanceUnit, TripItem } from "~/features/trip/model";
@@ -225,6 +225,7 @@ export function ItineraryList({
   endpointMode = null,
   order,
   places,
+  stopsByPlace,
   legs,
   distanceUnit,
   warnings,
@@ -243,6 +244,7 @@ export function ItineraryList({
   boundaryDate?: string;
   endpointMode?: "transport" | "loose" | null;
   places: ReadonlyMap<string, GooglePlaceView>;
+  stopsByPlace: ReadonlyMap<string, MapStop>;
   legs: RouteLeg[];
   distanceUnit: DistanceUnit;
   warnings: ReadonlyMap<string, string[]>;
@@ -299,6 +301,7 @@ export function ItineraryList({
               boundary={boundary}
               boundaryDate={boundaryDate}
               places={places}
+              stopsByPlace={stopsByPlace}
               leg={leg}
               continuation={continuation}
               distanceUnit={distanceUnit}

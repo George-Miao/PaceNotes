@@ -212,6 +212,32 @@
   .itinerary-entry.is-dragging {
     box-shadow: var(--elevation-overlay);
   }
+  .entry-stops {
+    position: absolute;
+    z-index: 1;
+    top: calc(-1 * (var(--space-1) + var(--border-width)));
+    right: calc(-1 * (var(--space-1) + var(--border-width)));
+    display: flex;
+    gap: var(--border-width-pin);
+    pointer-events: none;
+  }
+  .entry-stop {
+    display: grid;
+    min-width: var(--size-icon);
+    height: var(--size-icon);
+    padding-inline: var(--space-half);
+    place-items: center;
+    outline: var(--border-width-selected) solid;
+    outline-offset: calc(-1 * var(--border-width-selected));
+    border-radius: var(--radius-pill);
+    box-shadow: 0 0 0 var(--border-width-pin) var(--surface);
+    color: var(--color-text);
+    background: var(--surface-raised);
+    font-size: var(--font-size-micro);
+    font-weight: var(--font-weight-bold);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--font-leading-single);
+  }
   .itinerary-entry time {
     color: var(--color-text-subtle);
     font-size: var(--font-size-caption);
