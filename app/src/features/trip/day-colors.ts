@@ -5,7 +5,9 @@ export const inboxColor = { background: neutral600, text: neutral0 };
 const alternativeColors = new Map<string, string>();
 const dayColors = Array.from({ length: 30 }, (_, index) => {
   const hue = (201 + index * 137.508) % 360;
-  const background = hslToHex(hue, 0.82, 0.48);
+  // Keep sky blues dark enough for white pin numbers at 4.5:1 contrast.
+  const lightness = hue >= 200 && hue < 220 ? 0.39 : 0.48;
+  const background = hslToHex(hue, 0.82, lightness);
   alternativeColors.set(background, hslToHex(hue, 0.35, 0.36));
   return { background, text: contrastText(background) };
 });

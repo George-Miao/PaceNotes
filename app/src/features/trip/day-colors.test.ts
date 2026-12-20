@@ -20,6 +20,11 @@ describe("day colors", () => {
     expect(muted.size).toBe(30);
   });
 
+  it("uses white numbers on sky blue pins", () => {
+    expect(dayColor(0).text).toBe("#ffffff");
+    expect(dayColor(21).text).toBe("#ffffff");
+  });
+
   it("gives every supported trip day a distinct bright identity", () => {
     const colors = Array.from({ length: 30 }, (_, index) => dayColor(index));
 
