@@ -164,6 +164,9 @@
       auto,
       auto;
   }
+  .hero.hero-signed-out {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .hero::after {
     position: absolute;
     z-index: -1;
@@ -193,6 +196,12 @@
     color: var(--color-text-subtle);
     font-size: var(--font-size-heading);
     line-height: var(--font-leading-reading);
+  }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
   }
   .text-link {
     display: inline-flex;

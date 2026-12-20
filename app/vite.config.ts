@@ -28,7 +28,20 @@ const manifest = {
 } satisfies Partial<ManifestOptions> & { description_localized: Record<string, string> };
 
 export default defineConfig({
-  environments: { client: { build: { manifest: true } } },
+  environments: {
+    client: {
+      build: {
+        manifest: true,
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              groups: [{ name: "router", test: /\/@tanstack\/(react-router|router-core)\// }],
+            },
+          },
+        },
+      },
+    },
+  },
   server: {
     host: "0.0.0.0",
     port: 3000,

@@ -18,7 +18,6 @@ import { useTripText, useUiLanguage } from "~/features/trip/language";
 import { newTripSchema } from "~/features/trip/model";
 import { createTrip, deleteTrip, getExistingTripIds } from "~/features/trip/trip.functions";
 import type { WebAccess } from "~/features/trip/web-access.server";
-import styles from "./LandingPage.module.css";
 import { SiteFrame } from "./SiteFrame";
 
 export function LandingPage({ access }: { access: WebAccess }) {
@@ -122,7 +121,7 @@ export function LandingPage({ access }: { access: WebAccess }) {
   return (
     <SiteFrame account={<WebAccountLinks access={access} returnTo="/" />}>
       <main className="landing-content">
-        <section className={access === "anonymous" ? `hero ${styles.signedOutHero}` : "hero"}>
+        <section className={access === "anonymous" ? "hero hero-signed-out" : "hero"}>
           <div className="hero-copy">
             <span className="eyebrow">{text("heroEyebrow")}</span>
             <h1>
@@ -131,7 +130,7 @@ export function LandingPage({ access }: { access: WebAccess }) {
               <span>{text("heroHeadingAccent")}</span>
             </h1>
             <p>{text("heroDescription")}</p>
-            <div className={styles.heroActions}>
+            <div className="hero-actions">
               {access === "anonymous" && (
                 <a className="primary-button" href="/auth/login?returnTo=%2F">
                   {text("webSignIn")}
