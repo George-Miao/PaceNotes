@@ -1,5 +1,14 @@
 import { usePreferredUiLanguage } from "./browser-language";
-import { createTripText } from "./language";
+import { createTripText, useTripText } from "./language";
+
+export function TripLoading() {
+  const text = useTripText();
+  return (
+    <main className="not-found" role="status">
+      {text("loadingTrip")}
+    </main>
+  );
+}
 
 export function PageNotFound() {
   const text = createTripText(usePreferredUiLanguage());

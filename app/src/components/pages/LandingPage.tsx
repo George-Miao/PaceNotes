@@ -8,7 +8,9 @@ import trashIcon from "@iconify-icons/lucide/trash-2";
 import usersIcon from "@iconify-icons/lucide/users";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
+import { type RecentTrip, readRecent, saveRecent } from "~/components/pages/recent-trips";
 import { DestinationPicker } from "~/components/places/DestinationPicker";
+import { FieldError } from "~/components/ui/FieldError";
 import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
 import type { GooglePlaceSelection } from "~/features/google/google";
 import { useTripTitle } from "~/features/google/use-trip-title";
@@ -18,14 +20,6 @@ import { createTrip, deleteTrip, getExistingTripIds } from "~/features/trip/trip
 import type { WebAccess } from "~/features/trip/web-access.server";
 import styles from "./LandingPage.module.css";
 import { SiteFrame } from "./SiteFrame";
-
-type RecentTrip = {
-  id: string;
-  title: string;
-  destinationPlaceId?: string;
-  href: string;
-  openedAt: string;
-};
 
 export function LandingPage({ access }: { access: WebAccess }) {
   const text = useTripText();
@@ -53,8 +47,7 @@ export function LandingPage({ access }: { access: WebAccess }) {
         if (!active) return;
         const existingIds = new Set(ids);
         const next = stored.filter((trip) => existingIds.has(trip.id));
-        if (next.length !== stored.length)
-          localStorage.setItem("pacenotes-recent-trips", JSON.stringify(next));
+        if (next.length !== stored.length) saveRecent(next);
         setRecent(next);
       })
       .catch(() => {
@@ -104,7 +97,7 @@ export function LandingPage({ access }: { access: WebAccess }) {
   };
   const forget = (id: string) => {
     const next = (recent ?? []).filter((trip) => trip.id !== id);
-    localStorage.setItem("pacenotes-recent-trips", JSON.stringify(next));
+    saveRecent(next);
     setRecent(next);
   };
   const copy = async (href: string) => {
@@ -185,11 +178,7 @@ export function LandingPage({ access }: { access: WebAccess }) {
                   </label>
                 </div>
                 <DestinationPicker label={text("webDestination")} onSelect={selectDestination} />
-                {error ? (
-                  <p className="field-error" role="alert">
-                    {text(error)}
-                  </p>
-                ) : null}
+                {error ? <FieldError>{text(error)}</FieldError> : null}
                 <button
                   type="submit"
                   className="primary-button large-button"
@@ -234,11 +223,7 @@ export function LandingPage({ access }: { access: WebAccess }) {
               <h2 id="recent-title">{text("webRecent")}</h2>
               <span>{text("webStoredHere")}</span>
             </div>
-            {recentError ? (
-              <p className="field-error" role="alert">
-                {text(recentError)}
-              </p>
-            ) : null}
+            {recentError ? <FieldError>{text(recentError)}</FieldError> : null}
             {recent === null ? null : recent.length ? (
               <div className="recent-list">
                 {recent.map((trip) => (
@@ -326,37 +311,4 @@ function RecentTripCard({
       </button>
     </article>
   );
-}
-
-function readRecent(): RecentTrip[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem("pacenotes-recent-trips") ?? "[]");
-    return Array.isArray(stored) ? stored.filter(isRecentTrip) : [];
-  } catch {
-    return [];
-  }
-}
-
-function isRecentTrip(value: unknown): value is RecentTrip {
-  if (!value || typeof value !== "object") return false;
-  const trip = value as Partial<RecentTrip>;
-  return (
-    typeof trip.id === "string" &&
-    /^[A-Za-z0-9_-]{20,32}$/.test(trip.id) &&
-    typeof trip.title === "string" &&
-    typeof trip.href === "string" &&
-    isTripHref(trip.href, trip.id) &&
-    typeof trip.openedAt === "string" &&
-    Number.isFinite(Date.parse(trip.openedAt)) &&
-    (trip.destinationPlaceId === undefined || typeof trip.destinationPlaceId === "string")
-  );
-}
-
-function isTripHref(href: string, id: string): boolean {
-  try {
-    const url = new URL(href, location.origin);
-    return url.origin === location.origin && url.pathname === `/trips/${id}`;
-  } catch {
-    return false;
-  }
 }

@@ -1,9 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { RouteCacheProvider } from "~/features/routing/context";
-import { useTripText } from "~/features/trip/language";
 import { requireTripMetadata } from "~/features/trip/require-trip";
-import { TripLoadError, TripNotFound } from "~/features/trip/route-state";
+import { TripLoadError, TripLoading, TripNotFound } from "~/features/trip/route-state";
 import { getTripMetadata } from "~/features/trip/trip.functions";
 
 const Planner = lazy(() =>
@@ -59,15 +58,8 @@ export const Route = createFileRoute("/trips/$tripId")({
 function TripRoute() {
   const { tripId } = Route.useParams();
   const { access } = Route.useLoaderData();
-  const text = useTripText();
   return (
-    <Suspense
-      fallback={
-        <main className="not-found" role="status">
-          {text("loadingTrip")}
-        </main>
-      }
-    >
+    <Suspense fallback={<TripLoading />}>
       <RouteCacheProvider key={`${tripId}:${access}`}>
         {access === "anonymous" ? (
           <AnonymousSession tripId={tripId} />

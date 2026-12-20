@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { noChoices, useAlternatives } from "~/components/alternatives/useAlternatives";
+import { readRecent, saveRecent } from "~/components/pages/recent-trips";
 import { readTripDocument } from "~/features/collaboration/document";
 import { useTripDocument } from "~/features/collaboration/use-trip-document";
 import { googleLibraryLanguage } from "~/features/google/google";
@@ -66,7 +67,7 @@ export function usePlannerSession(tripId: string, signedIn: boolean) {
 
   useEffect(() => {
     if (!snapshot.id) return;
-    const recent = readRecentTrips().filter((trip) => trip.id !== snapshot.id);
+    const recent = readRecent().filter((trip) => trip.id !== snapshot.id);
     recent.unshift({
       id: snapshot.id,
       title: snapshot.title,
@@ -74,7 +75,7 @@ export function usePlannerSession(tripId: string, signedIn: boolean) {
       href: location.href,
       openedAt: new Date().toISOString(),
     });
-    localStorage.setItem("pacenotes-recent-trips", JSON.stringify(recent.slice(0, 12)));
+    saveRecent(recent.slice(0, 12));
   }, [snapshot.id, snapshot.title, snapshot.destination.placeId]);
 
   useEffect(() => {
@@ -135,17 +136,3 @@ export function usePlannerSession(tripId: string, signedIn: boolean) {
 
 export type PlannerSession = ReturnType<typeof usePlannerSession>;
 export type PlannerTrip = PlannerSession["trip"];
-
-function readRecentTrips(): Array<{
-  id: string;
-  title: string;
-  destinationPlaceId?: string;
-  href: string;
-  openedAt: string;
-}> {
-  try {
-    return JSON.parse(localStorage.getItem("pacenotes-recent-trips") ?? "[]");
-  } catch {
-    return [];
-  }
-}
