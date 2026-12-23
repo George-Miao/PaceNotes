@@ -206,7 +206,6 @@ export const ja: Messages = {
     "ログインできませんでした。アカウントのアクセス権を確認し、もう一度お試しください。",
   loadingTrip: "旅行を読み込み中",
   syncUnavailable: "同期サーバーを利用できません",
-  connectingPlan: "共有プランに接続中",
   placeFallback: "場所",
   tripTitle: "旅行タイトル",
   connected: "接続済み",

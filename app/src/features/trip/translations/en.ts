@@ -200,7 +200,6 @@ export const en = {
   authSignInFailed: "Sign-in failed. Check your account access and try again.",
   loadingTrip: "Loading trip",
   syncUnavailable: "Sync server is unavailable",
-  connectingPlan: "Connecting to the shared plan",
   placeFallback: "Place",
   tripTitle: "Trip title",
   connected: "Connected",

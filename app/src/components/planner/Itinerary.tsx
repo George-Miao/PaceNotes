@@ -42,15 +42,10 @@ type Props = {
   focusDayRoute: (dayId: string) => void;
 };
 
-function useItinerary({
-  trip,
-  data,
-  navigation,
-  selection,
-  editing,
-  alternatives,
-  focusDayRoute,
-}: Props) {
+function useItinerary(
+  { trip, data, navigation, selection, editing: session, alternatives, focusDayRoute }: Props,
+  editing: Props["editing"],
+) {
   const uiLanguage = useUiLanguage();
   const { snapshot, choices, displayed, owners } = trip;
   const { allItems, routeData, placeViews, stopsByPlace } = data;
@@ -108,7 +103,7 @@ function useItinerary({
     [uiLanguage],
   );
   // Keep ordinary trips mounted. Limit the drag controls and photos on long trips.
-  const virtual = editing !== null && snapshot.order.length > 60;
+  const virtual = session !== null && snapshot.order.length > 60;
   const dayActions = useDayActions(editing, navigation, actions.open, focusDayRoute);
   const removeItem = usePlannerAction((item: TripItem) => editing?.editor.removeItem(item));
   const moveVisible = usePlannerAction<Parameters<PlannerSchedule["moveVisible"]>>((...args) =>
@@ -320,12 +315,13 @@ const DaySection = memo(function DaySection({
 });
 
 export default function PlannerItinerary(props: Props) {
-  const { data, navigation, selection, editing } = props;
+  const { data, navigation, selection, editing: session } = props;
+  const editing = session?.trip.paused ? null : session;
   const { dayPlans, inboxItems, routeLegs } = data;
   const { navigationDay, inboxRef, inboxOpen, setInboxOpen } = navigation;
   const creation = editing?.additions.creation;
   const [itineraryDragging, setItineraryDragging] = useState(false);
-  const itinerary = useItinerary(props);
+  const itinerary = useItinerary(props, editing);
   const panels = editing?.editor.panels;
   const { editorDay, selected } = selection;
 
@@ -390,9 +386,13 @@ export default function PlannerItinerary(props: Props) {
       </section>
     </>
   );
-  return editing ? (
+  // Keep the day sections and their measured heights mounted across reconnects.
+  return session ? (
     <ItineraryDragArea
-      onDrop={(drop) => editing.timing.applyDayDrop(drop, data, editing.editor.removeItem)}
+      onDrop={(drop) => {
+        if (!session.trip.pausedRef.current)
+          session.timing.applyDayDrop(drop, data, session.editor.removeItem);
+      }}
       onDragStateChange={setItineraryDragging}
     >
       {content}

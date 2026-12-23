@@ -210,7 +210,6 @@ export const it: Messages = {
   authSignInFailed: "Accesso non riuscito. Verifica l’accesso al tuo account e riprova.",
   loadingTrip: "Caricamento del viaggio",
   syncUnavailable: "Il server di sincronizzazione non è disponibile",
-  connectingPlan: "Connessione al piano condiviso",
   placeFallback: "Luogo",
   tripTitle: "Titolo del viaggio",
   connected: "Connesso",

@@ -52,9 +52,6 @@
     .feature-grid {
       grid-template-columns: repeat(2, 1fr);
     }
-    .planner-header .sync-notice {
-      display: none;
-    }
   }
 
   @media (max-width: 48rem) {

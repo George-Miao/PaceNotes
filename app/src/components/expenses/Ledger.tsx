@@ -48,12 +48,14 @@ export function ExpenseLedger({
   snapshot,
   selectedFriendId,
   friends,
+  readOnly,
   onOpenItem,
   openExpense,
 }: {
   snapshot: TripSnapshot;
   selectedFriendId: string | null;
   friends: Friend[];
+  readOnly: boolean;
   onOpenItem: (id: string) => void;
   openExpense: (id: string) => void;
 }) {
@@ -100,6 +102,7 @@ export function ExpenseLedger({
         : "sortLateToEarly",
   );
   const currency = snapshot.currency;
+  const Row = readOnly ? "div" : "button";
 
   const friendOptions = expenseFriendOptions(friends, text);
   const selectedFriend = selectedFriendId ? snapshot.friends[selectedFriendId] : undefined;
@@ -205,37 +208,41 @@ export function ExpenseLedger({
         <ul className={styles.expenseList}>
           {expenses.map((expense) => {
             const title = expense.description || categoryLabel(expense.category, text);
+            const { itemId } = expense;
+            const item = itemId ? snapshot.items[itemId] : undefined;
             const participantIds =
               expense.split.kind === "payer"
                 ? []
                 : expense.split.kind === "exact"
                   ? Object.keys(expense.split.shares)
                   : expense.split.friendIds;
+            const payer = snapshot.friends[expense.payerId]?.name ?? unknownName;
+            const names = participantIds
+              .map((id) => snapshot.friends[id]?.name ?? unknownName)
+              .join(", ");
             const people = [
               expense.payerId,
               ...participantIds.filter((id) => id !== expense.payerId),
             ];
             return (
-              <li
-                key={expense.id}
-                className={styles.expenseEntry}
-                {...mapEntry(expense.itemId ? snapshot.items[expense.itemId] : undefined)}
-              >
-                <button
-                  type="button"
+              <li key={expense.id} className={styles.expenseEntry} {...mapEntry(item)}>
+                <Row
+                  type={readOnly ? undefined : "button"}
                   className={styles.expenseOpen}
-                  onClick={() => openExpense(expense.id)}
-                  aria-label={text(
-                    participantIds.length ? "expenseEditSharedWith" : "expenseEditPaidBy",
-                    {
-                      title,
-                      amount: formatAmount(expense.amountMinor, expense.currency),
-                      payer: snapshot.friends[expense.payerId]?.name ?? unknownName,
-                      names: participantIds
-                        .map((id) => snapshot.friends[id]?.name ?? unknownName)
-                        .join(", "),
-                    },
-                  )}
+                  onClick={readOnly ? undefined : () => openExpense(expense.id)}
+                  aria-label={
+                    readOnly
+                      ? undefined
+                      : text(
+                          participantIds.length ? "expenseEditSharedWith" : "expenseEditPaidBy",
+                          {
+                            title,
+                            amount: formatAmount(expense.amountMinor, expense.currency),
+                            payer,
+                            names,
+                          },
+                        )
+                  }
                 >
                   <span className={styles.expenseIcon} aria-hidden="true">
                     <Icon icon={categoryIcons[expense.category]} />
@@ -295,20 +302,25 @@ export function ExpenseLedger({
                       ) : null}
                     </span>
                   </span>
-                </button>
-                {expense.itemId && snapshot.items[expense.itemId] ? (
-                  <button
-                    type="button"
-                    className={`${styles.expenseItemLink} text-button`}
-                    onClick={() => {
-                      const itemId = expense.itemId;
-                      if (itemId) onOpenItem(itemId);
-                    }}
+                </Row>
+                {readOnly ? (
+                  <small className={styles.expenseNote}>
+                    {text("expensePaidBy")}: {payer}
+                    {names ? ` · ${text("expenseShared")}: ${names}` : null}
+                  </small>
+                ) : null}
+                {item ? (
+                  <Row
+                    type={readOnly ? undefined : "button"}
+                    className={
+                      readOnly ? styles.expenseNote : `${styles.expenseItemLink} text-button`
+                    }
+                    onClick={readOnly ? undefined : () => onOpenItem(item.id)}
                   >
                     {text("expenseLinkedTo", {
-                      title: snapshot.items[expense.itemId]?.title || text("expenseItineraryItem"),
+                      title: item.title || text("expenseItineraryItem"),
                     })}
-                  </button>
+                  </Row>
                 ) : null}
                 {expense.conversion.stale ? (
                   <small className={`${styles.expenseNote} ${shared.warning}`}>

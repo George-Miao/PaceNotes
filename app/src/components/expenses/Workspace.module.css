@@ -170,7 +170,7 @@
   text-align: start;
 }
 
-.historyRow:hover {
+.historyRow:enabled:hover {
   background: var(--surface-hovered);
 }
 

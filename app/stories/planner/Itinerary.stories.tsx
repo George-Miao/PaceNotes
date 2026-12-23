@@ -10,7 +10,7 @@ export default {
   argTypes: {
     scenario: {
       control: "select",
-      options: ["Populated", "Empty", "One day", "Long trip", "Overlap", "Rain route"],
+      options: ["Populated", "Empty", "One day", "Long trip", "Overlap", "Rain route", "Offline"],
     },
   },
   render: ({ scenario }) => (

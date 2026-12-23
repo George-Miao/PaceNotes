@@ -30,7 +30,7 @@ export default {
   argTypes: {
     scenario: {
       control: "select",
-      options: ["Populated", "Long trip", "Link-only", "Guest", "Offline"],
+      options: ["Populated", "Long trip", "Link-only", "Guest", "Reconnecting", "Offline"],
     },
   },
   render: ({ scenario }) => (

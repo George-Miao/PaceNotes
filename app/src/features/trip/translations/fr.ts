@@ -209,7 +209,6 @@ export const fr: Messages = {
   authSignInFailed: "Échec de la connexion. Vérifiez l’accès à votre compte et réessayez.",
   loadingTrip: "Chargement du voyage",
   syncUnavailable: "Le serveur de synchronisation est indisponible",
-  connectingPlan: "Connexion au programme partagé",
   placeFallback: "Lieu",
   tripTitle: "Titre du voyage",
   connected: "Connecté",

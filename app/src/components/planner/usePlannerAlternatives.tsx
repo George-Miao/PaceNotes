@@ -102,10 +102,7 @@ export function usePlannerAlternatives(
     alternatives,
     data,
     { stacked, closeEditor: dismissItem },
-    {
-      change: changeAlternative,
-      add: addOptionItem,
-    },
+    trip.paused ? null : { change: changeAlternative, add: addOptionItem },
   );
   return {
     ...browser,

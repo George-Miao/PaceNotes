@@ -44,9 +44,12 @@ export function useTripDocument(tripId: string, signedIn: boolean) {
       name: tripId,
       document,
       onAuthenticationFailed: checkSession,
+      // The server can close a deleted document without closing the socket.
+      onClose: () => {
+        if (!disposed) setSyncState("offline");
+      },
       onDisconnect: ({ event }) => {
         if (!signedIn || disposed) return;
-        setHasSynced(false);
         if (event.code === 4401) window.location.reload();
         else void checkSession();
       },

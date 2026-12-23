@@ -145,6 +145,7 @@ function mapActions(
     } catch {
       // Adding the place still works when Google cannot resolve its coordinates.
     }
+    if (trip.pausedRef.current) return;
     const latestSnapshot = readDisplayed();
     const fallbackDay = latestSnapshot.days.some((day) => day.id === mapDestinationDay.current)
       ? mapDestinationDay.current

@@ -4,7 +4,9 @@ import { ExpensesWorkspace } from "~/components/expenses/Workspace";
 import { tickets, useLedger } from "./fixtures";
 import { useLinkedItem } from "./linked-item";
 
-function Expenses({ scenario }: { scenario: string }) {
+type Args = { scenario: string; readOnly: boolean };
+
+function Expenses({ scenario, readOnly }: Args) {
   const ledger = useLedger(scenario);
   const { onOpenItem, dialog } = useLinkedItem(ledger);
   const [focusExpenseId, setFocusExpenseId] = useState(() => {
@@ -17,11 +19,12 @@ function Expenses({ scenario }: { scenario: string }) {
         <div className="planner-scroll">
           <ExpensesWorkspace
             {...ledger}
+            readOnly={readOnly}
             onOpenItem={onOpenItem}
             focusExpenseId={focusExpenseId}
             onFocusExpense={setFocusExpenseId}
           />
-          {dialog}
+          {!readOnly && dialog}
         </div>
       </div>
     </main>
@@ -31,7 +34,7 @@ function Expenses({ scenario }: { scenario: string }) {
 export default {
   title: "Views/Expenses",
   render: Expenses,
-  args: { scenario: "Populated" },
+  args: { scenario: "Populated", readOnly: false },
   argTypes: {
     scenario: {
       control: "select",
@@ -48,6 +51,6 @@ export default {
       ],
     },
   },
-} satisfies Meta<{ scenario: string }>;
+} satisfies Meta<Args>;
 
 export const Example = { name: "Expenses" };

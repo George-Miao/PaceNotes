@@ -213,7 +213,6 @@ export const de: Messages = {
   authSignInFailed: "Anmeldung fehlgeschlagen. Prüfe deinen Kontozugriff und versuche es erneut.",
   loadingTrip: "Reise wird geladen",
   syncUnavailable: "Synchronisierungsserver ist nicht verfügbar",
-  connectingPlan: "Verbindung zum gemeinsamen Plan wird hergestellt",
   placeFallback: "Ort",
   tripTitle: "Reisetitel",
   connected: "Verbunden",

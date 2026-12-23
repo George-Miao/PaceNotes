@@ -127,24 +127,21 @@ test("planner header keeps controls compact with larger text", async ({ page }, 
         };
         const actions = bounds(".planner-header-actions");
         const identity = bounds(".presence-stack button");
-        const dot = bounds(".sync-state");
+        const status = bounds('[role="status"] svg');
         const share = bounds(".planner-share-button");
         const selected = bounds('.planner-view-tools [aria-pressed="true"]');
         return {
           shareOnFirstRow: share.top - actions.top <= 8,
           tabsAreCompact: selected.height <= size * 2.5,
           controlsDoNotOverlap: bounds(".date-tabs").right <= actions.left,
-          statusOnIdentity:
-            dot.left > identity.left &&
-            dot.right <= identity.right &&
-            dot.bottom <= identity.bottom,
+          statusBesideIdentity: status.left >= actions.left && status.right <= identity.left,
         };
       }, fontSize);
       expect(layout).toEqual({
         shareOnFirstRow: true,
         tabsAreCompact: true,
         controlsDoNotOverlap: true,
-        statusOnIdentity: true,
+        statusBesideIdentity: true,
       });
     }
   } finally {

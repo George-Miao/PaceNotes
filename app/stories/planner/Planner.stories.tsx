@@ -18,6 +18,7 @@ export default {
         "Guest",
         "Loading",
         "Unavailable",
+        "Reconnecting",
         "Offline",
         "Public",
       ],
@@ -27,3 +28,6 @@ export default {
 } satisfies Meta<{ scenario: string }>;
 
 export const Example = { name: "Planner" };
+export const Loading = { args: { scenario: "Loading" } };
+export const Reconnecting = { args: { scenario: "Reconnecting" } };
+export const Offline = { args: { scenario: "Offline" } };

@@ -251,6 +251,8 @@ export function ExpenseEditor({
                   ),
                 }
             : await convertExpense(amount, draft.currency, currency, date);
+      // Disconnecting closes the editor while a conversion may still be in flight.
+      if (!modal.current) return;
       const next: Expense = {
         id: expense?.id ?? crypto.randomUUID(),
         description: draft.description.trim(),
@@ -268,7 +270,7 @@ export function ExpenseEditor({
         conversion,
       };
       upsertExpense(document, next, currency);
-      modal.current?.close();
+      modal.current.close();
     } catch {
       setError(text("expenseSaveFailed"));
     } finally {

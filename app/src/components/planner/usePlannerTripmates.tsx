@@ -11,8 +11,8 @@ const TripmatesDialog = lazy(async () => {
 const guestIdentity = "guest";
 
 export function usePlannerTripmates(
-  { snapshot, document }: PlannerTrip,
-  { tripId, hasSynced, opened, collaborators, setPresenceIdentity }: PlannerSession["presence"],
+  { snapshot, document, paused }: PlannerTrip,
+  { tripId, collaborators, setPresenceIdentity }: PlannerSession["presence"],
 ) {
   const [identityChoice, setIdentityChoice] = useState<string | null | undefined>(undefined);
   const [dialog, setDialog] = useState<"join" | "manage" | null>(null);
@@ -25,8 +25,7 @@ export function usePlannerTripmates(
   const tripmateColor = selectedTripmate?.color;
   const tripmateArchived = selectedTripmate?.archived;
   const current = selectedTripmate && !tripmateArchived ? selectedTripmate : null;
-  const needsIdentity =
-    (hasSynced || opened) && identityLoaded && identityChoice !== guestIdentity && !current;
+  const needsIdentity = !paused && identityLoaded && identityChoice !== guestIdentity && !current;
   const onlineIds = new Set(collaborators.map((person) => person.tripmateId));
   if (current) onlineIds.delete(current.id);
   const others = [...onlineIds].flatMap((id) => {
@@ -52,7 +51,7 @@ export function usePlannerTripmates(
   }, [tripId]);
 
   useEffect(() => {
-    if (!hasSynced || !identityLoaded) return;
+    if (paused || !identityLoaded) return;
     if (selectedFriendId && (!tripmateId || tripmateArchived)) {
       setPresenceIdentity(null);
       localStorage.removeItem(`pacenotes-tripmate:${tripId}`);
@@ -65,7 +64,7 @@ export function usePlannerTripmates(
         : null,
     );
   }, [
-    hasSynced,
+    paused,
     identityLoaded,
     selectedFriendId,
     tripmateId,
@@ -93,27 +92,26 @@ export function usePlannerTripmates(
     controls: {
       current,
       others,
-      ready: hasSynced && identityLoaded,
+      ready: !paused && identityLoaded,
       open: () => setDialog(current ? "manage" : "join"),
     },
-    dialogs:
-      needsIdentity || (dialog === "join" && !current) ? (
-        <TripmateJoinDialog
-          friends={snapshot.friends}
-          renderManager={renderManager}
-          onCreate={(name, color) => {
-            const id = crypto.randomUUID();
-            createTripmate(document, { id, name, color, archived: false });
-            return id;
-          }}
-          onClose={(id) => {
-            selectTripmate(id);
-            setDialog(null);
-          }}
-        />
-      ) : dialog === "manage" ? (
-        renderManager(() => setDialog(null))
-      ) : null,
+    dialogs: paused ? null : needsIdentity || (dialog === "join" && !current) ? (
+      <TripmateJoinDialog
+        friends={snapshot.friends}
+        renderManager={renderManager}
+        onCreate={(name, color) => {
+          const id = crypto.randomUUID();
+          createTripmate(document, { id, name, color, archived: false });
+          return id;
+        }}
+        onClose={(id) => {
+          selectTripmate(id);
+          setDialog(null);
+        }}
+      />
+    ) : dialog === "manage" ? (
+      renderManager(() => setDialog(null))
+    ) : null,
   };
 }
 

@@ -198,7 +198,6 @@ export const zhTW: Messages = {
   authSignInFailed: "登入失敗。請檢查帳戶存取權限後再試一次。",
   loadingTrip: "正在載入行程",
   syncUnavailable: "同步伺服器無法使用",
-  connectingPlan: "正在連線到共享行程",
   placeFallback: "地點",
   tripTitle: "行程標題",
   connected: "已連線",

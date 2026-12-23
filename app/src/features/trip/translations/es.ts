@@ -211,7 +211,6 @@ export const es: Messages = {
     "No se pudo iniciar sesión. Comprueba tu acceso a la cuenta e inténtalo de nuevo.",
   loadingTrip: "Cargando viaje",
   syncUnavailable: "El servidor de sincronización no está disponible",
-  connectingPlan: "Conectando con el plan compartido",
   placeFallback: "Lugar",
   tripTitle: "Título del viaje",
   connected: "Conectado",

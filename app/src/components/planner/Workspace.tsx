@@ -1,7 +1,5 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { useLoaderData } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo } from "react";
-import modalStyles from "~/components/ui/Modal.module.css";
 import { MediaContext } from "~/features/media/context";
 import { optionOwners, selectOption } from "~/features/trip/alternatives";
 import { TripLanguageProvider, UiLanguageProvider } from "~/features/trip/language";
@@ -29,7 +27,6 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
   const { snapshot, document, choices, displayed, paused, tripLanguage, text } = trip;
   const { uiLanguage } = settings;
   const { syncState } = history;
-  const { opened } = presence;
   const tripmates = usePlannerTripmates(trip, presence);
   const { selectedFriendId } = tripmates;
   const timing = usePlannerSchedule(trip);
@@ -62,19 +59,13 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
   );
   const dialogs = useTripDialogs(trip, settings, navigation);
 
-  if (!snapshot.id || (paused && !opened)) {
+  if (!snapshot.id || !session.hasSynced) {
     return (
-      <UiLanguageProvider language={uiLanguage}>
-        <TripLanguageProvider language={tripLanguage}>
-          <main className="planner-loading">
-            <span className="spinner" aria-hidden="true" />
-            <strong>{text("loadingTrip")}</strong>
-            <span>
-              {syncState === "offline" ? text("syncUnavailable") : text("connectingPlan")}
-            </span>
-          </main>
-        </TripLanguageProvider>
-      </UiLanguageProvider>
+      <main className="planner-loading" role="status">
+        <span className="spinner" aria-hidden="true" />
+        <strong>{text("loadingTrip")}</strong>
+        {syncState === "offline" && <span>{text("syncUnavailable")}</span>}
+      </main>
     );
   }
 
@@ -111,6 +102,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
               >
                 <ExpensesWorkspace
                   document={document}
+                  readOnly={paused}
                   snapshot={ledger}
                   places={placeViews}
                   selectedFriendId={selectedFriendId}
@@ -133,23 +125,7 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
         </MediaContext>
         {tripmates.dialogs}
         <TimePromptDialog time={timing} trip={trip} stacked={alternatives.panelOpen} />
-        {dialogs.shareDialog}
-        {paused ? (
-          <Dialog.Root open disablePointerDismissal>
-            <Dialog.Portal className={modalStyles.portal}>
-              <Dialog.Backdrop
-                className={modalStyles.backdrop}
-                style={{ background: "var(--surface-raised)" }}
-              />
-              <Dialog.Popup className={modalStyles.modal}>
-                <Dialog.Title>{text("loadingTrip")}</Dialog.Title>
-                <Dialog.Description role="status">
-                  {syncState === "offline" ? text("syncUnavailable") : text("connectingPlan")}
-                </Dialog.Description>
-              </Dialog.Popup>
-            </Dialog.Portal>
-          </Dialog.Root>
-        ) : null}
+        {!paused && dialogs.shareDialog}
       </TripLanguageProvider>
     </UiLanguageProvider>
   );

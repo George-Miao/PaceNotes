@@ -8,6 +8,72 @@ import { mockGoogle } from "./support/google";
 import { addDayItem, clickPlannerAction, joinTripAs } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
+test("an open trip stays readable until the next sync, without blocking navigation", async ({
+  page,
+}) => {
+  const day = "2027-04-15";
+  const note = itemForCreate("note", day, { title: "Rail pass", details: "**Platform 3**" });
+  const id = await createEmptyTrip([note], "2027-04-23", "JPY");
+  const first = Promise.withResolvers<void>();
+  const reconnect = Promise.withResolvers<void>();
+  const disconnect = Promise.withResolvers<() => Promise<void>>();
+  // Hold the actual Hocuspocus handshakes, without substituting any document data.
+  let handshake = first.promise;
+  await page.routeWebSocket("**/sync", async (socket) => {
+    await handshake;
+    const server = socket.connectToServer();
+    disconnect.resolve(async () => {
+      handshake = reconnect.promise;
+      await socket.close();
+      await server.close();
+    });
+  });
+  try {
+    await page.goto(`/trips/${id}`);
+    const loading = page.getByText("Loading trip", { exact: true });
+    await expect(loading).toBeVisible();
+    first.resolve();
+    await joinTripAs(page, "Traveller");
+    const header = page.locator(".planner-header");
+    const status = header.getByRole("status");
+    await expect(status).toContainText("Connected");
+    await header.getByRole("button", { name: "Expenses", exact: true }).click();
+    const add = page.getByRole("button", { name: "Add expense" });
+    await add.click();
+    await expect(page.getByRole("dialog", { name: "Add expense" })).toBeVisible();
+    await (await disconnect.promise)();
+    await expect(status).toContainText("Read-only");
+    await expect(status.locator("svg")).toBeVisible();
+    await expect(loading).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Balances" })).toBeVisible();
+    await expect(add).toBeDisabled();
+    await expect(header.getByRole("textbox", { name: "Trip title" })).toHaveCount(0);
+    await header.getByRole("button", { name: "Itinerary", exact: true }).click();
+    const tab = header.locator("[data-day-tab]").nth(5);
+    await tab.click();
+    await expect(page.locator(".planner-panel")).toHaveAttribute("aria-busy", "false");
+    await expect(tab).toHaveAttribute("aria-current", "date");
+    const entry = page.getByRole("button", { name: "Rail pass", exact: true });
+    await entry.click();
+    await expect(entry).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("button", { name: /^More item types for / })).toHaveCount(0);
+    await entry.click();
+    await expect(status).toContainText("Connecting");
+    reconnect.resolve();
+    await expect(status).toContainText("Connected");
+    await expect(tab).toHaveAttribute("aria-current", "date");
+    await expect(entry).toBeInViewport();
+    await expect(header.getByRole("textbox", { name: "Trip title" })).toBeEditable();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } finally {
+    first.resolve();
+    reconnect.resolve();
+    await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
 test("two open planners exchange a live item edit", async ({ browser, tripId }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
@@ -209,6 +275,13 @@ test("hard deletion removes the shared trip", async ({ page, tripId }, testInfo)
   );
   await page.goto(`/trips/${tripId}`);
   await joinTripAs(page, "Deleting editor");
+  const other = await page.context().newPage();
+  await mockGoogle(other);
+  await other.goto(`/trips/${tripId}`);
+  const header = other.locator(".planner-header");
+  const title = header.getByRole("textbox", { name: "Trip title" });
+  await expect(title).toBeEditable();
+  await expect(header.getByRole("status")).toContainText("Connected");
   await clickPlannerAction(page, "Trip settings");
   const settings = page.getByRole("dialog", { name: "Trip settings" });
   const remove = settings.getByRole("button", { name: "Delete trip" });
@@ -225,6 +298,11 @@ test("hard deletion removes the shared trip", async ({ page, tripId }, testInfo)
   await dialog.getByLabel("Trip title confirmation").fill("Shared Tokyo plan");
   await dialog.getByRole("button", { name: "Delete trip" }).click();
   await expect(page).toHaveURL("/");
+  await expect(header.getByRole("status")).toContainText("Offline");
+  await expect(header.getByText("Read-only", { exact: true })).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await expect(other.locator(".entry-select").first()).toBeVisible();
+  await other.close();
   await expect
     .poll(async () => db.select().from(trips).where(eq(trips.id, tripId)))
     .toHaveLength(0);

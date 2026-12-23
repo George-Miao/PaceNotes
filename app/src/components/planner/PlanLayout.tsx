@@ -37,7 +37,7 @@ export function PlanLayout({
   data,
   planner,
   alternatives,
-  editing,
+  editing: session,
   children,
 }: {
   trip: PlannerPlan;
@@ -56,7 +56,8 @@ export function PlanLayout({
     navigation;
   const { sheetHeight, resizeSheet } = useSheetResize(setView);
   const plannerRef = useRef<HTMLElement>(null);
-  const content = { trip, data, navigation, selection, editing };
+  const editing = session?.trip.paused ? null : session;
+  const content = { trip, data, navigation, selection };
 
   const layout = (
     <WeatherProvider snapshot={trip.snapshot} data={data}>
@@ -64,7 +65,6 @@ export function PlanLayout({
         ref={plannerRef}
         data-map-scope
         className="planner"
-        inert={editing?.trip.paused}
         style={{ "--sheet-height": `${sheetHeight}dvh` } as React.CSSProperties}
       >
         <PlannerHeader
@@ -72,7 +72,7 @@ export function PlanLayout({
           title={title}
           navigation={navigation}
           display={display}
-          editing={editing}
+          editing={session}
           alternatives={alternatives}
         />
         <PlannerBody
@@ -124,10 +124,15 @@ export function PlanLayout({
                 }}
               >
                 {plannerContent === "calendar" ? (
-                  <PlannerCalendar {...content} renderSelectors={alternatives.renderSelectors} />
+                  <PlannerCalendar
+                    {...content}
+                    editing={editing}
+                    renderSelectors={alternatives.renderSelectors}
+                  />
                 ) : plannerContent === "itinerary" ? (
                   <PlannerItinerary
                     {...content}
+                    editing={session}
                     alternatives={alternatives}
                     focusDayRoute={focusDayRoute}
                   />

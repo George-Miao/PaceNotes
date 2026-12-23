@@ -6,7 +6,7 @@ import chartPieIcon from "@iconify-icons/lucide/chart-pie";
 import downloadIcon from "@iconify-icons/lucide/download";
 import plusIcon from "@iconify-icons/lucide/plus";
 import walletIcon from "@iconify-icons/lucide/wallet";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { FriendName } from "~/components/tripmates/FriendName";
 import { FieldError } from "~/components/ui/FieldError";
@@ -39,6 +39,7 @@ type Props = {
   snapshot: TripSnapshot;
   places: ReadonlyMap<string, GooglePlaceView>;
   selectedFriendId: string | null;
+  readOnly: boolean;
   onOpenItem: (id: string) => void;
   focusExpenseId: string | null;
   onFocusExpense: (id: string | null) => void;
@@ -66,6 +67,7 @@ export function ExpensesWorkspace({
   snapshot,
   places,
   selectedFriendId,
+  readOnly,
   onOpenItem,
   focusExpenseId,
   onFocusExpense,
@@ -106,9 +108,16 @@ export function ExpensesWorkspace({
     (a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt) || a.id.localeCompare(b.id),
   );
 
-  useEffect(() => {
-    if (focusExpenseId) setDialog({ kind: "expense", id: focusExpenseId });
-  }, [focusExpenseId]);
+  useLayoutEffect(() => {
+    if (readOnly) {
+      setDialog((current) =>
+        current?.kind === "categories" || current?.kind === "settleUp" ? current : null,
+      );
+      if (focusExpenseId) onFocusExpense(null);
+    } else if (focusExpenseId) {
+      setDialog({ kind: "expense", id: focusExpenseId });
+    }
+  }, [focusExpenseId, onFocusExpense, readOnly]);
 
   const closeDialog = () => {
     if (dialog?.kind === "expense") onFocusExpense(null);
@@ -187,7 +196,7 @@ export function ExpensesWorkspace({
             className={`primary-button ${styles.addExpense}`}
             aria-label={text("expenseAddExpense")}
             title={text("expenseAddExpense")}
-            disabled={!currency || !selectedFriend || selectedFriend.archived}
+            disabled={readOnly || !currency || !activeFriend}
             onClick={() => openExpense(null)}
           >
             <Icon icon={plusIcon} aria-hidden="true" />
@@ -206,6 +215,7 @@ export function ExpensesWorkspace({
           <button
             type="button"
             className="primary-button"
+            disabled={readOnly}
             onClick={() => setDialog({ kind: "currency" })}
           >
             {text("expenseChooseCurrency")}
@@ -246,6 +256,7 @@ export function ExpensesWorkspace({
         snapshot={snapshot}
         selectedFriendId={selectedFriendId}
         friends={friends}
+        readOnly={readOnly}
         onOpenItem={onOpenItem}
         openExpense={openExpense}
       />
@@ -272,6 +283,7 @@ export function ExpensesWorkspace({
                   <button
                     type="button"
                     className="text-button"
+                    disabled={readOnly}
                     onClick={() => setDialog({ kind: "settlement", settlement: null, ...payment })}
                   >
                     {text("expenseRecordPayment")}
@@ -284,7 +296,7 @@ export function ExpensesWorkspace({
             <button
               type="button"
               className="secondary-button"
-              disabled={stale || friends.length < 2}
+              disabled={readOnly || stale || friends.length < 2}
               onClick={() => setDialog({ kind: "settlement", settlement: null })}
             >
               <Icon icon={plusIcon} aria-hidden="true" /> {text("expenseRecordCustomPayment")}
@@ -299,6 +311,7 @@ export function ExpensesWorkspace({
                     key={settlement.id}
                     type="button"
                     className={styles.historyRow}
+                    disabled={readOnly}
                     onClick={() => setDialog({ kind: "settlement", settlement })}
                   >
                     <span>

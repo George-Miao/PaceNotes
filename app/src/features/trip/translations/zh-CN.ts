@@ -198,7 +198,6 @@ export const zhCN: Messages = {
   authSignInFailed: "登录失败。请检查账户访问权限后重试。",
   loadingTrip: "正在加载行程",
   syncUnavailable: "同步服务器不可用",
-  connectingPlan: "正在连接共享行程",
   placeFallback: "地点",
   tripTitle: "行程标题",
   connected: "已连接",

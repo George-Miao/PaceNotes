@@ -39,13 +39,9 @@ export function usePlannerSession(tripId: string, signedIn: boolean) {
     redoEdit();
     local(readTripDocument(document).choices ?? noChoices);
   }, [document, local, redoEdit]);
-  const [opened, setOpened] = useState(false);
-  const paused = signedIn && !hasSynced;
+  const paused = syncState !== "synced";
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
-  useEffect(() => {
-    if (hasSynced) setOpened(true);
-  }, [hasSynced]);
   const [uiLanguage, setUiLanguage] = useState(useUiLanguage());
   const tripLanguage = effectiveTripLanguage(uiLanguage, snapshot.tripLanguage);
   const title = useTripTitle(snapshot.title, snapshot.destination.placeId, tripLanguage);
@@ -129,7 +125,8 @@ export function usePlannerSession(tripId: string, signedIn: boolean) {
     },
     alternatives,
     history: { undo, redo, canUndo, canRedo, syncState },
-    presence: { tripId, hasSynced, opened, collaborators, setPresenceIdentity },
+    hasSynced,
+    presence: { tripId, collaborators, setPresenceIdentity },
     settings: { tripId, signedIn, title, uiLanguage, setUiLanguage },
   };
 }

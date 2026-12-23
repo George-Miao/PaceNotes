@@ -5,7 +5,9 @@ import { ExpenseLedger } from "~/components/expenses/Ledger";
 import { useLedger } from "./fixtures";
 import { useLinkedItem } from "./linked-item";
 
-function Ledger({ scenario }: { scenario: string }) {
+type Args = { scenario: string; readOnly: boolean };
+
+function Ledger({ scenario, readOnly }: Args) {
   const ledger = useLedger(scenario);
   const { snapshot, selectedFriendId } = ledger;
   const { onOpenItem, dialog } = useLinkedItem(ledger);
@@ -17,13 +19,14 @@ function Ledger({ scenario }: { scenario: string }) {
         snapshot={snapshot}
         selectedFriendId={selectedFriendId}
         friends={Object.values(snapshot.friends)}
+        readOnly={readOnly}
         onOpenItem={onOpenItem}
         openExpense={setEditing}
       />
-      {expense ? (
+      {!readOnly && expense ? (
         <ExpenseEditor {...ledger} expense={expense} onClose={() => setEditing(null)} />
       ) : null}
-      {dialog}
+      {!readOnly && dialog}
     </div>
   );
 }
@@ -31,10 +34,10 @@ function Ledger({ scenario }: { scenario: string }) {
 export default {
   title: "Components/Expenses/Expense ledger",
   render: Ledger,
-  args: { scenario: "Populated" },
+  args: { scenario: "Populated", readOnly: false },
   argTypes: {
     scenario: { control: "select", options: ["Populated", "Empty", "Guest", "Rates refreshing"] },
   },
-} satisfies Meta<{ scenario: string }>;
+} satisfies Meta<Args>;
 
 export const Example = { name: "Expense ledger" };

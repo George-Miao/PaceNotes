@@ -1,5 +1,8 @@
 import { Icon } from "@iconify/react";
 import calendarIcon from "@iconify-icons/lucide/calendar";
+import cloudCheckIcon from "@iconify-icons/lucide/cloud-check";
+import cloudOffIcon from "@iconify-icons/lucide/cloud-off";
+import cloudSyncIcon from "@iconify-icons/lucide/cloud-sync";
 import coinsIcon from "@iconify-icons/lucide/coins";
 import eyeIcon from "@iconify-icons/lucide/eye";
 import branchIcon from "@iconify-icons/lucide/git-fork";
@@ -70,6 +73,8 @@ export function PlannerHeader({
   const { plannerContent, changePlannerContent } = navigation;
   const { view, setView, stacked } = display;
   const availableTabs = editing ? contentTabs : contentTabs.slice(0, 2);
+  const session = editing?.session;
+  const editable = session && !session.trip.paused;
   const openAlternatives = () => alternatives.actions.open({ kind: "list" });
 
   const tabs = (
@@ -113,7 +118,8 @@ export function PlannerHeader({
   );
   const actions = (
     <div className="planner-header-actions" ref={measureActions} key="actions">
-      {editing ? (
+      {editing && <ConnectionStatus session={editing.session} tripmates={editing.tripmates} />}
+      {editing && editable ? (
         <EditorActions {...editing} openAlternatives={openAlternatives} />
       ) : choices.length ? (
         <button
@@ -128,10 +134,14 @@ export function PlannerHeader({
         </button>
       ) : null}
       {!editing && <VisitorSettings />}
+      {session?.settings.signedIn && (
+        <WebAccountLinks access="signed-in" returnTo={`/trips/${snapshot.id}`} />
+      )}
       <button
         type="button"
         className="icon-button planner-share-button"
         aria-label={text("share")}
+        disabled={session?.trip.paused}
         onClick={editing ? editing.dialogs.share : () => copyOrShare(title)}
       >
         <Icon icon={shareIcon} />
@@ -141,11 +151,11 @@ export function PlannerHeader({
   );
 
   return (
-    <header className="planner-header" data-read-only={!editing || undefined}>
+    <header className="planner-header" data-read-only={!editable || undefined}>
       <div className="planner-header-title">
         <Brand compact />
-        {editing ? (
-          <EditableTitle session={editing.session} />
+        {editable ? (
+          <EditableTitle session={session} />
         ) : (
           <>
             <h1 title={title}>{title}</h1>
@@ -167,6 +177,23 @@ export function PlannerHeader({
   );
 }
 
+function ConnectionStatus({ session, tripmates }: Pick<HeaderEditing, "session" | "tripmates">) {
+  const { text } = session.trip;
+  const { syncState } = session.history;
+  const status = text(syncState === "synced" ? "connected" : syncState);
+  const icon = { synced: cloudCheckIcon, connecting: cloudSyncIcon, offline: cloudOffIcon };
+  const count = tripmates.others.length + (tripmates.current ? 1 : 0);
+  return (
+    <span className={`sync-state state-${syncState}`} role="status" title={status}>
+      <Icon icon={icon[syncState]} aria-hidden="true" />
+      <span className="sr-only">
+        {status} ·{" "}
+        {syncState === "synced" ? text("tripmatesOnline", { count }) : text("webReadOnly")}
+      </span>
+    </span>
+  );
+}
+
 function EditorActions({
   session,
   tripmates,
@@ -174,26 +201,22 @@ function EditorActions({
   openAlternatives,
 }: HeaderEditing & { openAlternatives: () => void }) {
   const { text } = session.trip;
-  const { undo, redo, canUndo, canRedo, syncState } = session.history;
-  const { tripId, signedIn } = session.settings;
+  const { undo, redo, canUndo, canRedo } = session.history;
   const { current, others } = tripmates;
   const identityLabel = current ? `${text("tripmates")}: ${current.name}` : text("tripmateGuest");
-  const status = text(syncState === "synced" ? "connected" : syncState);
   return (
     <>
-      {syncState !== "synced" && <span className="sync-notice">{status}</span>}
       <div className="presence-stack">
         <button
           type="button"
           className={current ? undefined : "guest-presence"}
           style={current ? ({ "--person-color": current.color } as React.CSSProperties) : undefined}
           aria-label={identityLabel}
-          title={`${identityLabel} · ${status}`}
+          title={identityLabel}
           aria-haspopup="dialog"
           disabled={!tripmates.ready}
           onClick={tripmates.open}
         >
-          <span className={`sync-state state-${syncState}`} aria-hidden="true" />
           {current ? initials(current.name) : identityLabel}
         </button>
         {others.slice(0, current ? 3 : 4).map((person) => (
@@ -206,9 +229,6 @@ function EditorActions({
           </span>
         ))}
       </div>
-      <span className="sr-only" role="status">
-        {status} · {text("tripmatesOnline", { count: others.length + (current ? 1 : 0) })}
-      </span>
       <Suspense fallback={null}>
         <PlannerHeaderActions
           moreLabel={text("moreActions")}
@@ -241,7 +261,6 @@ function EditorActions({
           ]}
         />
       </Suspense>
-      {signedIn ? <WebAccountLinks access="signed-in" returnTo={`/trips/${tripId}`} /> : null}
     </>
   );
 }

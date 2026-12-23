@@ -65,7 +65,7 @@ export function useTripDocument(tripId: string) {
   const snapshot = useSyncExternalStore(snapshots.subscribe, snapshots.getSnapshot);
   const state = useSyncExternalStore(history.subscribe, history.getSnapshot);
   const syncState: SyncState =
-    scenario === "Loading"
+    scenario === "Loading" || scenario === "Reconnecting"
       ? "connecting"
       : scenario === "Unavailable" || scenario === "Offline"
         ? "offline"
@@ -90,7 +90,7 @@ export function useTripDocument(tripId: string) {
     collaborators,
     setPresenceIdentity,
     syncState,
-    hasSynced: syncState === "synced" || scenario === "Offline",
+    hasSynced: scenario !== "Loading" && scenario !== "Unavailable",
     undo: history.undo,
     redo: history.redo,
     canUndo: Boolean(state & 1),
