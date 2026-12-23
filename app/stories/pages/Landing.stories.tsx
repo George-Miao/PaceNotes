@@ -13,7 +13,7 @@ function Landing({ scenario }: { scenario: string }) {
       : scenario === "Link only"
         ? "unconfigured"
         : "signed-in";
-  return <LandingPage key={path} access={access} />;
+  return <LandingPage key={`${path}:${scenario}`} access={access} />;
 }
 
 export default {
@@ -26,6 +26,7 @@ export default {
         "Select a destination and submit to try creation states, or delete a recent trip.",
       options: [
         "Populated",
+        "Combined history",
         "Signed out",
         "Link only",
         "Empty",
@@ -42,3 +43,4 @@ export default {
 } satisfies Meta<{ scenario: string }>;
 
 export const Example = { name: "Landing" };
+export const CombinedHistory = { args: { scenario: "Combined history" } };

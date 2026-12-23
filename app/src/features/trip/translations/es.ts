@@ -162,7 +162,7 @@ export const es: Messages = {
   gohanErrorMissing: "Este restaurante ya no está en Gohan.",
   webReadOnly: "Solo lectura",
   webAccountPrivacy:
-    "Para iniciar sesión, este servidor guarda el proveedor de identidad y el identificador de tu cuenta. El navegador recibe una cookie de sesión. Las claves de API y los permisos de aplicaciones pertenecen a tu cuenta, no a un viaje.",
+    "Este servidor guarda tu proveedor de identidad, el identificador de tu cuenta y qué viajes abriste durante la sesión y cuándo. El navegador recibe una cookie de sesión. Las claves de API y los permisos de aplicaciones pertenecen a tu cuenta, no a un viaje.",
   webPrivateSharing:
     "Los viajes son privados por defecto. Un editor puede compartir el itinerario, el mapa y las notas en modo de solo lectura con quienes tengan el enlace. No se incluyen los gastos ni los compañeros de viaje.",
   webCreateTitle: "Crear un viaje",
@@ -178,7 +178,6 @@ export const es: Messages = {
   webCreateFailed: "No se pudo crear el viaje. Vuelve a intentarlo.",
   webCreateLimit: "Has alcanzado el límite de creación de viajes. Inténtalo más tarde.",
   webRecent: "Viajes recientes",
-  webStoredHere: "Guardados en este navegador",
   webNoRecent: "No hay viajes recientes.",
   webRecentHint:
     "Aquí aparecen los viajes que abres. También puedes abrir directamente un enlace compartido.",
@@ -187,6 +186,7 @@ export const es: Messages = {
   webForget: "Olvidar",
   webConfirmDelete: "¿Eliminar {title} para todos?",
   webRecentFailed: "No se pudieron cargar los viajes recientes.",
+  webForgetFailed: "No se pudo quitar el viaje de los viajes recientes.",
   webCopyFailed: "No se pudo copiar el enlace del viaje.",
   webDeleteFailed: "No se pudo eliminar el viaje. Comprueba tu acceso y vuelve a intentarlo.",
   webBackHome: "Volver al inicio",
@@ -197,7 +197,7 @@ export const es: Messages = {
     "El servidor guarda el contenido del viaje, los datos de colaboración en tiempo real, los identificadores de lugares de Google y los ajustes de rutas. Los editores pueden eliminar un viaje de forma permanente. Un navegador que ya recibió los datos puede conservar una copia.",
   webBrowserData: "Datos del navegador",
   webBrowserDataDetail:
-    "Este navegador guarda enlaces a viajes recientes, tu nombre visible, tu idioma, el estado del aviso al compartir y archivos de la aplicación. Es posible que los datos del viaje no estén disponibles sin conexión.",
+    "Este navegador guarda tu nombre visible, tu idioma, el estado del aviso al compartir y archivos de la aplicación. Es posible que los datos del viaje no estén disponibles sin conexión.",
   webMapsPlatform: "Google Maps Platform",
   webMapsPrivacy:
     "La búsqueda de lugares, los mapas, los detalles de lugares, las fotos, las reseñas, las zonas horarias y las rutas envían solicitudes a Google. El operador debe publicar sus propios avisos de privacidad sobre Google y restringir las claves.",

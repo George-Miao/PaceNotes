@@ -6,11 +6,11 @@ import {
   setResponseHeader,
   setResponseStatus,
 } from "@tanstack/react-start/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { H3Event } from "nitro/h3";
 import { z } from "zod";
 import { db, sql } from "../../db/client";
-import { tripImages, trips } from "../../db/schema";
+import { recentTrips, tripImages, trips } from "../../db/schema";
 import { insertTrip } from "../../db/trip-creation";
 import { deleteLiveTrip } from "../../sync/hocuspocus";
 import { authConfig } from "../auth/config.server";
@@ -74,16 +74,61 @@ export const getTripMetadata = createServerFn({ method: "GET" })
     }
     return { access, publicItinerary: row.public_itinerary, preview };
   });
-export const getExistingTripIds = createServerFn({ method: "GET" })
+
+const recentTripSchema = tripIdSchema.extend({
+  title: z.string().max(200),
+  destinationPlaceId: z.string().max(255),
+  openedAt: z.date(),
+});
+
+// Keep browser-local capability IDs out of request URLs. Checking a local
+// link does not add it to the account's history.
+export const getRecentTrips = createServerFn({ method: "POST" })
   .validator(tripIdsSchema)
   .handler(async ({ data }) => {
-    await requireWebEditor();
-    if (data.ids.length === 0) return { ids: [] };
-    const existing = await db
-      .select({ id: trips.id })
-      .from(trips)
-      .where(and(inArray(trips.id, data.ids), eq(trips.state, "active")));
-    return { ids: existing.map((trip) => trip.id) };
+    const editor = await requireWebEditor();
+    const [existing, history] = await Promise.all([
+      data.ids.length
+        ? db
+            .select({ id: trips.id })
+            .from(trips)
+            .where(and(inArray(trips.id, data.ids), eq(trips.state, "active")))
+        : [],
+      editor
+        ? db
+            .select({
+              id: trips.id,
+              title: trips.title,
+              destinationPlaceId: trips.destinationPlaceId,
+              openedAt: recentTrips.openedAt,
+            })
+            .from(recentTrips)
+            .innerJoin(trips, eq(trips.id, recentTrips.tripId))
+            .where(and(eq(recentTrips.accountId, editor.id), eq(trips.state, "active")))
+            .orderBy(desc(recentTrips.openedAt), recentTrips.tripId)
+            .limit(12)
+        : [],
+    ]);
+    return {
+      ids: existing.map(({ id }) => id),
+      account: recentTripSchema
+        .array()
+        .parse(history)
+        .map((trip) => ({
+          ...trip,
+          openedAt: trip.openedAt.toISOString(),
+        })),
+    };
+  });
+
+export const forgetRecentTrip = createServerFn({ method: "POST" })
+  .validator(tripIdSchema)
+  .handler(async ({ data }) => {
+    const editor = await requireWebEditor();
+    if (!editor) return;
+    await db
+      .delete(recentTrips)
+      .where(and(eq(recentTrips.accountId, editor.id), eq(recentTrips.tripId, data.id)));
   });
 
 export const deleteTrip = createServerFn({ method: "POST" })

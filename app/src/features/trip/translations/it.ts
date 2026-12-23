@@ -162,7 +162,7 @@ export const it: Messages = {
   gohanErrorMissing: "Questo ristorante non è più su Gohan.",
   webReadOnly: "Sola lettura",
   webAccountPrivacy:
-    "Per consentire l’accesso, il server memorizza il provider di identità e l’identificativo dell’account. Il browser riceve un cookie di sessione. Le chiavi API e le autorizzazioni delle app sono associate all’account, non a un viaggio.",
+    "Il server memorizza il provider di identità, l’identificativo dell’account e la data dell’ultima apertura di ciascun viaggio durante la sessione. Il browser riceve un cookie di sessione. Le chiavi API e le autorizzazioni delle app sono associate all’account, non a un viaggio.",
   webPrivateSharing:
     "I viaggi sono privati per impostazione predefinita. Chi può modificare il viaggio può condividere l’itinerario, la mappa e le note in sola lettura con chiunque abbia il link. Le spese e i compagni di viaggio non sono inclusi.",
   webCreateTitle: "Crea un viaggio",
@@ -178,7 +178,6 @@ export const it: Messages = {
   webCreateFailed: "Impossibile creare il viaggio. Riprova.",
   webCreateLimit: "Hai raggiunto il limite di creazione dei viaggi. Riprova più tardi.",
   webRecent: "Viaggi recenti",
-  webStoredHere: "Salvati in questo browser",
   webNoRecent: "Nessun viaggio recente.",
   webRecentHint:
     "I viaggi che apri compaiono qui. Puoi anche aprire direttamente un link condiviso.",
@@ -187,6 +186,7 @@ export const it: Messages = {
   webForget: "Dimentica",
   webConfirmDelete: "Eliminare {title} per tutti?",
   webRecentFailed: "Impossibile caricare i viaggi recenti.",
+  webForgetFailed: "Impossibile rimuovere il viaggio dai viaggi recenti.",
   webCopyFailed: "Impossibile copiare il link del viaggio.",
   webDeleteFailed: "Impossibile eliminare il viaggio. Verifica i tuoi permessi e riprova.",
   webBackHome: "Torna alla pagina iniziale",
@@ -197,7 +197,7 @@ export const it: Messages = {
     "Il server conserva i contenuti del viaggio, i dati della collaborazione in tempo reale, gli ID dei luoghi di Google e le impostazioni dei percorsi. Chi può modificare un viaggio può eliminarlo definitivamente. Un browser che ha ricevuto i dati può conservarne una copia.",
   webBrowserData: "Dati del browser",
   webBrowserDataDetail:
-    "Questo browser conserva i link dei viaggi recenti, il tuo nome visualizzato, la tua lingua, lo stato dell’avviso di condivisione e i file dell’applicazione. I dati del viaggio potrebbero non essere disponibili senza connessione.",
+    "Questo browser conserva il tuo nome visualizzato, la tua lingua, lo stato dell’avviso di condivisione e i file dell’applicazione. I dati del viaggio potrebbero non essere disponibili senza connessione.",
   webMapsPlatform: "Google Maps Platform",
   webMapsPrivacy:
     "La ricerca di luoghi, le mappe, i dettagli dei luoghi, le foto, le recensioni, i fusi orari e i percorsi inviano richieste a Google. Il gestore deve pubblicare le proprie informative sulla privacy relative a Google e limitare l’uso delle chiavi.",

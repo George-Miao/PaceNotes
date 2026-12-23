@@ -161,7 +161,7 @@ export const fr: Messages = {
   gohanErrorMissing: "Ce restaurant n’est plus sur Gohan.",
   webReadOnly: "Lecture seule",
   webAccountPrivacy:
-    "Pour vous connecter, ce serveur conserve votre fournisseur d’identité et votre identifiant de compte. Votre navigateur reçoit un cookie de session. Les clés API et les autorisations des applications sont liées à votre compte, pas à un voyage.",
+    "Ce serveur conserve votre fournisseur d’identité, votre identifiant de compte et la date de dernière ouverture de chaque voyage consulté pendant votre connexion. Votre navigateur reçoit un cookie de session. Les clés API et les autorisations des applications sont liées à votre compte, pas à un voyage.",
   webPrivateSharing:
     "Les voyages sont privés par défaut. Une personne qui peut modifier le voyage peut partager l’itinéraire, la carte et les notes en lecture seule avec quiconque dispose du lien. Les dépenses et les compagnons de voyage ne sont pas inclus.",
   webCreateTitle: "Créer un voyage",
@@ -177,7 +177,6 @@ export const fr: Messages = {
   webCreateFailed: "Impossible de créer le voyage. Réessayez.",
   webCreateLimit: "Vous avez atteint la limite de création de voyages. Réessayez plus tard.",
   webRecent: "Voyages récents",
-  webStoredHere: "Enregistrés dans ce navigateur",
   webNoRecent: "Aucun voyage récent.",
   webRecentHint:
     "Les voyages que vous ouvrez apparaissent ici. Vous pouvez aussi ouvrir directement un lien partagé.",
@@ -186,6 +185,7 @@ export const fr: Messages = {
   webForget: "Oublier",
   webConfirmDelete: "Supprimer {title} pour tout le monde ?",
   webRecentFailed: "Impossible de charger les voyages récents.",
+  webForgetFailed: "Impossible de retirer ce voyage des voyages récents.",
   webCopyFailed: "Impossible de copier le lien du voyage.",
   webDeleteFailed: "Impossible de supprimer le voyage. Vérifiez vos droits et réessayez.",
   webBackHome: "Retour à l’accueil",
@@ -196,7 +196,7 @@ export const fr: Messages = {
     "Le serveur conserve le contenu du voyage, les données de collaboration en temps réel, les identifiants de lieux Google et les paramètres des itinéraires. Les personnes qui peuvent modifier un voyage peuvent le supprimer définitivement. Un navigateur qui a reçu les données peut en garder une copie.",
   webBrowserData: "Données du navigateur",
   webBrowserDataDetail:
-    "Ce navigateur conserve les liens des voyages récents, votre nom affiché, votre langue, l’état de l’avertissement de partage et les fichiers de l’application. Les données du voyage peuvent être indisponibles hors connexion.",
+    "Ce navigateur conserve votre nom affiché, votre langue, l’état de l’avertissement de partage et les fichiers de l’application. Les données du voyage peuvent être indisponibles hors connexion.",
   webMapsPlatform: "Google Maps Platform",
   webMapsPrivacy:
     "La recherche de lieux, les cartes, les fiches des lieux, les photos, les avis, les fuseaux horaires et les itinéraires envoient des requêtes à Google. L’exploitant doit publier ses propres avis de confidentialité concernant Google et restreindre les clés.",

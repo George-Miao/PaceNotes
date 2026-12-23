@@ -153,7 +153,7 @@ export const zhCN: Messages = {
   gohanErrorMissing: "这家餐厅已从 Gohan 删除。",
   webReadOnly: "只读",
   webAccountPrivacy:
-    "为了让你登录，服务器会存储身份提供商和账户标识符，并向浏览器发送会话 Cookie。API 密钥和应用授权属于你的账户，而非某次旅行。",
+    "服务器会存储身份提供商、账户标识符，以及你登录后打开的旅行和最后打开时间，并向浏览器发送会话 Cookie。API 密钥和应用授权属于你的账户，而非某次旅行。",
   webPrivateSharing:
     "旅行默认不公开。编辑者可以向持有链接的任何人分享只读行程、地图和备注，不包括费用和旅伴信息。",
   webCreateTitle: "创建旅行",
@@ -168,7 +168,6 @@ export const zhCN: Messages = {
   webCreateFailed: "无法创建旅行。请重试。",
   webCreateLimit: "已达到旅行创建上限。请稍后重试。",
   webRecent: "最近的旅行",
-  webStoredHere: "保存在此浏览器中",
   webNoRecent: "暂无最近的旅行。",
   webRecentHint: "你打开的旅行会显示在这里。你也可以直接打开他人分享的旅行链接。",
   webOpened: "打开于 {date}",
@@ -176,6 +175,7 @@ export const zhCN: Messages = {
   webForget: "移除记录",
   webConfirmDelete: "要为所有人删除“{title}”吗？",
   webRecentFailed: "无法加载最近的旅行。",
+  webForgetFailed: "无法从最近的旅行中移除此旅行。",
   webCopyFailed: "无法复制旅行链接。",
   webDeleteFailed: "无法删除旅行。请检查访问权限后重试。",
   webBackHome: "返回首页",
@@ -185,7 +185,7 @@ export const zhCN: Messages = {
     "服务器保存旅行内容、实时协作数据、Google 地点 ID 和路线设置。编辑者可以永久删除旅行。已收到数据的浏览器可能保留副本。",
   webBrowserData: "浏览器数据",
   webBrowserDataDetail:
-    "此浏览器保存最近的旅行链接、你的显示名称、语言、分享警告状态和应用文件。离线时可能无法访问旅行数据。",
+    "此浏览器保存你的显示名称、语言、分享警告状态和应用文件。离线时可能无法访问旅行数据。",
   webMapsPlatform: "Google 地图平台",
   webMapsPrivacy:
     "地点搜索、地图、地点详情、照片、评价、时区和路线功能会向 Google 发送请求。运营者必须发布自己的 Google 隐私声明并限制密钥的使用。",

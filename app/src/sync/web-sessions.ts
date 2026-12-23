@@ -5,6 +5,7 @@ import type {
   onAuthenticatePayload,
 } from "@hocuspocus/server";
 import { sql } from "../db/client.js";
+import { rememberTrip } from "../db/trip-history.js";
 import { authConfig } from "../features/auth/config.server.js";
 import { getSession } from "../features/auth/session.server.js";
 
@@ -84,6 +85,7 @@ export class WebSessions implements Extension {
       peer.documents--;
       if (!peer.disconnect && peer.documents === 0) this.detach(request);
     });
+    await rememberTrip(peer.accountId, connection.document);
   }
 
   private detach(request: Request) {

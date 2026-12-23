@@ -164,7 +164,7 @@ export const de: Messages = {
   gohanErrorMissing: "Dieses Restaurant ist nicht mehr auf Gohan.",
   webReadOnly: "Nur lesen",
   webAccountPrivacy:
-    "Für die Anmeldung speichert dieser Server deinen Identitätsanbieter und deine Kontokennung. Dein Browser erhält ein Sitzungscookie. API-Schlüssel und App-Freigaben gehören zu deinem Konto, nicht zu einer Reise.",
+    "Dieser Server speichert deinen Identitätsanbieter und deine Kontokennung. Wenn du angemeldet bist, speichert er auch, welche Reisen du wann zuletzt geöffnet hast. Dein Browser erhält ein Sitzungscookie. API-Schlüssel und App-Freigaben gehören zu deinem Konto, nicht zu einer Reise.",
   webPrivateSharing:
     "Reisen sind standardmäßig privat. Wer eine Reise bearbeiten kann, kann Reiseplan, Karte und Notizen für alle mit dem Link zum Lesen freigeben. Ausgaben und Mitreisende werden nicht veröffentlicht.",
   webCreateTitle: "Eine Reise erstellen",
@@ -180,7 +180,6 @@ export const de: Messages = {
   webCreateFailed: "Die Reise konnte nicht erstellt werden. Versuche es erneut.",
   webCreateLimit: "Du hast das Limit für neue Reisen erreicht. Versuche es später erneut.",
   webRecent: "Zuletzt geöffnete Reisen",
-  webStoredHere: "In diesem Browser gespeichert",
   webNoRecent: "Keine kürzlich geöffneten Reisen.",
   webRecentHint:
     "Hier erscheinen Reisen, die du öffnest. Du kannst auch einen geteilten Reiselink direkt öffnen.",
@@ -189,6 +188,7 @@ export const de: Messages = {
   webForget: "Ausblenden",
   webConfirmDelete: "{title} für alle löschen?",
   webRecentFailed: "Die letzten Reisen konnten nicht geladen werden.",
+  webForgetFailed: "Die Reise konnte nicht aus den zuletzt geöffneten Reisen entfernt werden.",
   webCopyFailed: "Der Reiselink konnte nicht kopiert werden.",
   webDeleteFailed:
     "Die Reise konnte nicht gelöscht werden. Prüfe deinen Zugriff und versuche es erneut.",
@@ -200,7 +200,7 @@ export const de: Messages = {
     "Der Server speichert Reiseinhalte, Daten zur Zusammenarbeit in Echtzeit, Google Place IDs und Routeneinstellungen. Wer eine Reise bearbeiten kann, kann sie endgültig löschen. Ein Browser kann bereits empfangene Daten als Kopie behalten.",
   webBrowserData: "Browserdaten",
   webBrowserDataDetail:
-    "Dieser Browser speichert die letzten Reiselinks, deinen Anzeigenamen, deine Sprache, den Status des Freigabehinweises und Anwendungsdateien. Reisedaten sind offline möglicherweise nicht verfügbar.",
+    "Dieser Browser speichert deinen Anzeigenamen, deine Sprache, den Status des Freigabehinweises und Anwendungsdateien. Reisedaten sind offline möglicherweise nicht verfügbar.",
   webMapsPlatform: "Google Maps Platform",
   webMapsPrivacy:
     "Ortssuche, Karten, Ortsdetails, Fotos, Rezensionen, Zeitzonen und Routen senden Anfragen an Google. Der Betreiber muss eigene Datenschutzhinweise zu Google veröffentlichen und die Schlüssel einschränken.",

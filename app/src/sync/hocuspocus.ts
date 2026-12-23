@@ -9,6 +9,7 @@ import {
 } from "@hocuspocus/server";
 import { sql } from "../db/client.js";
 import { cleanTripStorage } from "../db/trip-cleanup.js";
+import { updateTripSummary } from "../db/trip-history.js";
 import { entryFileIds } from "../features/collaboration/document.js";
 import { cleanEntryFiles } from "../features/media/files.server.js";
 import { WebSessions } from "./web-sessions.js";
@@ -58,6 +59,8 @@ class TripStore extends Database {
             WHERE name = ${documentName} AND EXISTS (
               SELECT 1 FROM trips WHERE id = ${documentName} AND state = 'active' FOR SHARE
             ) RETURNING name
+          ), summary AS (
+            ${updateTripSummary(document)}
           ), linked AS (
             SELECT f.id, f.id = ANY(${ids}::uuid[]) AS present
             FROM entry_files f JOIN saved ON f.trip_id = saved.name

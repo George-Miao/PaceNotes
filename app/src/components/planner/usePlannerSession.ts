@@ -62,7 +62,7 @@ export function usePlannerSession(tripId: string, signedIn: boolean) {
   }, [syncState, tripLanguage]);
 
   useEffect(() => {
-    if (!snapshot.id) return;
+    if (signedIn || !snapshot.id) return;
     const recent = readRecent().filter((trip) => trip.id !== snapshot.id);
     recent.unshift({
       id: snapshot.id,
@@ -72,7 +72,7 @@ export function usePlannerSession(tripId: string, signedIn: boolean) {
       openedAt: new Date().toISOString(),
     });
     saveRecent(recent.slice(0, 12));
-  }, [snapshot.id, snapshot.title, snapshot.destination.placeId]);
+  }, [signedIn, snapshot.id, snapshot.title, snapshot.destination.placeId]);
 
   useEffect(() => {
     if (paused) return;

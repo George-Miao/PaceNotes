@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import { cleanChoices, tripChoiceSchema } from "../trip/alternatives";
-import { type TripSnapshot, tripItemSchema } from "../trip/model";
+import { placeReferenceSchema, type TripSnapshot, tripItemSchema } from "../trip/model";
 import { firstPlacementDates, writeChoices } from "./choice-records";
 import { readTripDocument } from "./document-projection";
 import {
@@ -91,6 +91,17 @@ export function createTripSnapshotStore(document: Y.Doc) {
       document.off("afterTransaction", invalidate);
       subscribers.clear();
     },
+  };
+}
+
+/** Project just the fields needed for recent trips, without reading the itinerary or ledger. */
+export function readTripSummary(document: Y.Doc) {
+  const metadata = document.getMap<unknown>(metadataKey);
+  const title = metadata.get("title");
+  const destination = placeReferenceSchema.safeParse(metadata.get("destination"));
+  return {
+    title: typeof title === "string" ? title.replaceAll("\0", "").slice(0, 200) : "",
+    destinationPlaceId: destination.success ? destination.data.placeId.replaceAll("\0", "") : "",
   };
 }
 

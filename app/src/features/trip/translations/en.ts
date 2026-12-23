@@ -155,7 +155,7 @@ export const en = {
   gohanErrorMissing: "This restaurant is no longer on Gohan.",
   webReadOnly: "Read-only",
   webAccountPrivacy:
-    "To sign you in, this server stores your identity provider and account identifier. Your browser receives a session cookie. API keys and app authorizations belong to your account, not to a trip.",
+    "This server stores your identity provider and account identifier. While you’re signed in, it also records the trips you open and when you last opened them. Your browser receives a session cookie. API keys and app authorizations belong to your account, not to a trip.",
   webPrivateSharing:
     "Trips are private by default. An editor can share a read-only itinerary, map and notes with anyone who has the link. Expenses and tripmates are not included.",
   webCreateTitle: "Create a trip",
@@ -170,7 +170,6 @@ export const en = {
   webCreateFailed: "Could not create the trip. Try again.",
   webCreateLimit: "You reached the trip creation limit. Try again later.",
   webRecent: "Recent trips",
-  webStoredHere: "Stored in this browser",
   webNoRecent: "No recent trips.",
   webRecentHint: "Trips you open appear here. You can also open a shared trip link directly.",
   webOpened: "Opened {date}",
@@ -178,6 +177,7 @@ export const en = {
   webForget: "Forget",
   webConfirmDelete: "Delete {title} for everyone?",
   webRecentFailed: "Could not load recent trips.",
+  webForgetFailed: "Could not remove the trip from recent trips.",
   webCopyFailed: "Could not copy the trip link.",
   webDeleteFailed: "Could not delete the trip. Check your access and try again.",
   webBackHome: "Back to home",
@@ -187,7 +187,7 @@ export const en = {
     "The server stores trip content, live collaboration data, Google Place IDs, and route settings. Editors can permanently delete a trip. A browser that received the data can keep a copy.",
   webBrowserData: "Browser data",
   webBrowserDataDetail:
-    "This browser stores recent trip links, your display name, your language, the sharing warning status, and application files. Trip data may not be available offline.",
+    "This browser stores your display name, language, sharing warning status, and application files. Trip data may not be available offline.",
   webMapsPlatform: "Google Maps Platform",
   webMapsPrivacy:
     "Place search, maps, place details, photos, reviews, time zones, and routes send requests to Google. The operator must publish its own Google privacy notices and restrict the keys.",

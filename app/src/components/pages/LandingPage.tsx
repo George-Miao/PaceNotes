@@ -16,7 +16,12 @@ import type { GooglePlaceSelection } from "~/features/google/google";
 import { useTripTitle } from "~/features/google/use-trip-title";
 import { useTripText, useUiLanguage } from "~/features/trip/language";
 import { newTripSchema } from "~/features/trip/model";
-import { createTrip, deleteTrip, getExistingTripIds } from "~/features/trip/trip.functions";
+import {
+  createTrip,
+  deleteTrip,
+  forgetRecentTrip,
+  getRecentTrips,
+} from "~/features/trip/trip.functions";
 import type { WebAccess } from "~/features/trip/web-access.server";
 import { SiteFrame } from "./SiteFrame";
 
@@ -29,35 +34,10 @@ export function LandingPage({ access }: { access: WebAccess }) {
     new Date(today.getTime() + 4 * 86_400_000).toISOString().slice(0, 10),
   );
   const [destination, setDestination] = useState<GooglePlaceSelection | null>(null);
-  const [recent, setRecent] = useState<RecentTrip[] | null>(null);
   const [error, setError] = useState<
     "webInvalidDates" | "webCreateFailed" | "webCreateLimit" | null
   >(null);
-  const [recentError, setRecentError] = useState<
-    "webDeleteFailed" | "webCopyFailed" | "webRecentFailed" | null
-  >(null);
   const [creating, setCreating] = useState(false);
-  useEffect(() => {
-    if (access === "anonymous") return;
-    const stored = readRecent();
-    let active = true;
-    void getExistingTripIds({ data: { ids: stored.map((trip) => trip.id) } })
-      .then(({ ids }) => {
-        if (!active) return;
-        const existingIds = new Set(ids);
-        const next = stored.filter((trip) => existingIds.has(trip.id));
-        if (next.length !== stored.length) saveRecent(next);
-        setRecent(next);
-      })
-      .catch(() => {
-        if (!active) return;
-        if (access === "unconfigured") setRecent(stored);
-        else setRecentError("webRecentFailed");
-      });
-    return () => {
-      active = false;
-    };
-  }, [access]);
   const selectDestination = useCallback(
     (place: GooglePlaceSelection | null) => setDestination(place),
     [],
@@ -92,29 +72,6 @@ export function LandingPage({ access }: { access: WebAccess }) {
       setError("webCreateFailed");
     } finally {
       setCreating(false);
-    }
-  };
-  const forget = (id: string) => {
-    const next = (recent ?? []).filter((trip) => trip.id !== id);
-    saveRecent(next);
-    setRecent(next);
-  };
-  const copy = async (href: string) => {
-    setRecentError(null);
-    try {
-      await navigator.clipboard.writeText(href);
-    } catch {
-      setRecentError("webCopyFailed");
-    }
-  };
-  const remove = async (trip: RecentTrip, displayTitle: string) => {
-    if (!confirm(text("webConfirmDelete", { title: displayTitle }))) return;
-    setRecentError(null);
-    try {
-      await deleteTrip({ data: { id: trip.id } });
-      forget(trip.id);
-    } catch {
-      setRecentError("webDeleteFailed");
     }
   };
 
@@ -216,36 +173,120 @@ export function LandingPage({ access }: { access: WebAccess }) {
           </article>
         </section>
 
-        {access !== "anonymous" && (
-          <section className="recent-section" aria-labelledby="recent-title">
-            <div className="section-heading">
-              <h2 id="recent-title">{text("webRecent")}</h2>
-              <span>{text("webStoredHere")}</span>
-            </div>
-            {recentError ? <FieldError>{text(recentError)}</FieldError> : null}
-            {recent === null ? null : recent.length ? (
-              <div className="recent-list">
-                {recent.map((trip) => (
-                  <RecentTripCard
-                    key={trip.id}
-                    trip={trip}
-                    onCopy={copy}
-                    onForget={forget}
-                    onDelete={remove}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="empty-state">
-                <Icon icon={mapIcon} aria-hidden="true" />
-                <strong>{text("webNoRecent")}</strong>
-                <p>{text("webRecentHint")}</p>
-              </div>
-            )}
-          </section>
-        )}
+        {access !== "anonymous" && <RecentTrips signedIn={access === "signed-in"} />}
       </main>
     </SiteFrame>
+  );
+}
+
+function RecentTrips({ signedIn }: { signedIn: boolean }) {
+  const text = useTripText();
+  const [recent, setRecent] = useState<RecentTrip[] | null>(null);
+  const [recentError, setRecentError] = useState<
+    "webDeleteFailed" | "webCopyFailed" | "webRecentFailed" | "webForgetFailed" | null
+  >(null);
+  useEffect(() => {
+    let revision = 0;
+    const refresh = async () => {
+      const request = ++revision;
+      const stored = readRecent();
+      try {
+        const { ids, account } = await getRecentTrips({
+          data: { ids: stored.map((trip) => trip.id) },
+        });
+        if (request !== revision) return;
+        const existingIds = new Set(ids);
+        const local = stored.filter((trip) => existingIds.has(trip.id));
+        if (local.length !== stored.length) saveRecent(local);
+        const combined = new Map(local.map((trip) => [trip.id, trip]));
+        for (const trip of account) {
+          const browser = combined.get(trip.id);
+          combined.set(trip.id, {
+            ...trip,
+            href: browser?.href ?? new URL(`/trips/${trip.id}`, location.origin).href,
+            openedAt:
+              browser && Date.parse(browser.openedAt) > Date.parse(trip.openedAt)
+                ? browser.openedAt
+                : trip.openedAt,
+          });
+        }
+        setRecent(
+          [...combined.values()].sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt)),
+        );
+        setRecentError(null);
+      } catch {
+        if (request !== revision) return;
+        setRecent(signedIn ? null : stored);
+        if (signedIn) setRecentError("webRecentFailed");
+      }
+    };
+    void refresh();
+    if (signedIn) window.addEventListener("focus", refresh);
+    return () => {
+      revision++;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [signedIn]);
+
+  const dismiss = (id: string) => {
+    const local = readRecent();
+    if (local.some((trip) => trip.id === id)) saveRecent(local.filter((trip) => trip.id !== id));
+    setRecent((current) => current?.filter((trip) => trip.id !== id) ?? null);
+  };
+  const forget = async (id: string) => {
+    setRecentError(null);
+    try {
+      if (signedIn) await forgetRecentTrip({ data: { id } });
+      dismiss(id);
+    } catch {
+      setRecentError("webForgetFailed");
+    }
+  };
+  const copy = async (href: string) => {
+    setRecentError(null);
+    try {
+      await navigator.clipboard.writeText(href);
+    } catch {
+      setRecentError("webCopyFailed");
+    }
+  };
+  const remove = async (trip: RecentTrip, displayTitle: string) => {
+    if (!confirm(text("webConfirmDelete", { title: displayTitle }))) return;
+    setRecentError(null);
+    try {
+      await deleteTrip({ data: { id: trip.id } });
+      dismiss(trip.id);
+    } catch {
+      setRecentError("webDeleteFailed");
+    }
+  };
+
+  return (
+    <section className="recent-section" aria-labelledby="recent-title">
+      <div className="section-heading">
+        <h2 id="recent-title">{text("webRecent")}</h2>
+      </div>
+      {recentError ? <FieldError>{text(recentError)}</FieldError> : null}
+      {recent === null ? null : recent.length ? (
+        <div className="recent-list">
+          {recent.map((trip) => (
+            <RecentTripCard
+              key={trip.id}
+              trip={trip}
+              onCopy={copy}
+              onForget={forget}
+              onDelete={remove}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <Icon icon={mapIcon} aria-hidden="true" />
+          <strong>{text("webNoRecent")}</strong>
+          <p>{text("webRecentHint")}</p>
+        </div>
+      )}
+    </section>
   );
 }
 

@@ -12,6 +12,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { authAccounts } from "./identity-schema.js";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => "bytea",
@@ -30,6 +31,23 @@ export const trips = pgTable("trips", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const recentTrips = pgTable(
+  "recent_trips",
+  {
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => authAccounts.id, { onDelete: "cascade" }),
+    tripId: varchar("trip_id", { length: 32 })
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.accountId, table.tripId] }),
+    index("recent_trips_trip_idx").on(table.tripId),
+  ],
+);
 
 export const documents = pgTable("documents", {
   name: varchar("name", { length: 32 })

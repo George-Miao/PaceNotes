@@ -8,6 +8,7 @@ function trip(id: string, title: string, openedAt: string): RecentTrip {
 
 let scenario: string | undefined;
 let recent: RecentTrip[] = [];
+let account: RecentTrip[] = [];
 
 export function openLanding(selected: string) {
   scenario = selected;
@@ -19,9 +20,17 @@ export function openLanding(selected: string) {
           trip("storybook-cycling-tour", "Cycling the Shimanami Kaido", "2027-02-17T09:00:00Z"),
           trip("storybook-family-reunion", "Lake District family reunion", "2027-01-24T14:15:00Z"),
         ];
+  account =
+    selected === "Combined history"
+      ? [
+          trip("storybook-zurich-by-train", "Zurich by train", "2027-03-12T10:00:00Z"),
+          trip("storybook-kyoto-weekend", "Kyoto in blossom", "2027-03-10T11:30:00Z"),
+        ]
+      : [];
   return () => {
     scenario = undefined;
     recent = [];
+    account = [];
   };
 }
 
@@ -33,10 +42,14 @@ export function saveRecent(trips: RecentTrip[]) {
   recent = trips;
 }
 
-export async function getExistingTripIds({ data }: { data: { ids: string[] } }) {
+export async function getRecentTrips({ data }: { data: { ids: string[] } }) {
   if (scenario === "Loading") return Promise.withResolvers<never>().promise;
   if (scenario === "Error") throw new Error("Recent trips unavailable");
-  return { ids: data.ids };
+  return { ids: data.ids, account };
+}
+
+export async function forgetRecentTrip({ data }: { data: { id: string } }) {
+  account = account.filter(({ id }) => id !== data.id);
 }
 
 export async function createTrip({ data }: { data: z.output<typeof newTripSchema> }) {
@@ -53,6 +66,7 @@ export async function createTrip({ data }: { data: z.output<typeof newTripSchema
 
 export async function deleteTrip({ data }: { data: { id: string } }) {
   if (scenario === "Deletion error") throw new Error("Trip could not be deleted");
+  await forgetRecentTrip({ data });
   recent = recent.filter(({ id }) => id !== data.id);
   return { deleted: true };
 }

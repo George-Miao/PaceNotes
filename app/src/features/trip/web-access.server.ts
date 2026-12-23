@@ -5,9 +5,9 @@ import { createTripText } from "./language";
 
 export type WebAccess = "unconfigured" | "signed-in" | "anonymous";
 
-export async function webAccess(): Promise<WebAccess> {
+async function webSession() {
   const config = authConfig();
-  if (!config) return "unconfigured";
+  if (!config) return undefined;
   setResponseHeader("Cache-Control", "private, no-store");
   const { headers, method } = getRequest();
   if (method === "POST") {
@@ -23,12 +23,19 @@ export async function webAccess(): Promise<WebAccess> {
     }
   }
   const { getSession } = await import("../auth/session.server");
-  return (await getSession(headers)) ? "signed-in" : "anonymous";
+  return getSession(headers);
 }
 
-export async function requireWebEditor(): Promise<void> {
-  if ((await webAccess()) === "anonymous") {
+export async function webAccess(): Promise<WebAccess> {
+  const account = await webSession();
+  return account === undefined ? "unconfigured" : account ? "signed-in" : "anonymous";
+}
+
+export async function requireWebEditor() {
+  const account = await webSession();
+  if (account === null) {
     setResponseStatus(401);
     throw new Error(createTripText(requestLanguage(getRequest()))("webSignIn"));
   }
+  return account;
 }

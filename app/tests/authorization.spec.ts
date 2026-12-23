@@ -280,6 +280,43 @@ test("credentials protect external reads, expire on revocation, and never replac
     await expect(
       page.getByRole("button", { name: "Itinerary day 14", exact: true }),
     ).toBeInViewport();
+    // No browser history or shared storage in this second sign-in.
+    const browser = page.context().browser();
+    if (!browser) throw new Error("Browser required");
+    const otherDevice = await browser.newPage();
+    await otherDevice.route("https://maps.googleapis.com/**", (route) => route.abort());
+    await otherDevice.goto(`${origin}/auth/login?returnTo=%2F`);
+    const otherHistory = otherDevice.getByRole("region", { name: "Recent trips" });
+    await expect(otherHistory.getByRole("link")).toHaveText(/Shared test itinerary/);
+    await expect(otherHistory.getByRole("link")).toHaveAttribute("href", tripUrl);
+
+    const local = await (
+      await rpc(key, "trip.create", {
+        idempotencyKey: randomUUID(),
+        title: "Local trip",
+        startDate: "2027-04-01",
+        endDate: "2027-04-03",
+        destination: { placeId: "test-place" },
+        timeZone: "UTC",
+      })
+    ).json();
+    const localId: string = local.result.id;
+    await page.evaluate(
+      (ids) => {
+        localStorage.setItem(
+          "pacenotes-recent-trips",
+          JSON.stringify(
+            ids.map((id, index) => ({
+              id,
+              title: index ? "Old title" : "Local trip",
+              href: `${location.origin}/trips/${id}`,
+              openedAt: "2020-02-02T00:00:00Z",
+            })),
+          ),
+        );
+      },
+      [localId, trip],
+    );
     const home = await page.context().newPage();
     await home.route(
       (url) => url.origin !== origin,
@@ -290,6 +327,15 @@ test("credentials protect external reads, expire on revocation, and never replac
     const create = home.getByRole("button", { name: "Create trip", exact: true });
     await expect(recent).toBeVisible();
     await expect(create).toBeVisible();
+    const history = home.getByRole("region", { name: "Recent trips" });
+    await expect(history.getByRole("link")).toHaveText([/Shared test itinerary/, /Local trip/]);
+    await history.getByRole("button", { name: "Forget" }).first().click();
+    await expect(history.getByRole("link")).toHaveText([/Local trip/]);
+    await home.reload();
+    await expect(history.getByRole("link")).toHaveText([/Local trip/]);
+    await otherDevice.reload();
+    await expect(otherHistory.getByText("No recent trips.")).toBeVisible();
+    await otherDevice.close();
     await page.bringToFront();
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "API keys", exact: true })).toBeVisible();
@@ -397,8 +443,6 @@ test("credentials protect external reads, expire on revocation, and never replac
     await expect(tooltip).toBeHidden();
     await expect(shareDialog).toBeVisible();
     await expect(visible).not.toBeChecked();
-    const browser = page.context().browser();
-    if (!browser) throw new Error("Browser required");
     const guest = await browser.newContext();
     try {
       await guest.route("https://maps.googleapis.com/**", (route) => route.abort());

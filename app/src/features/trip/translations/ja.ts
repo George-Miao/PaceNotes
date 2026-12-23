@@ -158,7 +158,7 @@ export const ja: Messages = {
   gohanErrorMissing: "この店舗は Gohan から削除されました。",
   webReadOnly: "閲覧専用",
   webAccountPrivacy:
-    "このサーバーはログインのために認証プロバイダーとアカウント識別子を保存し、ブラウザーにセッション Cookie を発行します。API キーやアプリの認可は旅行ではなくアカウントに紐づきます。",
+    "このサーバーは認証プロバイダー、アカウント識別子、ログイン中に開いた旅行とその最終閲覧日時を保存し、ブラウザーにセッション Cookie を発行します。API キーやアプリの認可は旅行ではなくアカウントに紐づきます。",
   webPrivateSharing:
     "旅行は初期設定で非公開です。編集者はリンクを知っている人に旅程、地図、メモを閲覧専用で公開できます。費用や同行者の情報は含まれません。",
   webCreateTitle: "旅行を作成",
@@ -174,7 +174,6 @@ export const ja: Messages = {
   webCreateFailed: "旅行を作成できませんでした。もう一度お試しください。",
   webCreateLimit: "旅行の作成上限に達しました。しばらくしてからもう一度お試しください。",
   webRecent: "最近の旅行",
-  webStoredHere: "このブラウザーに保存",
   webNoRecent: "最近の旅行はありません。",
   webRecentHint: "開いた旅行がここに表示されます。共有された旅行のリンクを直接開くこともできます。",
   webOpened: "{date} に閲覧",
@@ -182,6 +181,7 @@ export const ja: Messages = {
   webForget: "履歴から削除",
   webConfirmDelete: "全員の「{title}」を削除しますか？",
   webRecentFailed: "最近の旅行を読み込めませんでした。",
+  webForgetFailed: "最近の旅行から削除できませんでした。",
   webCopyFailed: "旅行のリンクをコピーできませんでした。",
   webDeleteFailed: "旅行を削除できませんでした。アクセス権を確認してもう一度お試しください。",
   webBackHome: "ホームに戻る",
@@ -192,7 +192,7 @@ export const ja: Messages = {
     "サーバーは旅行の内容、リアルタイム共同編集データ、Google の場所 ID、経路設定を保存します。編集者は旅行を完全に削除できます。データを受信したブラウザーにはコピーが残る場合があります。",
   webBrowserData: "ブラウザーのデータ",
   webBrowserDataDetail:
-    "このブラウザーは最近の旅行のリンク、表示名、言語、共有時の警告の表示状態、アプリのファイルを保存します。オフラインでは旅行データを利用できない場合があります。",
+    "このブラウザーは表示名、言語、共有時の警告の表示状態、アプリのファイルを保存します。オフラインでは旅行データを利用できない場合があります。",
   webMapsPlatform: "Google Maps Platform",
   webMapsPrivacy:
     "場所の検索、地図、場所の詳細、写真、クチコミ、タイムゾーン、経路について Google にリクエストを送信します。運営者は Google に関する独自のプライバシー通知を公開し、キーの使用を制限する必要があります。",

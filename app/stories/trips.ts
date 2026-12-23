@@ -1,4 +1,4 @@
-export { createTrip, deleteTrip, getExistingTripIds } from "./pages/actions";
+export { createTrip, deleteTrip, forgetRecentTrip, getRecentTrips } from "./pages/actions";
 export { getPublicItinerary } from "./planner/public";
 
 const publicTrips = new Set<string>();
