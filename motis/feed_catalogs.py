@@ -17,60 +17,8 @@ ATLAS_URL = (
 GTFS_REPOSITORY_URL = "https://api.gtfs-data.jp/v2/feeds"
 MOBILITY_DATABASE_URL = "https://files.mobilitydatabase.org/feeds_v2.csv"
 HODA_URL = "https://ckan.hoda.jp/api/3/action/package_show?id=gtfs-data"
-HODA_ARCHIVES = frozenset(
-    {
-        "abiracho_com.zip",
-        "atsuma_bus.zip",
-        "bankei_bus.zip",
-        "betsukaicho_com.zip",
-        "dohoku_bus.zip",
-        "engan_bus.zip",
-        "engarucho_com.zip",
-        "furano_bus.zip",
-        "fukagawashi_com.zip",
-        "haborocho_com.zip",
-        "hokkaido-express_bus.zip",
-        "hokkaido_chuo.zip",
-        "hokkaido_kamikawacho_com.zip",
-        "hokumon_bus.zip",
-        "hoshinoresorts_tomamu.zip",
-        "iwanaicho_com.zip",
-        "joutetsu.zip",
-        "kimobetsucho_com.zip",
-        "kuriyamacho_com.zip",
-        "kushiro_bus.zip",
-        "kutchancho_com.zip",
-        "makubetsucho_com.zip",
-        "meishi_bus.zip",
-        "memurocho_com.zip",
-        "mikasashi_com.zip",
-        "minamifuranocho_com.zip",
-        "naiecho_com.zip",
-        "nakashibetsucho_com.zip",
-        "niseko_bus.zip",
-        "obiun-kanko.zip",
-        "okoppecho_com.zip",
-        "otofukecho_com.zip",
-        "rankoshicho_com.zip",
-        "saromacho_com.zip",
-        "shibetsu_kido.zip",
-        "shihorocho_com.zip",
-        "shimokawacho_com.zip",
-        "shimukappumura_com.zip",
-        "shinshinotsu_kotsu.zip",
-        "shiraoicho_com.zip",
-        "shiranukacho_com.zip",
-        "sorachi_chuo_bus.zip",
-        "sorachi_kotsu.zip",
-        "soya_bus.zip",
-        "syari_bus.zip",
-        "taikicho_com.zip",
-        "tobetsucho_com.zip",
-        "toyouracho_com.zip",
-        "tsukigatacho_com.zip",
-        "yutetsu_bus.zip",
-    }
-)
+BODIK_URL = "https://data.bodik.jp/api/3/action/package_search?q=GTFS&rows=500"
+TRANSITOUS_MANIFEST_URL = "https://raw.githubusercontent.com/public-transport/transitous/main/feeds/jp.json"
 
 
 @dataclass(frozen=True)
@@ -158,6 +106,14 @@ def ottop_feeds(document: dict[str, object]) -> list[Feed]:
     return sorted(result, key=lambda feed: feed.feed_id)
 
 
+def repository_url(organization_id: str, feed_id: str) -> str:
+    return (
+        "https://api.gtfs-data.jp/v2/organizations/"
+        f"{urllib.parse.quote(organization_id, safe='')}/feeds/"
+        f"{urllib.parse.quote(feed_id, safe='')}/files/feed.zip"
+    )
+
+
 def repository_feeds(
     document: dict[str, object], today: date = date.today()
 ) -> list[Feed]:
@@ -176,21 +132,22 @@ def repository_feeds(
             continue
         source_id = f"{organization_id}/{feed_id}"
         safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", f"{organization_id}-{feed_id}")
-        url = (
-            "https://api.gtfs-data.jp/v2/organizations/"
-            f"{urllib.parse.quote(organization_id, safe='')}/feeds/"
-            f"{urllib.parse.quote(feed_id, safe='')}/files/feed.zip"
-        )
-        result.append(
-            Feed(
-                catalog="GTFS Data Repository",
-                feed_id=source_id,
-                url=url,
-                filename=safe_archive_filename(
-                    f"jp_repository-{safe_id}.gtfs.zip", "jp_repository"
-                ),
+        url = repository_url(organization_id, feed_id)
+        editions = [("", "")]
+        start_date = entry.get("latest_feed_start_date")
+        if isinstance(start_date, str) and start_date > today.isoformat():
+            editions.append(("-next", "?rid=next_1"))
+        for suffix, query in editions:
+            result.append(
+                Feed(
+                    catalog="GTFS Data Repository",
+                    feed_id=source_id + suffix,
+                    url=url + query,
+                    filename=safe_archive_filename(
+                        f"jp_repository-{safe_id}{suffix}.gtfs.zip", "jp_repository"
+                    ),
+                )
             )
-        )
     return sorted(result, key=lambda feed: feed.feed_id)
 
 
@@ -235,8 +192,11 @@ def hoda_feeds(document: dict[str, object]) -> list[Feed]:
         url = resource.get("url")
         if not isinstance(url, str):
             continue
-        archive = urllib.parse.unquote(urllib.parse.urlparse(url).path.rsplit("/", 1)[-1])
-        if archive not in HODA_ARCHIVES:
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != "https" or parsed.netloc != "ckan.hoda.jp":
+            continue
+        archive = parsed.path.rsplit("/", 1)[-1]
+        if not re.fullmatch(r"[\w.-]+\.zip", archive, re.ASCII):
             continue
         feed_id = archive.removesuffix(".zip")
         feeds.append(
@@ -250,9 +210,48 @@ def hoda_feeds(document: dict[str, object]) -> list[Feed]:
     return sorted(feeds, key=lambda feed: feed.feed_id)
 
 
+def bodik_feeds(document: dict) -> list[Feed]:
+    feeds = []
+    for dataset in document["result"]["results"]:
+        name = dataset["name"]
+        if "archive" in name:
+            continue
+        # Most packages contain successive releases. These publishers instead
+        # split simultaneous services into one resource per operator or line.
+        multiple = name.startswith(("440001_", "250007_", "402036_", "252069_"))
+        resources = sorted(
+            dataset["resources"],
+            key=lambda row: row.get("last_modified") or row.get("created") or "",
+            reverse=True,
+        )
+        for resource in resources:
+            url = resource.get("url", "")
+            if resource.get("state") != "active" or not re.fullmatch(
+                r"https://data\.bodik\.jp/(?:ja/)?dataset/[\w-]+/resource/[\w-]+/download/[^/?#]+\.zip",
+                url,
+                re.IGNORECASE,
+            ):
+                continue
+            # Toyooka has both KOBUS and Inacar in the national repository.
+            if name == "282090_bus":
+                continue
+            feed_id = f"{name}-{resource['id']}"
+            feeds.append(
+                Feed("BODIK", feed_id, url, safe_archive_filename(
+                    f"jp_bodik-{feed_id}.gtfs.zip", "jp_bodik"
+                ))
+            )
+            if not multiple:
+                break
+    return feeds
+
+
 def hiroshima_feeds() -> list[Feed]:
     feeds = (
         ("geiyo", "https://ajt-mobusta-gtfs.mcapps.jp/static/11/current_data.zip"),
+        ("hiroden", "https://ajt-mobusta-gtfs.mcapps.jp/static/8/current_data.zip"),
+        ("hatsukaichi", "https://ajt-mobusta-gtfs.mcapps.jp/static/19/current_data.zip"),
+        ("etajima", "https://gtfs-st.busit.jp/api/etajimabus"),
         ("hiroshima-bus", "https://ajt-mobusta-gtfs.mcapps.jp/static/9/current_data.zip"),
         ("hiroshima-kotsu", "https://ajt-mobusta-gtfs.mcapps.jp/static/10/current_data.zip"),
         ("bihoku-kotsu", "https://ajt-mobusta-gtfs.mcapps.jp/static/12/current_data.zip"),
@@ -282,8 +281,17 @@ def tottori_open_data_feeds() -> list[Feed]:
     archives = (
         ("nihon-kotsu", "1"),
         ("hinomaru", "2"),
-        ("kofu-town", "14"),
+        ("tottori-city", "3"),
         ("iwami-town", "4"),
+        ("wakasa", "5"),
+        ("yazu", "6"),
+        ("misasa", "7"),
+        ("kotoura", "8"),
+        ("yonago", "9"),
+        ("nanbu", "11"),
+        ("nichinan", "12"),
+        ("hino", "13"),
+        ("kofu-town", "14"),
     )
     return [
         Feed(

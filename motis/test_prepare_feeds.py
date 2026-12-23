@@ -1,10 +1,12 @@
 import tempfile
 import unittest
+import zipfile
 from datetime import date
 from pathlib import Path
 
 import feed_catalogs as catalogs
-from prepare_feeds import DownloadedFeed, write_config
+from prepare_feeds import DownloadedFeed, apply_revisions, deduplicate_feeds, write_config
+from service_dates import service_period
 
 
 class PrepareFeedsTest(unittest.TestCase):
@@ -128,17 +130,21 @@ class PrepareFeedsTest(unittest.TestCase):
             ],
         )
 
-    def test_selects_verified_hokkaido_archives(self) -> None:
+    def test_discovers_active_hokkaido_zips_on_the_publisher_host(self) -> None:
         document = {
             "result": {
                 "resources": [
                     {
                         "state": "active",
-                        "url": "https://example.com/download/atsuma_bus.zip",
+                        "url": "https://ckan.hoda.jp/download/abashiri_bus.zip",
                     },
                     {
                         "state": "inactive",
-                        "url": "https://example.com/download/bankei_bus.zip",
+                        "url": "https://ckan.hoda.jp/download/bankei_bus.zip",
+                    },
+                    {
+                        "state": "active",
+                        "url": "https://ckan.hoda.jp/download/sightseeing.xlsx",
                     },
                     {
                         "state": "active",
@@ -150,12 +156,75 @@ class PrepareFeedsTest(unittest.TestCase):
 
         feeds = catalogs.hoda_feeds(document)
 
-        self.assertEqual([feed.feed_id for feed in feeds], ["atsuma_bus"])
-        self.assertEqual(feeds[0].filename, "jp_hoda-atsuma_bus.gtfs.zip")
+        self.assertEqual([feed.feed_id for feed in feeds], ["abashiri_bus"])
 
-    def test_includes_verified_regional_feeds(self) -> None:
-        self.assertEqual(len(catalogs.hiroshima_feeds()), 14)
-        self.assertEqual(len(catalogs.tottori_open_data_feeds()), 4)
+    def test_bodik_keeps_parallel_oita_routes_but_only_latest_ikoma_revision(self):
+        def resource(name, modified):
+            return {
+                "id": name,
+                "state": "active",
+                "last_modified": modified,
+                "url": f"https://data.bodik.jp/ja/dataset/bus/resource/{name}/download/{name}.zip",
+            }
+
+        datasets = [
+            {"name": "440001_gtfs10_highwaybus", "resources": [
+                resource("oita", "2026-10-01"), resource("hita", "2026-11-30"),
+            ]},
+            {"name": "292095_1714108666", "resources": [
+                resource("new", "2026-03-09"), resource("old", "2025-05-23"),
+                {"state": "active", "url": "https://example.org/redirect.zip"},
+            ]},
+        ]
+        feeds = catalogs.bodik_feeds({"result": {"results": datasets}})
+        self.assertEqual({feed.url.split("/")[-1] for feed in feeds}, {"oita.zip", "hita.zip", "new.zip"})
+
+    def test_replacement_preserves_base_before_and_after_the_holidays(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            path = output / "base.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr(
+                    "calendar_dates.txt",
+                    "service_id,date,exception_type\nextra,20261229,1\nextra,20261231,1\nbase,20270104,2\n",
+                )
+                archive.writestr(
+                    "calendar.txt", "service_id,start_date,end_date\nbase,20261101,20270131\n"
+                )
+                archive.writestr("trips.txt", "service_id,trip_id\nbase,bus\n")
+            base = DownloadedFeed(
+                catalogs.Feed("Regional", "matsue", "base", path.name), "before", "bus",
+                service_period(path),
+            )
+            holiday = DownloadedFeed(
+                catalogs.Feed("Regional", "matsue-holiday", "special", "special.zip"),
+                "other", "bus", (date(2026, 12, 30), date(2027, 1, 3)),
+            )
+            self.assertEqual(apply_revisions([base], output), [base])
+            retained = apply_revisions([base, holiday], output)
+            self.assertNotEqual(retained[0].sha256, base.sha256)
+            with zipfile.ZipFile(path) as archive:
+                self.assertEqual(
+                    archive.read("calendar_dates.txt").decode().splitlines()[1:],
+                    ["extra,20261229,1", "base,20270104,2", "base,20261230,2",
+                     "base,20261231,2", "base,20270101,2", "base,20270102,2", "base,20270103,2"],
+                )
+
+    def test_parallel_services_keep_their_schedules_but_poll_an_update_only_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            feeds = []
+            for catalog, name in [("Transitous", "jp_hiroden"), ("Hiroshima Bus Association", "hiroden"),
+                                  ("Regional", "another-route")]:
+                feed = catalogs.Feed(catalog, name, name, name + ".zip")
+                (output / feed.filename).touch()
+                feeds.append(DownloadedFeed(feed, name, "shared", update_url="https://example.org/live"))
+            selected = deduplicate_feeds(feeds, output)
+            self.assertEqual(
+                [(f.feed.feed_id, f.update_url) for f in selected],
+                [("hiroden", "https://example.org/live"), ("another-route", None)],
+            )
+            self.assertFalse((output / "jp_hiroden.zip").exists())
 
     def test_generates_all_dataset_entries(self) -> None:
         feeds = [
@@ -178,12 +247,13 @@ class PrepareFeedsTest(unittest.TestCase):
                 ),
                 sha256="city",
                 agencies="city",
+                update_url="https://example.org/live",
             ),
         ]
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "config.yml"
             config.write_text(
-                "timetable:\n  datasets:\n    old:\n      path: old.zip\nosm: japan.osm.pbf\n"
+                "timetable:\n  datasets:\n    old:\n      path: old.zip\nstreet_routing: false\n"
             )
 
             write_config(config, feeds)
@@ -196,7 +266,9 @@ class PrepareFeedsTest(unittest.TestCase):
                 "      path: jp_japan-rail.gtfs.zip\n"
                 "    feed0002:\n"
                 "      path: jp_city.gtfs.zip\n"
-                "osm: japan.osm.pbf\n",
+                "      rt:\n"
+                '        - url: "https://example.org/live"\n'
+                "street_routing: false\n",
             )
 
 

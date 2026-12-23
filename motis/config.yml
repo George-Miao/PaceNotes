@@ -14,9 +14,8 @@ timetable:
       path: okinawa-bus.gtfs.zip
     okinawashuttle:
       path: okinawa-airport-shuttle.gtfs.zip
-osm: japan.osm.pbf
 elevators: false
-street_routing: true
+street_routing: false
 osr_footpath: false
 geocoding: false
 reverse_geocoding: false

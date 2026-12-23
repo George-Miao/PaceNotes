@@ -52,9 +52,9 @@ If a Japan transit route does not appear or differs from what you expect:
 - **Check feed inclusion:** inspect `/data/input-sources.tsv` for accepted feeds and `/data/input-failures.txt` for rejected downloads in the running image, or review [Japan public transit feed research](japan-transit-feeds.md). Missing operator timetables (such as Hokutetsu in Kanazawa) or stops outside the 1,000 meter search radius will leave a corridor unrouted.
 - **Expect differences on export:** a Google Maps route export asks Google to plan the route again, so its itinerary can differ from the MOTIS route shown in PaceNotes.
 
-## Image build and OSR patch
+## Image build
 
-PaceNotes publishes the AMD64 container image `ghcr.io/george-miao/pacenotes-motis`. Each image contains MOTIS 2.11.3, one imported Japan data snapshot (not updated at run time), and the OSR patch in `motis/patch/osr-32-way-nodes.patch`.
+PaceNotes publishes the AMD64 container image `ghcr.io/george-miao/pacenotes-motis`. Each image uses the SHA-256 verified [MOTIS 2.11.4 release binary](https://github.com/motis-project/motis/releases/tag/v2.11.4) to import and serve one Japan timetable snapshot.
 
 The image build pins and checks these source revisions:
 
@@ -66,10 +66,10 @@ The OSR patch changes `osr::restriction` from four-bit to five-bit way positions
 During the build, PaceNotes verifies the Geofabrik MD5 file, checks each GTFS ZIP and its required GTFS files, removes exact duplicate archives, and records:
 
 - `/data/input-sha256.txt`: SHA-256 hashes of accepted inputs
-- `/data/input-sources.tsv`: accepted source URLs, archive hashes, and agency identifiers
+- `/data/input-sources.tsv`: accepted source URLs, imported archive hashes, agency identifiers and trip update URLs
 - `/data/input-failures.txt`: rejected feeds
 
-To build the image locally with a fresh timetable and reuse the cached compiler output:
+To build the image locally with a fresh timetable:
 
 ```sh
 docker buildx build --load \
@@ -86,7 +86,10 @@ The image combines one Japan OpenStreetMap extract, rail geometry, and seven GTF
 - [Geofabrik Japan](https://download.geofabrik.de/asia/japan.html): the OpenStreetMap extract
 - [Transitous](https://api.transitous.org/gtfs/): an index of Japan GTFS archives
 - [Transitland Atlas](https://github.com/transitland/transitland-atlas/blob/main/feeds/tshimada291.github.com.dmfr.json): the OTTOP feed list
-- [GTFS Data Repository](https://api.gtfs-data.jp/v2/feeds): current repository feeds
+- [GTFS Data Repository](https://api.gtfs-data.jp/v2/feeds): current schedules and announced upcoming revisions
+- [BODIK](https://data.bodik.jp/dataset/?q=GTFS): prefectural and municipal schedules, including Oita buses
+- [ODPT](https://ckan.odpt.org/dataset/?q=GTFS): public downloads only, including Hakodate trams and Kochi ferries
+- [Regional operators and local governments](../motis/regional_feeds.py): additional bus, tram and ferry schedules, including [Saga Bus](http://opendata.sagabus.info/), [Akita Bus Association](https://www.akita-bus.or.jp/pages/42/) and [Matsue City Bus](https://matsue-bus.jp/opendata)
 - [Mobility Database](https://mobilitydatabase.org/): additional feeds for Japan
 - [Hokkaido Open Data Platform](https://ckan.hoda.jp/dataset/gtfs-data): feeds for Hokkaido
 - [Hiroshima Bus Association](https://www.bus-kyo.or.jp/gtfs-open-data): feeds for Hiroshima
