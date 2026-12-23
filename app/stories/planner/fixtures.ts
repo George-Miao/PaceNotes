@@ -7,6 +7,7 @@ import {
   lodgingForDates,
   type TripSnapshot,
 } from "~/features/trip/model";
+import { addDateDays } from "~/features/trip/temporal";
 import { quote } from "../expenses/payment";
 
 export const tripId = "storybook-kyoto-weekend";
@@ -125,12 +126,19 @@ const morning: TripChoice = {
 };
 
 export function itinerary(scenario: string): TripSnapshot {
+  const kyoto = { title, destination: { placeId: "kyoto" }, timeZone: "Asia/Tokyo" };
+  if (scenario === "In progress") {
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: kyoto.timeZone }).format(new Date());
+    return createInitialSnapshot(tripId, {
+      ...kyoto,
+      startDate: addDateDays(today, -10),
+      endDate: addDateDays(today, 3),
+    });
+  }
   const trip = createInitialSnapshot(tripId, {
-    title,
-    destination: { placeId: "kyoto" },
+    ...kyoto,
     startDate: arrival,
     endDate: scenario === "Long trip" ? "2027-05-08" : scenario === "One day" ? arrival : departure,
-    timeZone: "Asia/Tokyo",
   });
   trip.defaultTravelMode = "TRANSIT";
   trip.currency = "JPY";

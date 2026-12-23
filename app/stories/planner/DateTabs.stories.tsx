@@ -21,11 +21,11 @@ export default {
   title: "Components/Planner/Date tabs",
   args: { scenario: "Populated" },
   argTypes: {
-    scenario: { control: "select", options: ["Populated", "One day", "Long trip"] },
+    scenario: { control: "select", options: ["Populated", "One day", "Long trip", "In progress"] },
   },
   render: ({ scenario }) => (
     <TripPreview scenario={scenario}>
-      <Dates scenario={scenario} />
+      <Dates key={scenario} scenario={scenario} />
     </TripPreview>
   ),
 } satisfies Meta<{ scenario: string }>;

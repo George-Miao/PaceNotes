@@ -5,14 +5,17 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import type { TripSnapshot } from "~/features/trip/model";
 import type { ViewMode } from "./PanelResizer";
 
+type PlannerContent = "itinerary" | "calendar" | "expenses";
+
 type NavigationOptions = {
-  snapshot: Pick<TripSnapshot, "days">;
+  snapshot: Pick<TripSnapshot, "days" | "timeZone">;
   allowExpenses: boolean;
   view: ViewMode;
   setView: Dispatch<SetStateAction<ViewMode>>;
@@ -20,6 +23,24 @@ type NavigationOptions = {
   finishDismissal: () => void;
   cancelCreation: (() => void) | undefined;
 };
+
+function readPlannerContent(allowExpenses: boolean): PlannerContent {
+  const value = new URLSearchParams(window.location.search).get("view");
+  return value === "calendar" || (allowExpenses && value === "expenses") ? value : "itinerary";
+}
+
+function preferredDay({ days, timeZone }: NavigationOptions["snapshot"]) {
+  if (window.location.hash) {
+    try {
+      const fragment = decodeURIComponent(window.location.hash.slice(1));
+      if (days.some((day) => day.id === fragment)) return fragment;
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error;
+    }
+  }
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone }).format(new Date());
+  return days.find((day) => day.date === today)?.id;
+}
 
 function scrollToInbox(panel: HTMLDivElement | null, inbox: HTMLElement | null) {
   if (!panel || !inbox) return;
@@ -80,9 +101,7 @@ export function usePlannerNavigation({
   finishDismissal,
   cancelCreation,
 }: NavigationOptions) {
-  const [plannerContent, setPlannerContent] = useState<"itinerary" | "calendar" | "expenses">(
-    "itinerary",
-  );
+  const [plannerContent, setPlannerContent] = useState<PlannerContent>("itinerary");
   const [cursor] = useState(createDateCursor);
   const { setActiveDay, setInboxActive } = cursor;
   const [navigationDay, setNavigationDay] = useState<string | null>(null);
@@ -97,6 +116,7 @@ export function usePlannerNavigation({
   const sections = useRef<HTMLElement[]>([]);
   const pendingInboxJump = useRef(false);
   const pendingJump = useRef<string | null>(null);
+  const settledJump = useRef<string | null>(null);
   const jumpAnimation = useRef<number | null>(null);
   const jumpTimeout = useRef<number | null>(null);
   const dayKey = snapshot.days.map((day) => day.id).join(",");
@@ -114,28 +134,37 @@ export function usePlannerNavigation({
   useEffect(() => {
     const readView = () => {
       finishNavigation();
-      const value = new URLSearchParams(window.location.search).get("view");
-      setPlannerContent(
-        value === "calendar" || (allowExpenses && value === "expenses") ? value : "itinerary",
-      );
+      setPlannerContent(readPlannerContent(allowExpenses));
     };
     readView();
     window.addEventListener("popstate", readView);
     return () => window.removeEventListener("popstate", readView);
   }, [allowExpenses]);
 
-  useEffect(() => {
-    const firstDay = snapshot.days[0]?.id;
-    if (!cursor.getSnapshot().day && firstDay) {
-      const fragment =
-        typeof window === "undefined" ? "" : decodeURIComponent(window.location.hash.slice(1));
-      const initial = snapshot.days.some((day) => day.id === fragment) ? fragment : firstDay;
-      mapDestinationDay.current = initial;
-      setActiveDay(initial);
-    }
-  }, [cursor, setActiveDay, snapshot.days]);
+  const openTrip = useEffectEvent((first: string) => {
+    if (cursor.getSnapshot().day) return;
+    const id = preferredDay(snapshot) ?? first;
+    mapDestinationDay.current = id;
+    setActiveDay(id);
+    if (id === first) return;
 
-  // A short last day may not reach the top. Keep the clicked tab selected while
+    const content = readPlannerContent(allowExpenses);
+    if (content === "calendar") {
+      setCalendarFocusRequest({ dayId: id, serial: 1 });
+    } else if (content === "itinerary") {
+      // The list may already be mounted, or attachItinerary will finish the jump.
+      pendingJump.current = id;
+      setNavigationDay(id);
+      if (itineraryRef.current) finishDayJump(id);
+    }
+  });
+
+  const firstDay = snapshot.days[0]?.id;
+  useLayoutEffect(() => {
+    if (firstDay) openTrip(firstDay);
+  }, [firstDay]);
+
+  // A short last day may not reach the top. Keep the selected tab active while
   // the browser delivers the scroll events from either kind of jump.
   const settleDayJump = useCallback(
     (id: string) => {
@@ -145,6 +174,7 @@ export function usePlannerNavigation({
       jumpTimeout.current = window.setTimeout(() => {
         if (pendingJump.current === id) {
           pendingJump.current = null;
+          settledJump.current = id;
           setActiveDay(id);
         }
         setNavigationDay((current) => (current === id ? null : current));
@@ -183,7 +213,7 @@ export function usePlannerNavigation({
     [dayKey, plannerContent, settleDayJump],
   );
 
-  const changePlannerContent = (content: "itinerary" | "calendar" | "expenses") => {
+  const changePlannerContent = (content: PlannerContent) => {
     if (view !== "map" && content === plannerContent) {
       setView("map");
       return;
@@ -237,12 +267,23 @@ export function usePlannerNavigation({
     clearJumpAnimation();
     clearJumpTimeout();
     pendingJump.current = null;
+    settledJump.current = null;
   };
   const trackVisibleDay = () => {
     if (plannerContent !== "itinerary" || pendingJump.current) return;
     const panel = itineraryRef.current;
     if (!panel || panel.clientHeight === 0) return;
-    const top = panel.getBoundingClientRect().top + 16;
+    const bounds = panel.getBoundingClientRect();
+    // Fonts and toolbar controls can resize the list after the jump. Keep a
+    // short day's visible heading selected until the user starts scrolling.
+    const settled = settledJump.current;
+    if (settled && settled === cursor.getSnapshot().day) {
+      const section = document.getElementById(`day-${settled}`);
+      const heading = section?.getBoundingClientRect().top;
+      if (heading !== undefined && heading >= bounds.top && heading < bounds.bottom) return;
+      settledJump.current = null;
+    }
+    const top = bounds.top + 16;
     const inbox = inboxRef.current;
     if (inbox && inbox.getBoundingClientRect().top <= top) {
       pendingInboxJump.current = false;
@@ -284,6 +325,7 @@ export function usePlannerNavigation({
     settleDayJump(id);
   };
   const cancelDayJump = () => {
+    settledJump.current = null;
     const id = pendingJump.current;
     if (!id) return;
     clearJumpAnimation();

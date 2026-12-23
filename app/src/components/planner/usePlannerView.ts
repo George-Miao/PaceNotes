@@ -8,7 +8,8 @@ import { usePlannerNavigation } from "./usePlannerNavigation";
 const noExits: EditorPosition[] = [];
 
 export function usePlannerView(
-  snapshot: Pick<TripSnapshot, "days" | "items"> & Partial<Pick<TripSnapshot, "expenses">>,
+  snapshot: Pick<TripSnapshot, "days" | "items" | "timeZone"> &
+    Partial<Pick<TripSnapshot, "expenses">>,
   cancelCreation?: () => void,
 ) {
   const stacked = useMediaQuery("(max-width: 48rem)", {});

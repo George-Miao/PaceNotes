@@ -244,6 +244,70 @@ test("per-day add controls target their day and date navigation follows the view
   }
 });
 
+test.describe("opening a trip", () => {
+  test.use({ timezoneId: "UTC" });
+
+  test("today in the trip time zone selects and reveals a short last day", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2027-04-23T15:30:00Z"));
+    const id = await createEmptyTrip([], "2027-04-24");
+    try {
+      await page.goto(`/trips/${id}`);
+      await joinTripAs(page, "Date editor");
+      const dates = page.locator(".date-tabs [data-day-tab]");
+      await expect(page.locator(".planner-panel")).toHaveAttribute("aria-busy", "false");
+      await expect(dates.last()).toHaveAttribute("aria-current", "date");
+      await expect(dates.last()).toBeInViewport({ ratio: 1 });
+      await expect(page.locator("#day-2027-04-24 .day-heading")).toBeInViewport();
+
+      await dates.first().click();
+      await expect(dates.first()).toHaveAttribute("aria-current", "date");
+      await page.getByRole("button", { name: "Calendar", exact: true }).click();
+      await expect(page.locator('[data-calendar-day-header="2027-04-10"]')).toBeInViewport();
+      await page.getByRole("button", { name: "Itinerary", exact: true }).click();
+      await expect(page.locator("#day-2027-04-10 .day-heading")).toBeInViewport();
+      await expect(dates.first()).toHaveAttribute("aria-current", "date");
+    } finally {
+      await page.goto("/");
+      await db.delete(trips).where(eq(trips.id, id));
+    }
+  });
+
+  test("the calendar reveals today but an itinerary link overrides it", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2027-04-19T15:30:00Z"));
+    const id = await createEmptyTrip([], "2027-04-24");
+    try {
+      await page.goto(`/trips/${id}?view=calendar`);
+      await joinTripAs(page, "Calendar editor");
+      await expect(page.locator('[data-calendar-day-header="2027-04-20"]')).toBeInViewport();
+      await expect(page.locator(".date-tabs [aria-current]")).toContainText("20");
+
+      await page.goto(`/trips/${id}#2027-04-17`);
+      await expect(page.locator("#day-2027-04-17 .day-heading")).toBeInViewport();
+      await expect(page.locator(".date-tabs [aria-current]")).toContainText("17");
+    } finally {
+      await page.goto("/");
+      await db.delete(trips).where(eq(trips.id, id));
+    }
+  });
+
+  test("an invalid day outside the trip falls back to the first date", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2027-04-30T12:00:00Z"));
+    const id = await createEmptyTrip();
+    try {
+      await page.goto(`/trips/${id}#2027-04-30`);
+      await joinTripAs(page, "Date editor");
+      await expect(page.locator(".date-tabs [data-day-tab]").first()).toHaveAttribute(
+        "aria-current",
+        "date",
+      );
+      await expect(page.locator("#day-2027-04-10 .day-heading")).toBeInViewport();
+    } finally {
+      await page.goto("/");
+      await db.delete(trips).where(eq(trips.id, id));
+    }
+  });
+});
+
 test("scrolling between days keeps keyboard focus on the original entry", async ({ page }) => {
   const dates = Array.from({ length: 7 }, (_, day) => `2027-04-${day + 10}`);
   const items = dates.flatMap((day) =>

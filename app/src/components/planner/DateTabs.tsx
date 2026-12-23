@@ -84,7 +84,11 @@ function useDateScroll(count: number) {
       setLater(after);
     };
 
-    const observer = new ResizeObserver(update);
+    // Header actions can finish loading after the active tab has mounted.
+    const observer = new ResizeObserver(() => {
+      revealDate(dates.querySelector("button[aria-current]"));
+      update();
+    });
     observer.observe(dates);
     const inbox = dates.children.item(count);
     if (inbox) observer.observe(inbox);
