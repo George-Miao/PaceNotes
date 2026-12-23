@@ -6,3 +6,5 @@
 !motis/config.yml
 !motis/fetch-inputs.sh
 !motis/*.py
+!motis/snapshots/
+!motis/snapshots/*.zip

@@ -1,5 +1,7 @@
 """Public fixed schedules outside the national catalogs, ordered by region."""
 
+from pathlib import Path
+
 from feed_catalogs import Feed
 
 
@@ -118,6 +120,15 @@ _DIRECT = {
     "sanuki": "https://opendata.pref.kagawa.lg.jp/dataset/693/resource/16118/gtfs_2025v1.zip",
     "fukuoka-ferry": "https://www.city.fukuoka.lg.jp/kowan/kyakusen/shisei/documents/data.zip",
     "saga": "http://opendata.sagabus.info/saga-current.zip",
+}
+
+# Only these public municipal downloads have redistributable copies in the image build.
+SNAPSHOTS = {
+    _DIRECT[name]: Path(__file__).with_name("snapshots") / f"{name}.zip"
+    for name in (
+        "saitama-bus", "saitama-taxi", "kumagaya", "kasukabe", "honjo",
+        "chichibu", "komaki", "obu", "kariya", "tsushima",
+    )
 }
 
 _ODPT = (

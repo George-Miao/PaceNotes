@@ -3,9 +3,12 @@ import unittest
 import zipfile
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
 
 import feed_catalogs as catalogs
-from prepare_feeds import DownloadedFeed, apply_revisions, deduplicate_feeds, write_config
+from prepare_feeds import DownloadedFeed, apply_revisions, deduplicate_feeds, download_feed, write_config
+from regional_feeds import regional_feeds
 from service_dates import service_period
 
 
@@ -178,6 +181,34 @@ class PrepareFeedsTest(unittest.TestCase):
         ]
         feeds = catalogs.bodik_feeds({"result": {"results": datasets}})
         self.assertEqual({feed.url.split("/")[-1] for feed in feeds}, {"oita.zip", "hita.zip", "new.zip"})
+
+    def test_forbidden_municipal_downloads_still_require_valid_service(self):
+        feeds = {feed.feed_id: feed for feed in regional_feeds()}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            for name in (
+                "saitama-bus", "saitama-taxi", "kumagaya", "kasukabe", "honjo",
+                "chichibu", "komaki", "obu", "kariya", "tsushima",
+            ):
+                feed = feeds[name]
+                forbidden = HTTPError(feed.url, 403, "Forbidden", {}, None)
+                with self.subTest(name=name), patch("prepare_feeds.download", side_effect=forbidden):
+                    results, errors = download_feed(feed, output, date(2026, 12, 24), {})
+                    self.assertEqual(errors, [])
+                    expected = {"saitama-bus": 6, "saitama-taxi": 8}.get(name, 1)
+                    self.assertEqual(len(results), expected)
+                    for result in results:
+                        self.assertTrue((output / result.feed.filename).is_file())
+                    expired, errors = download_feed(feed, output, date(2030, 1, 1), {})
+                    self.assertFalse(expired)
+                    self.assertIn("no agency or service in the import window", errors[0])
+
+    def test_removed_municipal_download_does_not_restore_old_service(self):
+        feed = next(f for f in regional_feeds() if f.feed_id == "komaki")
+        with tempfile.TemporaryDirectory() as directory:
+            removed = HTTPError(feed.url, 404, "Not Found", {}, None)
+            with patch("prepare_feeds.download", side_effect=removed), self.assertRaises(HTTPError):
+                download_feed(feed, Path(directory), date(2026, 12, 24), {})
 
     def test_replacement_preserves_base_before_and_after_the_holidays(self):
         with tempfile.TemporaryDirectory() as directory:

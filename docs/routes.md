@@ -92,6 +92,13 @@ The image combines rail geometry and public timetables without a street network.
 - [Tottori Prefecture Open Data Portal](https://odp-pref-tottori.tori-info.co.jp/): feeds for Tottori
 - [MLIT](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html): track geometry for railway routes
 
+### Municipal timetable snapshots
+
+The builder requests live schedules first. If a municipal download returns HTTP 403, it can use an unmodified publisher ZIP saved on 2026-12-23. The same calendar and archive checks apply. The build log identifies each fallback. PaceNotes extracts individual feeds from bundles and converts the schedules into a MOTIS timetable.
+
+- [Saitama City buses and shared taxis](https://opendata.pref.saitama.lg.jp/datasets/1225), [Kumagaya](https://opendata.pref.saitama.lg.jp/resources/3194), [Kasukabe](https://opendata.pref.saitama.lg.jp/resources/6515), [Honjo](https://opendata.pref.saitama.lg.jp/resources/1684) and [Chichibu](https://opendata.pref.saitama.lg.jp/resources/8489): municipal GTFS-JP data via Saitama Prefecture, [Public Data License 1.0](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0).
+- [Komaki City Komakuru](https://www.city.komaki.aichi.jp/admin/soshiki/toshiseisakubu/toshiseibi/2/opendata/17331.html), [Obu City Fureai Bus](https://www.city.obu.aichi.jp/kurashi/sumai/bus/1017133.html), [Kariya City Karimaru](https://www.city.kariya.lg.jp/shisei/opendata/1007323/index.html) and [Tsushima City Fureai Bus](https://www.city.tsushima.lg.jp/kurashi/koutsuudourokasen/koutsuu/fureaibus/bus-opendata.html): municipal GTFS-JP data, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ## MOTIS image updates
 
 The MOTIS timetable rebuilds daily at 03:17 UTC or when you run **Publish MOTIS image** manually in GitHub Actions. PaceNotes releases do not trigger a rebuild.

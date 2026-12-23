@@ -9,12 +9,13 @@ ADD --checksum=sha256:324ca3676cf7b59f0edb0fa2d8b4327957e8241c6782fc4bd812804bee
     https://raw.githubusercontent.com/motis-project/motis/v${MOTIS_VERSION}/LICENSE /tmp/MOTIS.txt
 RUN tar -xjf /tmp/motis.tar.bz2 -C / ./motis && \
     /motis --version
-RUN apk add --no-cache bash ca-certificates coreutils python3 unzip wget
+RUN apk add --no-cache bash ca-certificates coreutils curl python3 unzip wget
 
 WORKDIR /import
 COPY motis/config.yml ./config.yml
 COPY motis/fetch-inputs.sh /usr/local/bin/fetch-motis-inputs
 COPY motis/*.py /usr/local/lib/motis/
+COPY motis/snapshots/*.zip /usr/local/lib/motis/snapshots/
 RUN chmod 0755 /usr/local/bin/fetch-motis-inputs \
       /usr/local/lib/motis/prepare_feeds.py && \
     python3 -m unittest discover -s /usr/local/lib/motis -p 'test_*.py'

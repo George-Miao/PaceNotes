@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -24,7 +25,7 @@ from pathlib import Path
 import feed_catalogs as catalogs
 from gtfs_archives import normalize
 from realtime import trip_updates
-from regional_feeds import regional_feeds
+from regional_feeds import SNAPSHOTS, regional_feeds
 from service_dates import exclude_period, service_period
 
 REQUIRED_GTFS_FILES = frozenset(
@@ -51,8 +52,26 @@ def request_bytes(url: str) -> bytes:
         return response.read()
 
 
-def download(url: str, output: io.BufferedWriter) -> None:
-    with urllib.request.urlopen(request(url), timeout=120) as response:
+def download(url: str, path: Path) -> None:
+    # Aichi redirects back to the same URL with cookies. Yamaguchi rejects
+    # urllib's TLS handshake but accepts curl with normal certificate checks.
+    if url in SNAPSHOTS or url.startswith("https://yamaguchi-opendata.jp/"):
+        result = subprocess.run(
+            [
+                "curl", "-q", "--silent", "--fail", "--location", "--cookie", "",
+                "--proto", "=https", "--max-time", "120", "--user-agent", USER_AGENT,
+                "--output", path, "--write-out", "%{http_code}", "--url", url,
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        if result.returncode == 22:
+            raise urllib.error.HTTPError(url, int(result.stdout), "download failed", {}, None)
+        if result.returncode:
+            raise OSError(f"curl exited with status {result.returncode}")
+        return
+
+    with urllib.request.urlopen(request(url), timeout=120) as response, path.open("wb") as output:
         shutil.copyfileobj(response, output, length=1024 * 1024)
 
 
@@ -90,11 +109,17 @@ def validate_gtfs(path: Path) -> str:
 def fetch_archive(url: str, path: Path) -> None:
     for attempt in range(3):
         try:
-            with path.open("wb") as output:
-                download(url, output)
+            download(url, path)
             return
         except OSError as error:
-            if attempt == 2 or isinstance(error, urllib.error.HTTPError) and error.code < 500:
+            if isinstance(error, urllib.error.HTTPError) and error.code < 500:
+                if error.code != 403 or url not in SNAPSHOTS:
+                    raise
+                snapshot = SNAPSHOTS[url]
+                shutil.copyfile(snapshot, path)
+                print(f"HTTP 403: using municipal snapshot {snapshot.name}", flush=True)
+                return
+            if attempt == 2:
                 raise
             time.sleep(2**attempt)
 
@@ -227,6 +252,7 @@ def deduplicate_feeds(
         ("Transitous", "jp_hiroden"): ("Hiroshima Bus Association", "hiroden"),
         ("Regional", "geiyo-bus"): ("Hiroshima Bus Association", "geiyo"),
         ("Regional", "kumagaya"): ("GTFS Data Repository", "kumagayacity/yuuyuubus"),
+        ("Regional", "kariya"): ("GTFS Data Repository", "kariyacity/communitybus"),
         ("Regional", "gamagori"): ("GTFS Data Repository", "gamagoricity/communitybus"),
         ("Regional", "keifuku"): ("Mobility Database", "odpt-KeifukuBus-keifuku_rosen"),
     }
