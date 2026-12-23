@@ -22,6 +22,8 @@ Up to 11 stops open in one link. For longer days, choose a numbered section. Eac
 
 Google supplies all routes by default. To try MOTIS first for public transport when both places have the Google country code `JP`, set `MOTIS_URL` on the server. If MOTIS is unavailable, finds no route, or returns invalid data, PaceNotes falls back to Google.
 
+MOTIS supplies the timetable and transit paths. The browser asks Google Routes for walking directions to, between and from stops, which can incur additional requests. It reuses walks in memory for the trip. If a walk would miss a departure, PaceNotes tries the next MOTIS itinerary, then Google transit if none fit. If walking directions are unavailable, it keeps the MOTIS estimate and shows a straight line when no walking path is available.
+
 Link-only editors and signed-in editors can use MOTIS. In sign-in mode, anonymous readers see the itinerary without MOTIS routes.
 
 PaceNotes sends up to 500 eligible legs in each batch. Each batch has one shared deadline of 5000 ms. Set `MOTIS_TIMEOUT_MS` to change it (maximum 60000 ms). If a request fails or the deadline expires, PaceNotes keeps the successful legs and uses the fallback only for the missing legs. Keep both settings on the server and do not expose them to the browser.
@@ -56,14 +58,9 @@ If a Japan transit route does not appear or differs from what you expect:
 
 PaceNotes publishes the AMD64 container image `ghcr.io/george-miao/pacenotes-motis`. Each image uses the SHA-256 verified [MOTIS 2.11.4 release binary](https://github.com/motis-project/motis/releases/tag/v2.11.4) to import and serve one Japan timetable snapshot.
 
-The image build pins and checks these source revisions:
+At runtime MOTIS polls matching public GTFS Realtime trip updates every 60 seconds. These are outbound requests to publishers, not user route queries. Most use HTTPS, but Saga publishes over HTTP. Okayama tram and Keifuku label their updates as test data. Coverage depends on the service date, the publisher and the availability of matching trip IDs. Updating the underlying schedules still requires a new image.
 
-- MOTIS 2.11.3 at commit `b228a4519d196d9dd01b5ce80be46e642abc953e`
-- OSR at commit `a7b2ec2728544304ef1d8397b3042abc8d10f7e7`
-
-The OSR patch changes `osr::restriction` from four-bit to five-bit way positions, increases `kMaxWaysPerNode` from 16 to 32, and updates the serialized type hash from `restriction v1.1` to `restriction v1.2` so the Japan OSM import can represent higher-degree route nodes. Data built by an unpatched OSR build is not compatible with the patched restriction type.
-
-During the build, PaceNotes verifies the Geofabrik MD5 file, checks each GTFS ZIP and its required GTFS files, removes exact duplicate archives, and records:
+During the build, PaceNotes checks each GTFS ZIP and its required GTFS files, removes exact duplicate archives, and records:
 
 - `/data/input-sha256.txt`: SHA-256 hashes of accepted inputs
 - `/data/input-sources.tsv`: accepted source URLs, imported archive hashes, agency identifiers and trip update URLs
@@ -81,9 +78,8 @@ docker buildx build --load \
 
 ## Data sources
 
-The image combines one Japan OpenStreetMap extract, rail geometry, and seven GTFS catalogs (see [Japan public transit feed research](japan-transit-feeds.md) for feed counts and test results):
+The image combines rail geometry and public timetables without a street network. See the [prefecture survey](japan-transit-by-prefecture.md) for individual publishers, coverage gaps and dated route checks. Catalogs overlap. A public download does not necessarily permit redistribution or passenger guidance. Check the publisher's terms before deploying.
 
-- [Geofabrik Japan](https://download.geofabrik.de/asia/japan.html): the OpenStreetMap extract
 - [Transitous](https://api.transitous.org/gtfs/): an index of Japan GTFS archives
 - [Transitland Atlas](https://github.com/transitland/transitland-atlas/blob/main/feeds/tshimada291.github.com.dmfr.json): the OTTOP feed list
 - [GTFS Data Repository](https://api.gtfs-data.jp/v2/feeds): current schedules and announced upcoming revisions

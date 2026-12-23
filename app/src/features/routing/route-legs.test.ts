@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as planner from "~/features/google/planner.functions";
 import * as google from "~/features/google/route-adapter";
-import { type MapStop, motisRouteBatchSchema } from "./model";
+import { type MapStop, type MotisLeg, motisRouteBatchSchema } from "./model";
 import {
   cachedRouteLeg,
   type RouteCache,
@@ -37,6 +37,163 @@ describe("MOTIS leg batches", () => {
     vi.restoreAllMocks();
   });
 
+  const departureTime = "2099-01-01T00:00:00Z";
+  const point = (offset: number) => ({ lat: 35 + offset / 100, lng: 139, altitude: 0 });
+  function segment(mode: string, from: number, start: number, end: number): MotisLeg {
+    return {
+      mode,
+      startMillis: Date.parse(departureTime) + start * 60_000,
+      endMillis: Date.parse(departureTime) + end * 60_000,
+      path: [point(from), point(from + 1)],
+      geometryQuality: mode === "WALK" ? "approximate" : "detailed",
+      distanceMeters: mode === "WALK" ? 300 : 2000,
+    };
+  }
+
+  function rail(id: string) {
+    return { id, state: "ready" as const, itineraries: [[segment("RAIL", 0, 0, 1)]] };
+  }
+
+  it("refines walks in parallel, reuses them across departures and checks access and transfer slack", async () => {
+    const itinerary = (first: number, second: number) => [
+      segment("WALK", 0, first - 5, first),
+      segment("RAIL", 1, first, 20),
+      segment("WALK", 2, 20, 25),
+      segment("BUS", 3, second, second + 10),
+      segment("WALK", 4, second + 10, second + 13),
+    ];
+    vi.spyOn(routes, "readMotisRoutes").mockResolvedValue({
+      routes: [
+        {
+          id: "trip",
+          state: "ready",
+          itineraries: [itinerary(5, 30), itinerary(9, 27), itinerary(9, 30)],
+        },
+      ],
+    });
+    const gate = Promise.withResolvers<void>();
+    const walk = vi.spyOn(google, "computeGoogleWalk").mockImplementation(async (a, b) => {
+      await gate.promise;
+      return {
+        path: [
+          { ...a, altitude: 0 },
+          { ...a, lng: 139.01, altitude: 0 },
+          { ...b, altitude: 0 },
+        ],
+        geometryQuality: "detailed",
+        distanceMeters: 600,
+        durationMillis: (a.lat === 35 ? 6 : a.lat === 35.02 ? 8 : 4) * 60_000,
+      };
+    });
+    const cache: RouteCache = new Map();
+    const request = (time: string) =>
+      readRouteLegs(
+        [{ id: "trip", planId: "day", from: { ...from, departureTime: time }, to }],
+        "en",
+        true,
+        cache,
+        new AbortController().signal,
+      );
+    const pending = request(departureTime);
+    await vi.waitFor(() => expect(walk).toHaveBeenCalledTimes(3));
+    gate.resolve();
+    const [result] = await pending;
+    expect(result).toMatchObject({
+      state: "ready",
+      durationMinutes: 41,
+      distanceMeters: 5800,
+      geometryQuality: "detailed",
+    });
+    expect(result?.path).toEqual([
+      point(0),
+      { ...point(0), lng: 139.01 },
+      point(1),
+      point(2),
+      { ...point(2), lng: 139.01 },
+      point(3),
+      point(4),
+      { ...point(4), lng: 139.01 },
+      point(5),
+    ]);
+    expect(await request("2099-01-01T00:03:00Z")).toMatchObject([{ durationMinutes: 41 }]);
+    expect(walk).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps a failed walk without discarding successful directions or inventing a total distance", async () => {
+    const ride = { ...segment("BUS", 1, 5, 20), distanceMeters: null };
+    vi.spyOn(routes, "readMotisRoutes").mockResolvedValue({
+      routes: [
+        {
+          id: "trip",
+          state: "ready",
+          itineraries: [[segment("WALK", 0, 0, 5), ride, segment("WALK", 2, 20, 25)]],
+        },
+      ],
+    });
+    const turn = { ...point(2), lng: 139.01 };
+    vi.spyOn(google, "computeGoogleWalk")
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce({
+        durationMillis: 420_000,
+        distanceMeters: 800,
+        path: [point(2), turn, point(3)],
+        geometryQuality: "detailed",
+      });
+    expect(
+      await readRouteLegs(
+        [{ id: "trip", planId: "day", from: { ...from, departureTime }, to }],
+        "en",
+        true,
+        new Map(),
+        new AbortController().signal,
+      ),
+    ).toMatchObject([
+      {
+        state: "ready",
+        durationMinutes: 27,
+        distanceMeters: null,
+        geometryQuality: "approximate",
+        path: [point(0), point(1), point(2), turn, point(3)],
+      },
+    ]);
+  });
+
+  it("falls back to Google transit if even the last departure is unreachable", async () => {
+    vi.spyOn(routes, "readMotisRoutes").mockResolvedValue({
+      routes: [
+        {
+          id: "trip",
+          state: "ready",
+          itineraries: [[segment("WALK", 0, 0, 5), segment("BUS", 1, 5, 20)]],
+        },
+      ],
+    });
+    vi.spyOn(google, "computeGoogleWalk").mockResolvedValue({
+      durationMillis: 301_000,
+      distanceMeters: 500,
+      path: [point(0), point(1)],
+      geometryQuality: "detailed",
+    });
+    vi.spyOn(planner, "readPlannerRoutes").mockResolvedValue([
+      {
+        durationMillis: 1_800_000,
+        distanceMeters: 3200,
+        path: [point(0), point(2)],
+        geometryQuality: "detailed",
+      },
+    ]);
+    expect(
+      await readRouteLegs(
+        [{ id: "trip", planId: "day", from: { ...from, departureTime }, to }],
+        "en",
+        true,
+        new Map(),
+        new AbortController().signal,
+        "trip",
+      ),
+    ).toMatchObject([{ state: "ready", durationMinutes: 30, distanceMeters: 3200 }]);
+  });
+
   it("keeps shared work alive when one view closes, without leaking MOTIS results to public viewers", async () => {
     const cache: RouteCache = new Map();
     const gate = Promise.withResolvers<void>();
@@ -47,12 +204,7 @@ describe("MOTIS leg batches", () => {
         await gate.promise;
         if (signal?.aborted) throw new Error("Cancelled");
         return {
-          routes: motisRouteBatchSchema.parse(data).routes.map(({ id }) => ({
-            ...detail,
-            id,
-            state: "ready" as const,
-            durationMillis: 60_000,
-          })),
+          routes: motisRouteBatchSchema.parse(data).routes.map(({ id }) => rail(id)),
         };
       });
     const compute = vi.fn(async () => [{ ...detail, durationMillis: 180_000 }]);
@@ -103,7 +255,7 @@ describe("MOTIS leg batches", () => {
   it("tries MOTIS first, then the shared cache, and sends only misses to the browser", async () => {
     const route = { geometryQuality: "approximate" as const, path: [], distanceMeters: null };
     vi.spyOn(routes, "readMotisRoutes").mockResolvedValue({
-      routes: [{ ...route, id: "rail", state: "ready", durationMillis: 60_000 }],
+      routes: [rail("rail")],
     });
     const shared = vi
       .spyOn(planner, "readPlannerRoutes")
@@ -240,14 +392,7 @@ describe("MOTIS leg batches", () => {
         const batch = motisRouteBatchSchema.parse(data);
         if (batch.routes.some(({ id }) => id === failedLeg)) throw new Error("Request failed");
         return {
-          routes: batch.routes.map(({ id }) => ({
-            id,
-            state: "ready" as const,
-            durationMillis: 60_000,
-            distanceMeters: null,
-            geometryQuality: "approximate" as const,
-            path: [],
-          })),
+          routes: batch.routes.map(({ id }) => rail(id)),
         };
       });
 

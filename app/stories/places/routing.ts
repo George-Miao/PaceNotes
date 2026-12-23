@@ -40,10 +40,16 @@ export async function readMotisRoutes({
   data: MotisRouteBatch;
 }): Promise<MotisRouteBatchResult> {
   return {
-    routes: data.routes.map(({ id, from, to }) => ({
-      id,
-      state: "ready",
-      ...route(from, to, "TRANSIT"),
-    })),
+    routes: data.routes.map(({ id, from, to, departureTime }) => {
+      const { durationMillis, ...ride } = route(from, to, "TRANSIT");
+      const startMillis = departureTime ? Date.parse(departureTime) : Date.now();
+      return {
+        id,
+        state: "ready",
+        itineraries: [
+          [{ ...ride, mode: "RAIL", startMillis, endMillis: startMillis + durationMillis }],
+        ],
+      };
+    }),
   };
 }

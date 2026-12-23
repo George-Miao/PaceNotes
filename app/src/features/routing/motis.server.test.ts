@@ -62,13 +62,21 @@ describe("MOTIS route adapter", () => {
         {
           id: "tokyo",
           state: "ready",
-          durationMillis: 900_000,
-          distanceMeters: 12_300,
-          geometryQuality: "detailed",
-          path: [
-            { lat: 35, lng: 135, altitude: 0 },
-            { lat: 35.05, lng: 135.05, altitude: 0 },
-            { lat: 35.1, lng: 135.1, altitude: 0 },
+          itineraries: [
+            [
+              {
+                mode: "RAIL",
+                startMillis: Date.parse("2027-04-10T00:00:00Z"),
+                endMillis: Date.parse("2027-04-10T00:15:00Z"),
+                distanceMeters: 12_300,
+                geometryQuality: "detailed",
+                path: [
+                  { lat: 35, lng: 135, altitude: 0 },
+                  { lat: 35.05, lng: 135.05, altitude: 0 },
+                  { lat: 35.1, lng: 135.1, altitude: 0 },
+                ],
+              },
+            ],
           ],
         },
       ],
@@ -76,6 +84,7 @@ describe("MOTIS route adapter", () => {
     const requestUrl = new URL(String(fetch.mock.calls[0]?.[0]));
     expect(requestUrl.pathname).toBe("/api/v6/plan");
     expect(requestUrl.searchParams.get("transitModes")).toBe("TRANSIT");
+    expect(requestUrl.searchParams.get("numItineraries")).toBe("3");
     expect(requestUrl.searchParams.get("radius")).toBe("1000");
     expect(requestUrl.searchParams.get("time")).toBe(batch.routes[0]?.departureTime);
   });
@@ -121,7 +130,7 @@ describe("MOTIS route adapter", () => {
     expect(fetch.mock.calls.length).toBeLessThan(routes.length);
   });
 
-  it("does not report a partial distance when a transit leg has no distance", async () => {
+  it("retains walk endpoints without street data and keeps missing ride distances unknown", async () => {
     process.env.MOTIS_URL = "http://motis.test:8080";
     vi.stubGlobal(
       "fetch",
@@ -137,11 +146,9 @@ describe("MOTIS route adapter", () => {
                   endTime: "2027-04-10T00:05:00Z",
                   duration: 300,
                   distance: 500,
-                  legGeometry: {
-                    points: "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
-                    precision: 5,
-                    length: 3,
-                  },
+                  from: { lat: 35.68, lon: 139.76 },
+                  to: { lat: 35.685, lon: 139.76 },
+                  legGeometry: { points: "", precision: 6, length: 0 },
                 },
                 {
                   mode: "RAIL",
@@ -163,8 +170,17 @@ describe("MOTIS route adapter", () => {
 
     const route = (await computeMotisRoutes(batch)).routes[0];
     if (route?.state !== "ready") throw new Error("Expected a ready MOTIS route");
-    expect(route.distanceMeters).toBeNull();
-    expect(route.geometryQuality).toBe("approximate");
+    expect(route.itineraries[0]).toMatchObject([
+      {
+        mode: "WALK",
+        geometryQuality: "approximate",
+        path: [
+          { lat: 35.68, lng: 139.76 },
+          { lat: 35.685, lng: 139.76 },
+        ],
+      },
+      { mode: "RAIL", distanceMeters: null, geometryQuality: "approximate" },
+    ]);
   });
 
   it("falls back when MOTIS returns invalid geometry metadata", async () => {

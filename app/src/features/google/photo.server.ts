@@ -3,10 +3,11 @@ import { sql } from "../../db/client";
 import { authConfig } from "../auth/config.server";
 import { getSession } from "../auth/session.server";
 import { isCover } from "../media/jpeg.server";
-import { googleQueue, reserveGoogleRequest } from "./budget.server";
+import { reserveGoogleRequest } from "./budget.server";
 import { googleCache } from "./cache.server";
 import { googleServerKey } from "./key.server";
 import { photoName } from "./planner-model";
+import { googleQueue } from "./queue";
 import { seal, unseal } from "./sealed.server";
 
 const day = 86_400_000;

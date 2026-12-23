@@ -49,7 +49,7 @@ All external interfaces stay disabled unless `PACENOTES_EXTERNAL_ENABLED=true`. 
 ## Providers, routing, and time zones
 
 - **Google Maps Platform (`app/src/features/google/`):** Supplies place search, transient place fields, maps, and default route legs. PaceNotes persists only Google Place IDs (and, for a chosen place photo, its index in the photo list); names, addresses, coordinates, reviews, photos, and route data remain transient.
-- **Public transport in Japan (`app/src/features/routing/`):** PaceNotes tries MOTIS when `MOTIS_URL` is set and both places have the country code `JP`. MOTIS receives the coordinates of each place, not its country code. The request also specifies transit mode, the stop search radius, and a departure time if one is available. PaceNotes uses Google if MOTIS is off or returns no usable route.
+- **Public transport in Japan (`app/src/features/routing/`):** PaceNotes tries MOTIS when `MOTIS_URL` is set and both places have the country code `JP`. MOTIS receives the coordinates of each place, not its country code. The request also specifies transit mode, the stop search radius, and a departure time if one is available. The browser uses Google walking directions to check connections against MOTIS departures. Google supplies the entire route if MOTIS is off or no itinerary works.
 - **Time zone rules (`app/src/features/trip/model.ts`):** Saved item times are evaluated in the trip's IANA time zone. Missing daylight-saving times (spring-forward gaps) are rejected, and duplicated times (fall-back overlaps) require an explicit earlier or later disambiguation.
 
 ## Client delivery and bundle boundaries

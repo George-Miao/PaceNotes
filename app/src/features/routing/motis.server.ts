@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type {
+  MotisLeg,
   MotisRouteBatch,
   MotisRouteBatchResult,
   MotisRouteResult,
@@ -21,23 +22,28 @@ const encodedPolylineSchema = z.object({
   length: z.number().int().min(0).max(maximumPolylinePoints),
 });
 
+const endpointSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180),
+});
+
+const legSchema = z.object({
+  mode: z.string().min(1).max(100),
+  from: endpointSchema.optional(),
+  to: endpointSchema.optional(),
+  startTime: z.string().datetime({ offset: true }),
+  endTime: z.string().datetime({ offset: true }),
+  duration: z.number().int().nonnegative(),
+  distance: z.number().nonnegative().optional(),
+  legGeometry: encodedPolylineSchema,
+});
+
 const planResponseSchema = z.object({
   itineraries: z
     .array(
       z.object({
         duration: z.number().int().nonnegative(),
-        legs: z
-          .array(
-            z.object({
-              mode: z.string().min(1).max(100),
-              startTime: z.string().datetime({ offset: true }),
-              endTime: z.string().datetime({ offset: true }),
-              duration: z.number().int().nonnegative(),
-              distance: z.number().nonnegative().optional(),
-              legGeometry: encodedPolylineSchema,
-            }),
-          )
-          .max(128),
+        legs: z.array(legSchema).max(128),
       }),
     )
     .max(16),
@@ -123,6 +129,7 @@ async function computeMotisRoute(
   url.searchParams.set("fromPlace", coordinates(request.from));
   url.searchParams.set("toPlace", coordinates(request.to));
   url.searchParams.set("transitModes", "TRANSIT");
+  url.searchParams.set("numItineraries", "3");
   url.searchParams.set("radius", String(transitStopRadiusMeters));
   if (request.departureTime) url.searchParams.set("time", request.departureTime);
 
@@ -134,29 +141,40 @@ async function computeMotisRoute(
     await response.body?.cancel();
     throw new Error("MOTIS request failed");
   }
-  const itinerary = planResponseSchema.parse(await readBoundedJson(response)).itineraries[0];
-  if (!itinerary) return { id: request.id, state: "fallback" };
-
-  let distanceMeters = 0;
-  let hasCompleteDistance = itinerary.legs.length > 0;
-  const path: RoutePathPoint[] = [];
-  for (const leg of itinerary.legs) {
-    if (leg.distance === undefined) {
-      hasCompleteDistance = false;
-    } else {
-      distanceMeters += leg.distance;
-    }
-    const legPath = decodePolyline(leg.legGeometry.points, leg.legGeometry.precision);
-    if (legPath.length !== leg.legGeometry.length) throw new Error("Invalid MOTIS geometry length");
-    appendPath(path, legPath);
+  const plan = planResponseSchema.parse(await readBoundedJson(response));
+  const itineraries: MotisLeg[][] = [];
+  for (const { legs } of plan.itineraries) {
+    if (!legs.some((leg) => leg.mode !== "WALK")) continue;
+    itineraries.push(legs.map(motisLeg));
+    if (itineraries.length === 3) break;
   }
+  return itineraries.length
+    ? { id: request.id, state: "ready", itineraries }
+    : { id: request.id, state: "fallback" };
+}
 
+function motisLeg(leg: z.infer<typeof legSchema>): MotisLeg {
+  const startMillis = Date.parse(leg.startTime);
+  const endMillis = Date.parse(leg.endTime);
+  if (endMillis < startMillis) throw new Error("Invalid MOTIS leg times");
+  const { points, precision, length } = leg.legGeometry;
+  const path = decodePolyline(points, precision);
+  if (path.length !== length) throw new Error("Invalid MOTIS geometry length");
+  const geometryQuality = routeGeometryQuality(path);
+  // Timetable-only MOTIS returns an empty polyline for radius-based walks.
+  if (path.length < 2 && leg.from && leg.to) {
+    path.length = 0;
+    path.push(
+      { lat: leg.from.lat, lng: leg.from.lon, altitude: 0 },
+      { lat: leg.to.lat, lng: leg.to.lon, altitude: 0 },
+    );
+  }
   return {
-    id: request.id,
-    state: "ready",
-    durationMillis: itinerary.duration * 1_000,
-    distanceMeters: hasCompleteDistance ? distanceMeters : null,
-    geometryQuality: routeGeometryQuality(path),
+    mode: leg.mode,
+    startMillis,
+    endMillis,
+    distanceMeters: leg.distance ?? null,
+    geometryQuality,
     path,
   };
 }
@@ -167,17 +185,6 @@ function fallbackBatch(batch: MotisRouteBatch): MotisRouteBatchResult {
 
 function coordinates(point: { latitude: number; longitude: number }): string {
   return `${point.latitude},${point.longitude}`;
-}
-
-function appendPath(target: RoutePathPoint[], source: RoutePathPoint[]): void {
-  const first = source[0];
-  const previous = target.at(-1);
-  const start =
-    first && previous && first.lat === previous.lat && first.lng === previous.lng ? 1 : 0;
-  for (let index = start; index < source.length; index += 1) {
-    const point = source[index];
-    if (point) target.push(point);
-  }
 }
 
 function routeGeometryQuality(path: RoutePathPoint[]): RouteGeometryQuality {

@@ -1,8 +1,9 @@
 import { z } from "zod";
 import type { TripLanguage } from "../trip/model";
-import { googleQueue, reserveGoogleRequest } from "./budget.server";
+import { reserveGoogleRequest } from "./budget.server";
 import { googleCache } from "./cache.server";
 import { type PlannerPlace, photoName } from "./planner-model";
+import { googleQueue } from "./queue";
 
 const placeIdPattern = /^[A-Za-z0-9_-]{1,255}$/;
 const fieldMask = [

@@ -82,15 +82,17 @@ export const motisRouteBatchSchema = z.object({
 
 export type MotisRouteBatch = z.infer<typeof motisRouteBatchSchema>;
 
+export type MotisLeg = {
+  mode: string;
+  startMillis: number;
+  endMillis: number;
+  distanceMeters: number | null;
+  geometryQuality: RouteGeometryQuality;
+  path: RoutePathPoint[];
+};
+
 export type MotisRouteResult =
-  | {
-      id: string;
-      state: "ready";
-      durationMillis: number;
-      distanceMeters: number | null;
-      geometryQuality: RouteGeometryQuality;
-      path: RoutePathPoint[];
-    }
+  | { id: string; state: "ready"; itineraries: MotisLeg[][] }
   | { id: string; state: "fallback" };
 
 export type MotisRouteBatchResult = { routes: MotisRouteResult[] };

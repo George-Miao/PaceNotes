@@ -11,6 +11,7 @@ import {
   type RouteLegPlan,
   type RoutePoint,
 } from "./model";
+import { selectMotisRoute } from "./motis-itinerary";
 import { readMotisRoutes } from "./routes.functions";
 
 export type { MapStop, MapTransport, RouteLeg, RouteLegPlan } from "./model";
@@ -158,7 +159,7 @@ export async function readRouteLegs(
   };
   signal.addEventListener("abort", release, { once: true });
   if (work.length)
-    void calculateRoutes(work, language, allowMotis, batch.controller.signal, tripId);
+    void calculateRoutes(work, language, allowMotis, cache, batch.controller.signal, tripId);
   try {
     return await Promise.all(legs);
   } finally {
@@ -179,20 +180,39 @@ async function calculateRoutes(
   work: PendingRoute[],
   language: TripLanguage,
   allowMotis: boolean,
+  cache: RouteCache,
   signal: AbortSignal,
   tripId: string | undefined,
 ) {
+  const now = Date.now();
   const motis = allowMotis
     ? await readMotisLegs(
         work.map(({ pair }) => pair),
         signal,
       )
     : undefined;
-  let fallback: PendingRoute[] = [];
-  for (const request of work) {
-    const result = motis?.get(request.pair.id);
-    if (result?.state === "ready") request.finish(result);
-    else fallback.push(request);
+  let fallback = work;
+  if (motis?.size) {
+    const resolved = await Promise.all(
+      work.map(({ pair }) => {
+        const result = motis.get(pair.id);
+        if (result?.state !== "ready") return null;
+        const departure = routeDepartureTime("TRANSIT", pair.from.departureTime, now);
+        return selectMotisRoute(
+          result.itineraries,
+          departure?.getTime() ?? now,
+          language,
+          cache,
+          signal,
+        );
+      }),
+    );
+    fallback = [];
+    for (const [index, request] of work.entries()) {
+      const route = resolved[index];
+      if (route) request.finish(route);
+      else fallback.push(request);
+    }
   }
   if (tripId && fallback.length && !signal.aborted) {
     const missing: PendingRoute[] = [];

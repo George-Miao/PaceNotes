@@ -1,9 +1,10 @@
 import { z } from "zod";
 import type { ComputedRoute } from "../routing/model";
 import type { TripLanguage } from "../trip/model";
-import { googleQueue, reserveGoogleRequest } from "./budget.server";
+import { reserveGoogleRequest } from "./budget.server";
 import { googleCache } from "./cache.server";
 import type { PlannerLeg } from "./planner-model";
+import { googleQueue } from "./queue";
 
 type Result = ComputedRoute | null;
 type Pending = { leg: PlannerLeg; finish: (route: Result) => void };

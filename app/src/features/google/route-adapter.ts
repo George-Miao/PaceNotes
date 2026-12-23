@@ -22,6 +22,24 @@ function routeData(route: google.maps.routes.Route | google.maps.routes.RouteLeg
   };
 }
 
+export async function computeGoogleWalk(
+  from: google.maps.LatLngLiteral,
+  to: google.maps.LatLngLiteral,
+  language: TripLanguage,
+): Promise<ComputedRoute | null> {
+  const { Route } = await loadRoutesLibrary(language);
+  const response = await Route.computeRoutes({
+    origin: { lat: from.lat, lng: from.lng },
+    destination: { lat: to.lat, lng: to.lng },
+    travelMode: "WALKING",
+    language: languageTag(language),
+    fields: ["path", "durationMillis", "distanceMeters"],
+  });
+  const walk = response.routes?.[0];
+  if (!walk?.durationMillis || !walk.path || walk.path.length < 2) return null;
+  return routeData(walk);
+}
+
 export async function createGoogleRouteAdapter(
   language: TripLanguage,
 ): Promise<GoogleRouteAdapter> {
