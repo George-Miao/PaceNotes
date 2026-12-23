@@ -95,6 +95,6 @@ The image combines one Japan OpenStreetMap extract, rail geometry, and seven GTF
 
 ## MOTIS image updates
 
-The MOTIS timetable rebuilds every Monday at 03:17 UTC or when you run **Publish MOTIS image** manually in GitHub Actions. PaceNotes releases do not trigger a rebuild.
+The MOTIS timetable rebuilds daily at 03:17 UTC or when you run **Publish MOTIS image** manually in GitHub Actions. PaceNotes releases do not trigger a rebuild.
 
 Each successful build publishes a UTC date tag (`YYYYMMDD`) and updates `latest`. Previous date tags remain available. If a build fails, `latest` still points to the last good image.

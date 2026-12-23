@@ -6,5 +6,3 @@
 !motis/config.yml
 !motis/fetch-inputs.sh
 !motis/*.py
-!motis/patch/
-!motis/patch/osr-32-way-nodes.patch

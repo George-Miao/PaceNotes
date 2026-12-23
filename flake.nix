@@ -137,85 +137,42 @@
               };
             };
           };
-          motisBuild = pkgs.writeShellApplication {
-            name = "build-patched-motis";
-            runtimeInputs = with pkgs; [
-              bzip2
-              cacert
-              cmake
-              coreutils
-              curl
-              gcc13
-              git
-              ninja
-              nodejs_24
-              openssh
-              pnpm
-              pkg-config
-              python3
-              unzip
-            ];
-            text = ''
-              cache_root="''${XDG_CACHE_HOME:-$HOME/.cache}/pacenotes/motis-v2.11.3"
-              source_dir="$cache_root/source"
-              build_dir="$cache_root/build"
-              patch_file="''${MOTIS_PATCH:-$PWD/motis/patch/osr-32-way-nodes.patch}"
-              motis_revision="b228a4519d196d9dd01b5ce80be46e642abc953e"
-              osr_revision="a7b2ec2728544304ef1d8397b3042abc8d10f7e7"
-
-              mkdir -p "$cache_root"
-              if [[ ! -d "$source_dir/.git" ]]; then
-                git clone --branch v2.11.3 --depth 1 \
-                  https://github.com/motis-project/motis.git "$source_dir"
-              fi
-
-              if [[ "$(git -C "$source_dir" rev-parse HEAD)" != "$motis_revision" ]]; then
-                echo "MOTIS source is not at the required revision: $motis_revision" >&2
-                exit 1
-              fi
-
-              CC=gcc CXX=g++ cmake --compile-no-warning-as-error \
-                -S "$source_dir" -B "$build_dir" -GNinja -DCMAKE_BUILD_TYPE=Release
-
-              osr_dir="$source_dir/deps/osr"
-              if [[ "$(git -C "$osr_dir" rev-parse HEAD)" != "$osr_revision" ]]; then
-                echo "OSR source is not at the required revision: $osr_revision" >&2
-                exit 1
-              fi
-
-              if git -C "$osr_dir" apply --check "$patch_file"; then
-                git -C "$osr_dir" apply "$patch_file"
-              elif ! git -C "$osr_dir" apply --reverse --check "$patch_file"; then
-                echo "OSR patch does not apply cleanly" >&2
-                exit 1
-              fi
-
-              CC=gcc CXX=g++ cmake --compile-no-warning-as-error \
-                -S "$source_dir" -B "$build_dir" -GNinja -DCMAKE_BUILD_TYPE=Release
-              cmake --build "$build_dir" --target motis osr-test --parallel 16
-              pnpm --dir "$source_dir/ui" install --frozen-lockfile
-              pnpm --dir "$source_dir/ui" run update-api
-              pnpm --dir "$source_dir/ui" build
-              echo "$build_dir/motis"
+          motis = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
+            pname = "motis";
+            version = "2.11.4";
+            src =
+              let
+                releases = {
+                  x86_64-linux = {
+                    platform = "linux-amd64";
+                    sha256 = "b521bb29c961a3b994ff4dac663778ba64fee7b4cfaf3f2b20ff1d5e1d15e0dc";
+                  };
+                  aarch64-linux = {
+                    platform = "linux-arm64";
+                    sha256 = "76f41df5bb4db14ccd163dad0a23dd85bebbb9f21a9736834e9b3d4201080f3b";
+                  };
+                  aarch64-darwin = {
+                    platform = "macos-arm64";
+                    sha256 = "02753c7e6487beaede33b7ea1b37e6349cb5387de8be8c35be7137d55c7da9d7";
+                  };
+                };
+                inherit (releases.${system}) platform sha256;
+              in
+              pkgs.fetchurl {
+                url = "https://github.com/motis-project/motis/releases/download/v${finalAttrs.version}/motis-${platform}.tar.bz2";
+                inherit sha256;
+              };
+            sourceRoot = ".";
+            installPhase = ''
+              mkdir -p "$out/bin"
+              cp -R motis ui tiles-profiles "$out/bin/"
             '';
-          };
-          motisRun = pkgs.writeShellApplication {
-            name = "motis";
-            runtimeInputs = [ pkgs.coreutils ];
-            text = ''
-              binary="''${XDG_CACHE_HOME:-$HOME/.cache}/pacenotes/motis-v2.11.3/build/motis"
-              if [[ ! -x "$binary" ]]; then
-                echo "Run nix run .#motis-build first" >&2
-                exit 1
-              fi
-              exec "$binary" "$@"
-            '';
-          };
+            meta.mainProgram = "motis";
+          });
         in
         {
           apps = {
-            motis-build = flake-utils.lib.mkApp { drv = motisBuild; };
-            motis = flake-utils.lib.mkApp { drv = motisRun; };
+            motis = flake-utils.lib.mkApp { drv = motis; };
           };
           devShells.default = devshell.legacyPackages.${system}.mkShell {
             devshell.name = "pacenotes";
@@ -249,8 +206,7 @@
           };
           packages = {
             default = app;
-            motis-build = motisBuild;
-            motis = motisRun;
+            inherit motis;
           }
           // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { docker = dockerImage; };
           checks.default = app;
