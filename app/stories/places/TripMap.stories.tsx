@@ -7,7 +7,7 @@ export default {
   argTypes: {
     scenario: {
       control: "select",
-      options: ["Populated", "Details", "Arrival", "Empty", "Error"],
+      options: ["Populated", "Grouped", "Details", "Arrival", "Empty", "Error"],
     },
   },
   render: ({ scenario }) => (
@@ -18,3 +18,4 @@ export default {
 } satisfies Meta<{ scenario: string }>;
 
 export const Example = { name: "Trip map" };
+export const Grouped = { args: { scenario: "Grouped" } };

@@ -5,6 +5,7 @@ import type { GooglePlaceView } from "~/features/google/google";
 import type { MapStop, MapTransport, RouteLeg } from "~/features/routing/route-legs";
 import { useTripText } from "~/features/trip/language";
 import { type DrawerEditor, type MapEditActions, MapPlaceDetails } from "./MapPlaceDetails";
+import type { createMapCamera } from "./map-camera";
 import {
   AlternativeLines,
   type MapComparison,
@@ -17,9 +18,20 @@ import { useMapRuntime } from "./useMapRuntime";
 
 export type MapRuntime = {
   map: google.maps.Map;
+  camera: ReturnType<typeof createMapCamera>;
   AdvancedMarkerElement: typeof google.maps.marker.AdvancedMarkerElement;
   Polyline: typeof google.maps.Polyline;
 };
+
+function* routePoints(legs: RouteLeg[]) {
+  for (const leg of legs) {
+    if (leg.path.length) yield* leg.path;
+    else {
+      yield leg.from;
+      yield leg.to;
+    }
+  }
+}
 
 export function TripMap({
   tripId,
@@ -88,22 +100,14 @@ export function TripMap({
         .join(";"),
     [transportPositions],
   );
-  const focusStops = useEffectEvent((map: google.maps.Map) => {
+  const focusStops = useEffectEvent(({ camera }: MapRuntime) => {
     if (selectedId && (editingPlace || transports.some((transport) => transport.id === selectedId)))
       return;
-    const positions = [...fitStops, ...transportPositions];
-    const first = positions[0];
-    if (!first) return;
-    if (positions.length === 1) {
-      map.panTo({ lat: first.latitude, lng: first.longitude });
-      return;
-    }
-    const bounds = new google.maps.LatLngBounds();
-    for (const stop of positions) bounds.extend({ lat: stop.latitude, lng: stop.longitude });
-    map.fitBounds(bounds, 56);
+    camera.fit([...fitStops, ...transportPositions]);
   });
 
   const [details, setDetails] = useState<HTMLDivElement | null>(null);
+  useEffect(() => runtime?.camera.observe(details), [runtime, details]);
   const layer = useGohanLayer(comparing ? null : runtime, stops, details);
   useMapMarkers({
     runtime,
@@ -120,101 +124,68 @@ export function TripMap({
   useEffect(() => {
     if (!runtime || (!positionsKey && !transportKey) || (!comparing && camera.current.fitted))
       return;
-    focusStops(runtime.map);
+    focusStops(runtime);
     camera.current.fitted = true;
     camera.current.focused = true;
   }, [runtime, positionsKey, transportKey, comparing, camera]);
 
   useEffect(() => {
     if (!runtime || !destination || camera.current.focused) return;
-    runtime.map.setCenter({ lat: destination.latitude, lng: destination.longitude });
+    runtime.camera.fit([destination]);
     camera.current.focused = true;
   }, [runtime, destination, camera]);
 
+  const place =
+    editingPlace ?? (selectedPlaceId && stops.find((s) => s.placeId === selectedPlaceId));
+  const transport = selectedId && !place ? transports.find((item) => item.id === selectedId) : null;
+  const first = place || transport?.from || transport?.to;
+  const second = transport?.from ? transport.to : null;
+  const lat = first?.latitude;
+  const lng = first?.longitude;
+  const endLat = second?.latitude;
+  const endLng = second?.longitude;
+  const waitingForDrawer = stacked && !details;
   useEffect(() => {
-    if (!runtime || !selectedId || (stacked && !details)) return;
-    const transport = transports.find((item) => item.id === selectedId);
-    const points = editingPlace
-      ? [editingPlace]
-      : [transport?.from, transport?.to].filter((place): place is GooglePlaceView =>
-          Boolean(place),
-        );
-    const first = points[0];
-    if (!first) return;
-    const bounds = new google.maps.LatLngBounds();
-    for (const point of points) bounds.extend({ lat: point.latitude, lng: point.longitude });
-    if (stacked && details) {
-      const padding = { top: 52, right: 32, bottom: details.offsetHeight + 12, left: 32 };
-      if (points.length === 1) runtime.map.panToBounds(bounds, padding);
-      else runtime.map.fitBounds(bounds, padding);
-    } else if (points.length === 1) {
-      runtime.map.panTo({ lat: first.latitude, lng: first.longitude });
-    } else {
-      runtime.map.fitBounds(bounds, 56);
-    }
+    if (!runtime || (!selectedId && !selectedPlaceId) || waitingForDrawer) return;
+    if (lat === undefined || lng === undefined) return;
+    const points = [{ lat, lng }];
+    if (endLat !== undefined && endLng !== undefined) points.push({ lat: endLat, lng: endLng });
+    runtime.camera.fit(points);
     camera.current.focused = true;
-  }, [runtime, selectedId, editingPlace, transports, camera, stacked, details]);
+  }, [runtime, selectedId, selectedPlaceId, waitingForDrawer, lat, lng, endLat, endLng, camera]);
 
   useMapLines(runtime, routes);
 
   useEffect(() => {
     if (!runtime || !dayFocus || camera.current.dayFocus === dayFocus) return;
     const legs = routes.get(dayFocus.dayId) ?? [];
-    const positions =
-      legs.length > 0
-        ? legs.flatMap((leg) =>
-            leg.path.length > 0
-              ? leg.path.map((point) => ({
-                  latitude: point.lat,
-                  longitude: point.lng,
-                }))
-              : [leg.from, leg.to],
-          )
-        : (dayRouteStops.get(dayFocus.dayId) ?? []);
-    const first = positions[0];
-    if (!first) return;
+    const stops = dayRouteStops.get(dayFocus.dayId);
+    if (legs.length) runtime.camera.fit(routePoints(legs));
+    else if (stops?.length) runtime.camera.fit(stops);
+    else return;
     camera.current.dayFocus = dayFocus;
-    if (positions.length === 1) {
-      runtime.map.panTo({ lat: first.latitude, lng: first.longitude });
-    } else {
-      const bounds = new google.maps.LatLngBounds();
-      for (const point of positions) {
-        bounds.extend({ lat: point.latitude, lng: point.longitude });
-      }
-      runtime.map.fitBounds(bounds, 56);
-    }
     camera.current.focused = true;
   }, [runtime, routes, dayRouteStops, dayFocus, camera]);
 
   useTransportLines(runtime, transports, setError);
 
   const restaurantUrl = layer?.gohan.selected?.url;
-  const focusRestaurant = useEffectEvent((map: google.maps.Map) => {
-    if (!layer?.gohan.selected) return;
-    const restaurant = layer.gohan.selected;
-    const host = hostRef.current;
-    const panel = details;
-    if (layer.pins && host && panel) {
-      // A merged pin is at the itinerary stop, not necessarily at Gohan's coordinates.
+  const focusRestaurant = useEffectEvent(({ camera }: MapRuntime) => {
+    const restaurant = layer?.gohan.selected;
+    if (!restaurant) return;
+    // Merged pins use the itinerary stop, not necessarily Gohan's coordinates.
+    if (layer.pins) {
       for (const [stop, badge] of layer.pins.badges) {
         if (badge.url !== restaurant.url) continue;
-        const bounds = new google.maps.LatLngBounds();
-        bounds.extend({ lat: stop.latitude, lng: stop.longitude });
-        map.panToBounds(bounds, {
-          top: 56,
-          right: 40,
-          bottom: (stacked ? panel.offsetHeight : host.clientHeight - panel.offsetTop) + 16,
-          left: 40,
-        });
+        camera.fit([stop]);
         return;
       }
     }
-    // Standalone pins and search results may have no corresponding trip stop.
-    map.panTo({ lat: restaurant.lat, lng: restaurant.lng });
+    camera.fit([restaurant]);
   });
   useEffect(() => {
     if (!runtime || !restaurantUrl || !details) return;
-    focusRestaurant(runtime.map);
+    focusRestaurant(runtime);
     camera.current.focused = true;
     camera.current.fitted = true;
   }, [runtime, restaurantUrl, camera, details]);

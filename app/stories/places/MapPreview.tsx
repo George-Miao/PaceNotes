@@ -22,6 +22,11 @@ const stops: MapStop[] = [garden, soba, bridge, inn].map((place, index) => ({
   latitude: place.latitude,
   longitude: place.longitude,
 }));
+const grouped = stops.map((stop) =>
+  stop.placeId === bridge.placeId
+    ? { ...stop, latitude: soba.latitude + 0.00025, longitude: soba.longitude }
+    : stop,
+);
 const legs: RouteLeg[] = [];
 for (const [index, to] of stops.entries()) {
   const from = stops[index - 1];
@@ -79,9 +84,9 @@ export function MapPreview({ scenario }: { scenario: string }) {
         <TripMap
           tripId={null}
           destination={kyoto}
-          stops={empty ? noStops : stops}
+          stops={empty ? noStops : scenario === "Grouped" ? grouped : stops}
           transports={scenario === "Arrival" ? transports : noTransport}
-          routes={empty ? noRoutes : routes}
+          routes={empty || scenario === "Grouped" ? noRoutes : routes}
           dayRouteStops={dayStops}
           dayFocus={null}
           selectedId={null}

@@ -6,6 +6,7 @@ import { documents, trips } from "../src/db/schema";
 import { addTripItem, readTripDocument } from "../src/features/collaboration/document";
 import { itemForCreate } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
+import { cameraView, mockGoogle } from "./support/google";
 import { joinTripAs } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
@@ -21,15 +22,6 @@ test("route updates do not replay an old day map focus", async ({ page }, testIn
     place: { placeId: "museum-anchor" },
   });
   const id = await createEmptyTrip([first, second]);
-  const fitBoundsCalls = () =>
-    page.evaluate(
-      () =>
-        (
-          globalThis as typeof globalThis & {
-            __pacenotesMapFitBoundsCalls?: number;
-          }
-        ).__pacenotesMapFitBoundsCalls ?? 0,
-    );
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Map focus regression");
@@ -46,9 +38,7 @@ test("route updates do not replay an old day map focus", async ({ page }, testIn
       )
       .toBeGreaterThan(0);
     await page.locator(".day-map-focus").nth(1).click();
-    await expect.poll(fitBoundsCalls).toBeGreaterThan(0);
-    await page.waitForTimeout(700);
-    const callsAfterFocus = await fitBoundsCalls();
+    await expect.poll(async () => (await cameraView(page))?.lng).toBeCloseTo(139.5);
 
     await page.getByRole("button", { name: "Map location: Cafe", exact: true }).click();
     const details = page.getByRole("dialog", { name: "Place details", exact: true });
@@ -64,9 +54,66 @@ test("route updates do not replay an old day map focus", async ({ page }, testIn
     }
     await page.waitForTimeout(700);
 
-    expect(await fitBoundsCalls()).toBe(callsAfterFocus);
+    expect((await cameraView(page))?.lng).toBeCloseTo(139);
   } finally {
     if (!page.isClosed()) await page.goto("/");
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
+
+test("grouped stops zoom continuously into the unobscured map", async ({ context }) => {
+  const day = "2027-04-10";
+  const id = await createEmptyTrip(
+    ["cafe-anchor", "cafe", "museum"].map((placeId) =>
+      itemForCreate("place", day, { title: placeId, place: { placeId } }),
+    ),
+  );
+  const page = await context.newPage();
+  try {
+    await mockGoogle(page, true);
+    await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Cluster viewer");
+    const stack = page.locator(".map-marker-stack");
+    await expect(stack).toHaveCount(1);
+    await expect.poll(async () => (await cameraView(page))?.visibleLat).toBeCloseTo(35.502, 2);
+    const initial = await cameraView(page);
+    if (!initial) throw new Error("Missing initial camera");
+    expect(initial.north).toBeGreaterThan(36.001);
+    expect(initial.south).toBeLessThan(35);
+    await stack.click();
+    await expect.poll(async () => (await cameraView(page))?.visibleLat).toBeCloseTo(35.0005, 6);
+    const expanded = await cameraView(page);
+    if (!expanded) throw new Error("Missing expanded camera");
+    expect(expanded.north).toBeGreaterThan(35.001);
+    expect(expanded.south).toBeLessThan(35);
+    expect(expanded.zoom).toBeGreaterThan(initial.zoom + 2);
+    const moving = expanded.frames.slice(initial.frames.length);
+    expect(moving.some(({ zoom }) => zoom > initial.zoom + 1 && zoom < expanded.zoom - 1)).toBe(
+      true,
+    );
+    expect(moving.some(({ center }) => center.lng > 139.05 && center.lng < 139.45)).toBe(true);
+    await expect(stack).toHaveCount(0);
+
+    const handle = page.locator(".mobile-sheet-handle");
+    if (await handle.isVisible()) {
+      const box = await handle.boundingBox();
+      if (!box) throw new Error("Missing sheet handle");
+      await page.mouse.move(150, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(150, box.y - 60);
+      await page.mouse.up();
+      await expect
+        .poll(async () => (await cameraView(page))?.zoom ?? 0)
+        .toBeLessThan(expanded.zoom);
+      await expect.poll(async () => (await cameraView(page))?.visibleLat).toBeCloseTo(35.0005, 6);
+    }
+    await page.locator(".day-map-focus").first().click();
+    await expect.poll(async () => (await cameraView(page))?.visibleLat).toBeCloseTo(35.502, 2);
+    const route = await cameraView(page);
+    expect(route?.north).toBeGreaterThan(36.001);
+    expect(route?.south).toBeLessThan(35);
+  } finally {
+    await page.close();
     await db.delete(trips).where(eq(trips.id, id));
   }
 });
@@ -146,44 +193,25 @@ test("day changes and reload keep the current map viewport", async ({ page }, te
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/trips/${id}?view=calendar#${firstDay}`);
     await joinTripAs(page, "Map viewport editor");
-    const fitBoundsCalls = () =>
-      page.evaluate(
-        () =>
-          (
-            globalThis as typeof globalThis & {
-              __pacenotesMapFitBoundsCalls?: number;
-            }
-          ).__pacenotesMapFitBoundsCalls ?? 0,
-      );
-    await expect.poll(fitBoundsCalls).toBeGreaterThan(0);
-    await page.waitForTimeout(500);
-    const initialFitBoundsCalls = await fitBoundsCalls();
+    await expect.poll(async () => (await cameraView(page))?.lng).toBeCloseTo(139.5);
+    const initial = await cameraView(page);
 
     await page.locator(".date-tabs [data-day-tab]").nth(1).click();
     await page.waitForTimeout(100);
-    expect(await fitBoundsCalls()).toBe(initialFitBoundsCalls);
+    expect(await cameraView(page)).toEqual(initial);
 
     const block = page
       .getByRole("region", { name: "Trip calendar" })
       .locator('[data-calendar-item-id="viewport-first"]')
       .first();
-    const panCalls = () =>
-      page.evaluate(
-        () =>
-          (
-            globalThis as typeof globalThis & {
-              __pacenotesMapPanCalls?: number;
-            }
-          ).__pacenotesMapPanCalls ?? 0,
-      );
     await block.click();
-    await expect.poll(panCalls).toBeGreaterThan(0);
+    await expect.poll(async () => (await cameraView(page))?.lng).toBeCloseTo(140);
     await page
       .locator(".item-editor")
       .getByRole("button", { name: "Close editor", exact: true })
       .click();
     await block.click({ button: "right" });
-    expect(await fitBoundsCalls()).toBe(initialFitBoundsCalls);
+    expect((await cameraView(page))?.lng).toBeCloseTo(140);
     await page
       .getByRole("menu", { name: "Calendar actions for Viewport first" })
       .getByRole("menuitem", { name: "Next day", exact: true })
@@ -200,7 +228,7 @@ test("day changes and reload keep the current map viewport", async ({ page }, te
       })
       .toBe(secondDay);
     await page.waitForTimeout(500);
-    expect(await fitBoundsCalls()).toBe(initialFitBoundsCalls);
+    expect((await cameraView(page))?.lng).toBeCloseTo(140);
     await page.evaluate(() => {
       const map = (
         globalThis as typeof globalThis & {
@@ -244,7 +272,7 @@ test("day changes and reload keep the current map viewport", async ({ page }, te
         }),
       )
       .toEqual({ latitude: 44.123, longitude: -71.456, zoom: 9 });
-    expect(await fitBoundsCalls()).toBe(0);
+    expect((await cameraView(page))?.frames).toHaveLength(0);
   } finally {
     await page.goto("/");
     await db.delete(trips).where(eq(trips.id, id));
@@ -275,18 +303,6 @@ test("each day can focus its route on the map", async ({ page }, testInfo) => {
       startTime: "10:00",
     }),
   ]);
-  const fittedLongitudes = () =>
-    page
-      .evaluate(() => [
-        ...new Set(
-          (
-            globalThis as typeof globalThis & {
-              __pacenotesMapFitBoundsPoints?: { lat: number; lng: number }[];
-            }
-          ).__pacenotesMapFitBoundsPoints?.map((point) => point.lng) ?? [],
-        ),
-      ])
-      .then((values) => values.sort((left, right) => left - right));
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Day route map editor");
@@ -299,9 +315,9 @@ test("each day can focus its route on the map", async ({ page }, testInfo) => {
 
     await page.getByRole("button", { name: "Map", exact: true }).click();
     await focusButtons.nth(0).click();
-    await expect.poll(fittedLongitudes).toEqual([139]);
+    await expect.poll(async () => (await cameraView(page))?.lng).toBeCloseTo(139);
     await focusButtons.nth(1).click();
-    await expect.poll(fittedLongitudes).toEqual([139, 140]);
+    await expect.poll(async () => (await cameraView(page))?.lng).toBeCloseTo(139.5);
   } finally {
     await page.goto("/");
     await db.delete(trips).where(eq(trips.id, id));

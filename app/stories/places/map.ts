@@ -1,3 +1,4 @@
+import { latitudeAt, worldY } from "~/components/places/map-camera";
 import { kyoto } from "./fixtures";
 import streets from "./kyoto.svg";
 
@@ -18,13 +19,17 @@ export class LatLngBounds {
     return this;
   }
 
+  toJSON() {
+    const { north, south, east, west } = this;
+    return { north, south, east, west };
+  }
+
   contains({ lat, lng }: Point) {
     return lat >= this.south && lat <= this.north && lng >= this.west && lng <= this.east;
   }
 }
 
-// A local equirectangular projection for the illustrated Kyoto itinerary. Overlay
-// DOM, buttons, event handlers, grouping and selection come from the production map.
+// The illustrated map shares the production camera's world coordinates.
 export class OfflineMap extends EventTarget {
   private center: Point;
   private scale: number;
@@ -35,7 +40,7 @@ export class OfflineMap extends EventTarget {
     if (canvas.closest("[data-map-unavailable]")) throw new Error("Map unavailable");
     this.canvas = canvas;
     this.center = center;
-    this.scale = 16_000 * 2 ** (zoom - 12);
+    this.scale = 256 * 2 ** zoom;
     Object.assign(canvas.style, {
       position: "relative",
       overflow: "hidden",
@@ -90,72 +95,46 @@ export class OfflineMap extends EventTarget {
   }
 
   getZoom() {
-    return 12 + Math.log2(this.scale / 16_000);
+    return Math.log2(this.scale / 256);
   }
 
   getBounds() {
-    const width = this.canvas.clientWidth / this.scale / 2;
+    const width = (180 * this.canvas.clientWidth) / this.scale;
     const height = this.canvas.clientHeight / this.scale / 2;
     const { lat, lng } = this.center;
     return new LatLngBounds()
-      .extend({ lat: lat + height, lng: lng + width })
-      .extend({ lat: lat - height, lng: lng - width });
+      .extend({ lat: latitudeAt(worldY(lat) - height), lng: lng + width })
+      .extend({ lat: latitudeAt(worldY(lat) + height), lng: lng - width });
   }
 
   project({ lat, lng }: Point) {
     return {
-      x: this.canvas.clientWidth / 2 + (lng - this.center.lng) * this.scale,
-      y: this.canvas.clientHeight / 2 + (this.center.lat - lat) * this.scale,
+      x: this.canvas.clientWidth / 2 + ((lng - this.center.lng) * this.scale) / 360,
+      y: this.canvas.clientHeight / 2 + (worldY(lat) - worldY(this.center.lat)) * this.scale,
     };
   }
 
-  setCenter(point: Point) {
-    this.center = point;
+  moveCamera({ center, zoom }: { center: Point; zoom: number }) {
+    this.center = center;
+    this.scale = 256 * 2 ** zoom;
     this.refresh();
   }
 
-  panTo = this.setCenter;
-
   private pan(x: number, y: number) {
-    this.setCenter({
-      lat: this.center.lat + y / this.scale,
-      lng: this.center.lng - x / this.scale,
-    });
+    this.center = {
+      lat: latitudeAt(worldY(this.center.lat) + y / this.scale),
+      lng: this.center.lng - (360 * x) / this.scale,
+    };
+    this.refresh();
   }
 
   private zoom(delta: number) {
-    this.scale = Math.max(4000, Math.min(96_000, this.scale * 2 ** delta));
+    this.scale = 256 * 2 ** Math.max(0, Math.min(21, this.getZoom() + delta));
     this.refresh();
   }
 
-  fitBounds(bounds: LatLngBounds, padding: number | google.maps.Padding = 48) {
-    const { north, south, east, west } = bounds;
-    const {
-      top = 0,
-      bottom = 0,
-      left = 0,
-      right = 0,
-    } = typeof padding === "number"
-      ? { top: padding, bottom: padding, left: padding, right: padding }
-      : padding;
-    if (east !== west || north !== south) {
-      this.scale = Math.max(
-        1,
-        Math.min(
-          96_000,
-          (this.canvas.clientWidth - left - right) / (east - west),
-          (this.canvas.clientHeight - top - bottom) / (north - south),
-        ),
-      );
-    }
-    this.center = { lat: (north + south) / 2, lng: (east + west) / 2 };
-    this.pan((left - right) / 2, (top - bottom) / 2);
-  }
-
-  panToBounds = this.fitBounds;
-
   refresh() {
-    const size = 2400 * (this.scale / 16_000);
+    const size = 2400 * (this.scale / (360 * 16_000));
     const { x, y } = this.project(origin);
     this.canvas.style.backgroundSize = `${size}px`;
     this.canvas.style.backgroundPosition = `${x - size / 2}px ${y - size / 2}px`;

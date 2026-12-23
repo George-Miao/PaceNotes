@@ -6,6 +6,7 @@ import { RouteCacheContext } from "~/features/routing/context";
 import type { RouteCache } from "~/features/routing/route-legs";
 import { useTripLanguage } from "~/features/trip/language";
 import type { TripLanguage } from "~/features/trip/model";
+import { createMapCamera } from "./map-camera";
 import type { MapRuntime } from "./TripMap";
 
 type Camera = {
@@ -78,6 +79,7 @@ export function useMapRuntime(
           host.append(canvas);
           const map = new GoogleMap(canvas, {
             zoom: saved?.zoom ?? 12,
+            isFractionalZoomEnabled: true,
             ...(saved ? { center: { lat: saved.latitude, lng: saved.longitude } } : {}),
             mapId,
             mapTypeId: "terrain",
@@ -89,17 +91,18 @@ export function useMapRuntime(
           });
           view = {
             canvas,
-            runtime: { map, AdvancedMarkerElement, Polyline },
+            runtime: { map, camera: createMapCamera(map), AdvancedMarkerElement, Polyline },
             camera: { focused: saved !== null, fitted: saved !== null, dayFocus: null },
             language,
           };
         }
-        const { map } = view.runtime;
+        const { map, camera: motion } = view.runtime;
         click = map.addListener(
           "click",
           (event: google.maps.MapMouseEvent | google.maps.IconMouseEvent) => {
             if ("placeId" in event && event.placeId) {
               event.stop();
+              if (event.latLng) motion.fit([event.latLng.toJSON()]);
               selectPlace(event.placeId);
             } else {
               selectPlace(null);
@@ -108,6 +111,7 @@ export function useMapRuntime(
         );
         if (tripId) {
           idle = map.addListener("idle", () => {
+            if (motion.moving) return;
             const center = map.getCenter();
             const zoom = map.getZoom();
             if (!center || zoom === undefined) return;
@@ -133,6 +137,7 @@ export function useMapRuntime(
       observer.disconnect();
       click?.remove();
       idle?.remove();
+      view?.runtime.camera.stop();
       host.replaceChildren();
       if (view) maps[slot] = view;
     };

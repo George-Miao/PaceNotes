@@ -120,7 +120,12 @@ export function useMapMarkers({
             return marker;
           },
         };
-        clusterer = new MarkerClusterer({ map, markers, renderer });
+        clusterer = new MarkerClusterer({
+          map,
+          markers,
+          renderer,
+          onClusterClick: (_, cluster) => runtime.camera.expand(cluster),
+        });
       }
     } catch {
       setError("mapUnavailable");

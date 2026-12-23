@@ -29,7 +29,7 @@ export function useRestaurantMarkers(
 
   // Keep restaurant clusters separate: they must never swallow a numbered route stop.
   useEffect(() => {
-    const { map, AdvancedMarkerElement } = runtime;
+    const { map, camera, AdvancedMarkerElement } = runtime;
     const renderer: Renderer = {
       render: (cluster) => {
         const { count, position } = cluster;
@@ -41,13 +41,17 @@ export function useRestaurantMarkers(
         button.append(restaurantIcon(null), String(count));
         button.addEventListener("click", (event) => {
           event.stopPropagation();
-          const bounds = cluster.bounds;
-          if (bounds) map.fitBounds(bounds);
+          camera.expand(cluster);
         });
         return new AdvancedMarkerElement({ position, title, content: button, zIndex: 2 });
       },
     };
-    const clusterer = new MarkerClusterer({ map, renderer, algorithmOptions: { maxZoom: 15 } });
+    const clusterer = new MarkerClusterer({
+      map,
+      renderer,
+      algorithmOptions: { maxZoom: 15 },
+      onClusterClick: (_, cluster) => camera.expand(cluster),
+    });
     const visible = new Map<Restaurant, VisiblePin>();
     overlay.current = { clusterer, visible };
     return () => {

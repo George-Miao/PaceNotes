@@ -115,8 +115,9 @@ export async function mockGoogle(page: Page, cluster = false) {
         lines: new Set<MockPolyline>(),
       });
       listeners = new Map<string, Set<(event?: MockMapEvent) => void>>();
-      center: MockCenter;
+      center: MockCenter | undefined;
       zoom: number;
+      frames: { center: MockCenter; zoom: number }[] = [];
       constructor(
         readonly host: HTMLElement,
         options: { center?: MockCenter; zoom?: number } = {},
@@ -125,7 +126,7 @@ export async function mockGoogle(page: Page, cluster = false) {
           __pacenotesMap?: MockMap;
           __pacenotesMapConstructions?: number;
         };
-        this.center = options.center ?? { lat: 0, lng: 0 };
+        this.center = options.center;
         this.zoom = options.zoom ?? 12;
         scope.__pacenotesMap = this;
         scope.__pacenotesMapConstructions = (scope.__pacenotesMapConstructions ?? 0) + 1;
@@ -157,30 +158,18 @@ export async function mockGoogle(page: Page, cluster = false) {
       emit(name: string, event?: MockMapEvent) {
         for (const listener of this.listeners.get(name) ?? []) listener(event);
       }
-      fitBounds(bounds: { points: MockCenter[] }): void {
-        const scope = globalThis as typeof globalThis & {
-          __pacenotesMapFitBoundsCalls?: number;
-          __pacenotesMapFitBoundsPoints?: MockCenter[];
-        };
-        scope.__pacenotesMapFitBoundsCalls = (scope.__pacenotesMapFitBoundsCalls ?? 0) + 1;
-        scope.__pacenotesMapFitBoundsPoints = bounds.points.map((point) => ({ ...point }));
-      }
-      panToBounds(bounds: MockLatLngBounds): void {
-        const [point] = bounds.points;
-        if (point) this.panTo(point);
-      }
-      panTo(center: MockCenter): void {
-        this.center = center;
-        const scope = globalThis as typeof globalThis & {
-          __pacenotesMapPanCalls?: number;
-        };
-        scope.__pacenotesMapPanCalls = (scope.__pacenotesMapPanCalls ?? 0) + 1;
+      moveCamera(camera: { center: MockCenter; zoom: number }) {
+        this.frames.push(camera);
+        this.center = camera.center;
+        this.zoom = camera.zoom;
+        this.emit("idle");
       }
       setCenter(center: MockCenter): void {
         this.center = center;
       }
       getCenter() {
-        return { lat: () => this.center.lat, lng: () => this.center.lng };
+        const center = this.center;
+        return center && { lat: () => center.lat, lng: () => center.lng };
       }
       getDiv() {
         return this.host;
@@ -286,9 +275,22 @@ export async function mockGoogle(page: Page, cluster = false) {
       }
     }
     class MockLatLngBounds {
-      points: MockCenter[] = [];
-      extend(point: MockCenter): void {
-        this.points.push(point);
+      north = -90;
+      south = 90;
+      east = -180;
+      west = 180;
+      extend(point: MockCenter | MockLatLng) {
+        const lat = point instanceof MockLatLng ? point.lat() : point.lat;
+        const lng = point instanceof MockLatLng ? point.lng() : point.lng;
+        this.north = Math.max(this.north, lat);
+        this.south = Math.min(this.south, lat);
+        this.east = Math.max(this.east, lng);
+        this.west = Math.min(this.west, lng);
+        return this;
+      }
+      toJSON() {
+        const { north, south, east, west } = this;
+        return { north, south, east, west };
       }
     }
     class MockAdvancedMarkerElement {
@@ -321,8 +323,10 @@ export async function mockGoogle(page: Page, cluster = false) {
         if (value instanceof MockMap) value.canvas.append(this.content);
         else this.content.remove();
       }
-      addListener() {
-        return { remove(): void {} };
+      addListener(name: string, listener: EventListener) {
+        const event = name === "gmp-click" ? "click" : name;
+        this.content.addEventListener(event, listener);
+        return { remove: () => this.content.removeEventListener(event, listener) };
       }
     }
     class MockOverlayView {
@@ -589,4 +593,43 @@ export async function mockGoogle(page: Page, cluster = false) {
       },
     } as unknown as typeof google;
   }, cluster);
+}
+
+export function cameraView(page: Page) {
+  return page.evaluate(() => {
+    const map = (
+      globalThis as typeof globalThis & {
+        __pacenotesMap?: {
+          center?: { lat: number; lng: number };
+          zoom: number;
+          frames: { center: { lat: number; lng: number }; zoom: number }[];
+          host: HTMLElement;
+        };
+      }
+    ).__pacenotesMap;
+    if (!map?.center) return null;
+    const rect = map.host.getBoundingClientRect();
+    let bottom = rect.bottom;
+    for (const panel of document.querySelectorAll('.planner-panel, [role="dialog"]')) {
+      const box = panel.getBoundingClientRect();
+      if (
+        box.right > rect.left &&
+        box.top > rect.top &&
+        getComputedStyle(panel).visibility === "visible"
+      )
+        bottom = Math.min(bottom, box.top);
+    }
+    const scale = (256 * 2 ** map.zoom) / (2 * Math.PI);
+    const centerY = Math.asinh(Math.tan((map.center.lat * Math.PI) / 180));
+    const latitude = (y: number) =>
+      (Math.atan(Math.sinh(centerY + (rect.top + rect.height / 2 - y) / scale)) * 180) / Math.PI;
+    return {
+      lng: map.center.lng,
+      visibleLat: latitude((rect.top + bottom) / 2),
+      north: latitude(rect.top + 36),
+      south: latitude(bottom - 12),
+      zoom: map.zoom,
+      frames: map.frames,
+    };
+  });
 }

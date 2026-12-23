@@ -10,6 +10,7 @@ type Cluster = {
 type Options = {
   map: OfflineMap;
   markers?: AdvancedMarkerElement[];
+  onClusterClick: (event: MouseEvent, cluster: Cluster) => void;
   renderer: { render: (cluster: Cluster, stats: null, map: OfflineMap) => AdvancedMarkerElement };
 };
 
@@ -18,14 +19,16 @@ type Options = {
 export class MarkerClusterer {
   private map: OfflineMap;
   private renderer: Options["renderer"];
+  private onClusterClick: Options["onClusterClick"];
   private markers: Set<AdvancedMarkerElement>;
   private clusters: AdvancedMarkerElement[] = [];
   private resize: ResizeObserver;
   private frame = 0;
   private zoom: number;
 
-  constructor({ map, markers, renderer }: Options) {
+  constructor({ map, markers, renderer, onClusterClick }: Options) {
     this.map = map;
+    this.onClusterClick = onClusterClick;
     this.renderer = renderer;
     this.markers = new Set(markers);
     this.zoom = map.getZoom();
@@ -107,13 +110,10 @@ export class MarkerClusterer {
         marker.map = null;
         bounds.extend(marker.position);
       }
-      const cluster = this.renderer.render(
-        { markers, bounds, count: markers.length, position: first.position },
-        null,
-        this.map,
-      );
+      const group = { markers, bounds, count: markers.length, position: first.position };
+      const cluster = this.renderer.render(group, null, this.map);
       cluster.map = this.map;
-      cluster.node.onclick = () => this.map.fitBounds(bounds);
+      cluster.node.onclick = (event) => this.onClusterClick(event, group);
       this.clusters.push(cluster);
     }
   }

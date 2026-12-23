@@ -9,7 +9,7 @@ import { itemForCreate } from "../src/features/trip/model";
 import { en } from "../src/features/trip/translations/en";
 import { test } from "./support/fixtures";
 import { startGohan } from "./support/gohan";
-import { mockGoogle } from "./support/google";
+import { cameraView, mockGoogle } from "./support/google";
 import { listenLocal, startTestIssuer } from "./support/identity-provider";
 import { addDayItem, clickPlannerAction, joinTripAs } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
@@ -241,21 +241,16 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     await expect(page.getByRole("button", { name: /^Stop 1: Breakfast$/ })).toBeVisible();
     await query.clear();
     await page.keyboard.press("Escape");
-    const mapCenter = () =>
-      page.evaluate(() => {
-        const scope = globalThis as typeof globalThis & {
-          __pacenotesMap: { center: { lat: number; lng: number } };
-        };
-        return scope.__pacenotesMap.center;
-      });
     // Gohan lists the cafe far from its numbered Google pin.
     await page.getByRole("button", { name: /^Stop 1: Breakfast .*港の喫茶店/ }).click();
     await expect(details.getByRole("heading", { name: "港の喫茶店" })).toBeVisible();
-    await expect.poll(mapCenter).toEqual({ lat: 35.001, lng: 139 });
+    await expect.poll(async () => (await cameraView(page))?.lng).toBeCloseTo(139, 5);
+    await expect.poll(async () => (await cameraView(page))?.visibleLat).toBeCloseTo(35.001, 5);
     await details.getByRole("button", { name: en.closePlaceDetails }).click();
 
     await page.getByRole("button", { name: /Gohan: 煮干し/ }).click();
-    await expect.poll(mapCenter).toEqual({ lat: 40.819, lng: 140.747 });
+    await expect.poll(async () => (await cameraView(page))?.lng).toBeCloseTo(140.747, 5);
+    await expect.poll(async () => (await cameraView(page))?.visibleLat).toBeCloseTo(40.819, 5);
     await expect(details.getByRole("button", { name: en.gohanFindBranch })).toBeVisible();
     await expect(details.getByText("4.2", { exact: true })).toBeVisible();
     await expect(details.getByText("(0)", { exact: true })).toHaveCount(1);
@@ -408,7 +403,7 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     const cafeBadge = stacks.locator('[data-verdict="must"]');
     await expect(cafeBadge).toBeVisible();
     const cafeStack = stacks.filter({ has: visitor.locator('[data-verdict="must"]') });
-    await expect(cafeStack.locator(".map-marker-stack-pin")).toHaveCount(2);
+    await expect(cafeStack.locator(".map-marker-stack-more")).toHaveCount(0);
     const bounds = await cafeStack.boundingBox();
     const badge = await cafeBadge.boundingBox();
     if (!bounds || !badge) throw new Error("Missing restaurant stack geometry");
