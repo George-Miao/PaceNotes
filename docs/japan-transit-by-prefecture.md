@@ -20,7 +20,7 @@ Research date: 2026-12-23. Scope: rail, fixed-route and demand buses, trams, air
 
 ## What PaceNotes selects
 
-Replaying [the selectors](../motis/feed_catalogs.py) on the survey date produced **1,274 distinct candidate URLs**. The [December 14 build](https://github.com/George-Miao/PaceNotes/actions/runs/49369908229) prepared 1,234 archives and skipped three. Those figures describe different stages and dates. The difference is not 40 new feeds.
+Replaying [the selectors](https://github.com/George-Miao/PaceNotes/blob/1338e13/motis/feed_catalogs.py) on the survey date produced **1,274 distinct candidate URLs**. The [December 14 build](https://github.com/George-Miao/PaceNotes/actions/runs/49369908229) prepared 1,234 archives and skipped three. Those figures describe different stages and dates. The difference is not 40 new feeds.
 
 | Source | Candidates | How to interpret them |
 | --- | ---: | --- |
@@ -82,7 +82,7 @@ All 19 queries returned transit, including three ferries. Queries used `/api/v6/
 
 ### Realtime checks
 
-[The current configuration](../motis/config.yml) loads static schedules. In the national repository, 50 of the 556 candidates advertised live URLs: 48 with trip updates and positions, including 23 with alerts, plus two with positions only. This misses live data distributed on other sites. Positions alone do not provide stop-by-stop predictions.
+[The surveyed configuration](https://github.com/George-Miao/PaceNotes/blob/1338e13/motis/config.yml) loads static schedules. In the national repository, 50 of the 556 candidates advertised live URLs: 48 with trip updates and positions, including 23 with alerts, plus two with positions only. This misses live data distributed on other sites. Positions alone do not provide stop-by-stop predictions.
 
 One [GTFS-RT](https://gtfs.org/documentation/realtime/reference/) trip-update response per source, decoded with MOTIS `pb2json` and joined to the corresponding static ZIP. Header times are JST on December 23. The last column counts update entities whose trip ID also had service that day, not distinct vehicles or measured accuracy.
 
@@ -98,8 +98,8 @@ Start with Sanko: its static data already matches a selected source. Saga's 98 e
 
 ### Avoid stale or duplicate service
 
-1. **Select by travel date.** Of 556 repository candidates, 14 latest editions started after the survey and 346 latest end dates fell on or before March 31, 2027. [Uchinada](https://api.gtfs-data.jp/v2/organizations/uchinadatown/feeds/communitybus) illustrates why this matters: the default ZIP matched `rid=current` through December 31, while `next_1` covers 2027. The [365-day configuration](../motis/config.yml) cannot extend source calendars.
-2. **Compare service, not just ZIP bytes.** The [importer](../motis/prepare_feeds.py) detects equal archive hashes. Akan and Nagasaki Prefectural Bus each had byte-identical mirrors. Hiroden and Kumagaya each had different ZIP bytes but equal multisets of first departure, last arrival and ordered stop IDs on December 24. This is a duplicate warning, not proof of equality for other days, fares or intermediate times. Compare multiple dates and operator IDs before choosing one copy.
+1. **Select by travel date.** Of 556 repository candidates, 14 latest editions started after the survey and 346 latest end dates fell on or before March 31, 2027. [Uchinada](https://api.gtfs-data.jp/v2/organizations/uchinadatown/feeds/communitybus) illustrates why this matters: the default ZIP matched `rid=current` through December 31, while `next_1` covers 2027. The [365-day configuration](../app/src/features/routing/timetable/prepare.ts) cannot extend source calendars.
+2. **Compare service, not just ZIP bytes.** The [importer](../app/src/features/routing/timetable/selection.ts) detects equal archive hashes. Akan and Nagasaki Prefectural Bus each had byte-identical mirrors. Hiroden and Kumagaya each had different ZIP bytes but equal multisets of first departure, last arrival and ordered stop IDs on December 24. This is a duplicate warning, not proof of equality for other days, fares or intermediate times. Compare multiple dates and operator IDs before choosing one copy.
 3. **Use route tests after import.** Check both weekday and holiday departures, transfers, first and last trips, overnight ferries, and reservation rules. A later date returned by a router is not evidence of service on the requested day. Keep [the previous route checks](japan-transit-feeds.md) separate from this snapshot.
 
 ## Prefecture index

@@ -105,7 +105,9 @@ export async function readRoutingProviderHealth(): Promise<RoutingProviderHealth
 }
 
 function readMotisConfig(): MotisConfig | null {
-  const rawUrl = process.env.MOTIS_URL?.trim();
+  const rawUrl =
+    process.env.MOTIS_URL?.trim() ||
+    (process.env.MOTIS_DATA_DIR?.trim() ? "http://127.0.0.1:8080" : null);
   if (!rawUrl) return null;
 
   try {

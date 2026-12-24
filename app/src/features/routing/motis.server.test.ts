@@ -36,6 +36,7 @@ function validPlan() {
 
 beforeEach(() => {
   vi.stubEnv("MOTIS_URL", undefined);
+  vi.stubEnv("MOTIS_DATA_DIR", undefined);
   vi.stubEnv("MOTIS_TIMEOUT_MS", undefined);
 });
 
@@ -50,6 +51,19 @@ describe("MOTIS route adapter", () => {
     expect(await computeMotisRoutes(batch)).toEqual({
       routes: [{ id: "tokyo", state: "fallback" }],
     });
+  });
+
+  it("routes through the managed server unless an external URL takes precedence", async () => {
+    vi.stubEnv("MOTIS_DATA_DIR", "/data/timetable");
+    const fetch = vi.fn(async (_url: URL) => validPlan());
+    vi.stubGlobal("fetch", fetch);
+    await computeMotisRoutes(batch);
+    vi.stubEnv("MOTIS_URL", "https://external.test");
+    await computeMotisRoutes(batch);
+    expect(fetch.mock.calls.map(([url]) => url.origin)).toEqual([
+      "http://127.0.0.1:8080",
+      "https://external.test",
+    ]);
   });
 
   it("validates and converts a MOTIS itinerary", async () => {

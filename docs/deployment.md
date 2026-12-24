@@ -274,25 +274,12 @@ Review [the route data sources](routes.md) before enabling MOTIS.
 
 Optional server-only routing settings:
 
-- `MOTIS_URL`: MOTIS base URL. When absent, Google supplies every route.
+- `MOTIS_DATA_DIR`: Private, writable timetable directory managed by one PaceNotes server. In Compose, set `MOTIS_DATA_DIR=/var/lib/pacenotes/motis` to reuse the persistent application volume. The application image includes MOTIS. Outside Docker, put MOTIS 2.11.4 and curl on `PATH` (included in the Nix shell).
+- `ODPT_ACCESS_TOKEN`: Optional server secret for additional ODPT schedules and realtime updates. Supply it at runtime, not during the image build. Review [ODPT terms](https://developer.odpt.org/terms) before use. Do not publish the volume.
+- `MOTIS_URL`: External MOTIS base URL. Takes precedence over local management and disables local downloads. To migrate from the old Compose profile, remove `MOTIS_URL=http://motis:8080`, set `MOTIS_DATA_DIR` as above and run `docker compose up -d --remove-orphans` after checking for other orphaned services.
 - `MOTIS_TIMEOUT_MS`: One shared MOTIS batch deadline in milliseconds. The default is `5000` and the maximum is `60000`.
 
-Keep both settings out of browser public configuration. The PaceNotes server sends only bounded, validated Japan public transport requests to MOTIS. Anonymous readers in sign-in mode do not use MOTIS. Link-only editors and signed-in editors can use it.
-
-The optional Compose profile uses the public `ghcr.io/george-miao/pacenotes-motis:latest` image and keeps port 8080 on the private Compose network. Add these values to `.env`:
-
-```dotenv
-MOTIS_URL=http://motis:8080
-MOTIS_TIMEOUT_MS=5000
-```
-
-Start the profile:
-
-```sh
-docker compose --profile motis up -d
-```
-
-PaceNotes starts normally even when MOTIS is unavailable by falling back to Google.
+Keep these settings server-side. With neither routing option, Google supplies every route. During the initial background import or an outage, PaceNotes stays available and falls back to Google. Check `/health/providers` for routing readiness. Managed routing uses loopback ports 8080 and, with ODPT enabled, 8090. Do not expose these ports. Anonymous readers in sign-in mode do not use MOTIS.
 
 </details>
 

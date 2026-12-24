@@ -69,6 +69,8 @@ services:
       PACENOTES_S3_ENDPOINT: ${PACENOTES_S3_ENDPOINT:-}
       PORT: 3000
       MOTIS_URL: ${MOTIS_URL:-}
+      MOTIS_DATA_DIR: ${MOTIS_DATA_DIR:-}
+      ODPT_ACCESS_TOKEN: ${ODPT_ACCESS_TOKEN:-}
       MOTIS_TIMEOUT_MS: ${MOTIS_TIMEOUT_MS:-5000}
       FRANKFURTER_URL: ${FRANKFURTER_URL:-https://api.frankfurter.dev}
     volumes:
@@ -86,11 +88,6 @@ services:
       valkey:
         condition: service_started
         required: false
-    restart: unless-stopped
-
-  motis:
-    image: ghcr.io/george-miao/pacenotes-motis:latest
-    profiles: ["motis"]
     restart: unless-stopped
 
 networks:

@@ -63,7 +63,7 @@
               inherit (finalAttrs) pname version src;
               inherit pnpm;
               fetcherVersion = 4;
-              hash = "sha256-HE2JoTix4nspjeFUnTKdTOyHjM/uDa9+E2ssznxssE0=";
+              hash = "sha256-icEq53wjT+QmXYn7IrOE8I5ySPFFegYEDtDamALVMbs=";
             };
             preBuild = ''
               # pnpmConfigHook skips scripts and can omit root binary links.
@@ -80,7 +80,7 @@
             installPhase = ''
               runHook preInstall
               mkdir -p $out/lib/pacenotes
-              cp -R .output drizzle $out/lib/pacenotes/
+              cp -R .output drizzle snapshots $out/lib/pacenotes/
               runHook postInstall
             '';
             doCheck = true;
@@ -98,6 +98,8 @@
               name = "pacenotes-root";
               paths = [
                 pkgs.nodejs_24
+                (lib.getBin pkgs.curl)
+                motis
                 (lib.getBin pkgs.librsvg)
                 pkgs.cacert
                 app
@@ -105,6 +107,7 @@
               pathsToLink = [
                 "/bin"
                 "/etc/ssl/certs"
+                "/share/licenses/motis"
                 "/lib/pacenotes"
               ];
             };
@@ -166,6 +169,12 @@
             installPhase = ''
               mkdir -p "$out/bin"
               cp -R motis ui tiles-profiles "$out/bin/"
+              install -Dm644 ${
+                pkgs.fetchurl {
+                  url = "https://raw.githubusercontent.com/motis-project/motis/v${finalAttrs.version}/LICENSE";
+                  sha256 = "324ca3676cf7b59f0edb0fa2d8b4327957e8241c6782fc4bd812804bee30fe4f";
+                }
+              } "$out/share/licenses/motis/LICENSE"
             '';
             meta.mainProgram = "motis";
           });
@@ -178,6 +187,8 @@
             devshell.name = "pacenotes";
             devshell.packages = [
               pkgs.infisical
+              motis
+              (lib.getBin pkgs.curl)
               pkgs.nodejs_24
               pkgs.typescript
               (lib.getBin pkgs.librsvg)

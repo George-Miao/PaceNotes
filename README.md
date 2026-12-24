@@ -72,7 +72,7 @@ docker compose up -d
 
 Use [the development stack](#start-locally) only for local work. It uses a separate Compose project, local database credentials, and loopback ports.
 
-To add the published MOTIS transit routing image, [set `MOTIS_URL` and enable the `motis` profile](docs/deployment.md#optional-motis-routing). Both Compose files start PostgreSQL and apply migrations before the web service accepts requests.
+For Japan transit routing, [enable the managed timetable or connect to an external MOTIS server](docs/deployment.md#optional-motis-routing). Both Compose files start PostgreSQL and apply migrations before the web service accepts requests.
 
 ### Nix
 
@@ -106,7 +106,7 @@ All deployment methods serve HTTP and `/sync` WebSocket traffic on port `3000` b
 - **Sign-in:** `PACENOTES_AUTH_ORIGIN`, `PACENOTES_OIDC_ISSUER`, `PACENOTES_OIDC_CLIENT_ID`, and `PACENOTES_OIDC_CLIENT_SECRET`. For the optional `PACENOTES_OIDC_TOKEN_AUTH_METHOD` and admission rules, see [optional sign-in](docs/deployment.md#optional-sign-in).
 - **Uploads:** Set `PACENOTES_UPLOADS_ENABLED=false` to block new images and attachments. Editors can still use existing files and select Google photos.
 - **File storage:** `PACENOTES_MEDIA_DIR` to override the local storage root (defaults to `~/.pacenotes` on a host and `/var/lib/pacenotes` in containers); `PACENOTES_S3_BUCKET`, `PACENOTES_S3_REGION`, `PACENOTES_S3_ACCESS_KEY_ID`, `PACENOTES_S3_SECRET_ACCESS_KEY`, and optional `PACENOTES_S3_SESSION_TOKEN` and `PACENOTES_S3_ENDPOINT` for a private S3 bucket. See [Images and attachments](docs/deployment.md#images-and-attachments).
-- **Routing and currency:** `MOTIS_URL` and `MOTIS_TIMEOUT_MS` for server-side routing; `FRANKFURTER_URL` for the exchange-rate endpoint (defaults to `https://api.frankfurter.dev`).
+- **Routing and currency:** `MOTIS_DATA_DIR` with optional `ODPT_ACCESS_TOKEN`, or `MOTIS_URL` for external routing; `MOTIS_TIMEOUT_MS` for the routing deadline; `FRANKFURTER_URL` for the exchange-rate endpoint (defaults to `https://api.frankfurter.dev`).
 - **[Trip link previews](docs/deployment.md#trip-link-previews):** Public trip links show the trip title and dates. Set `PACENOTES_GOOGLE_MAP_PREVIEWS=true` to include a map.
 - **[Google server key](docs/deployment.md#optional-server-key):** `GOOGLE_MAPS_SERVER_API_KEY` requires Places API (New) and Routes API. Add Maps Static API only for Google map previews.
 - **External API and MCP:** `PACENOTES_EXTERNAL_ENABLED` for JSON-RPC v1 and MCP (defaults to `false`); `PACENOTES_EXTERNAL_ALLOWED_ORIGINS` for browser MCP and JSON-RPC WebSocket origins; `PACENOTES_EXTERNAL_CLIENT_RPM`, `PACENOTES_EXTERNAL_TRIP_RPM`, `PACENOTES_EXTERNAL_SEARCH_CLIENT_RPM`, and `PACENOTES_EXTERNAL_SEARCH_TRIP_RPM` for request limits.

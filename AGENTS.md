@@ -28,7 +28,7 @@ Load the matching doc before changing its area:
 - `app/src/sync/` configures Hocuspocus inside the Nitro web process.
 - `app/src/db/` and `app/drizzle/` own the PostgreSQL 18 schema and migrations.
 - `flake.nix` owns the pinned dev shell, reproducible app build, and Linux Docker image build.
-- `compose.yaml` runs published app and MOTIS images with PostgreSQL; `compose.dev.yaml` builds the app from local files with the published MOTIS image.
+- `compose.yaml` runs the published app with PostgreSQL; `compose.dev.yaml` builds the app locally. The server manages optional MOTIS timetables under `app/src/features/routing/timetable/`.
 
 ## Product and access contract
 
@@ -48,7 +48,7 @@ Load the matching doc before changing its area:
 - Treat PostgreSQL 18 as the durable store. Keep Hocuspocus on `/sync` inside the Nitro web process and use TanStack server functions for request-response interfaces.
 - Store uploaded entry covers and attachments in private local or S3 storage (`app/src/features/media/`), indexed by `entry_files` in PostgreSQL and served through `/media/*` only to active trip editors; never copy Google photos into storage.
 - Persist only Google Place IDs (and a photo index for chosen place photos); keep Google names, addresses, coordinates, reviews, photos, and route data transient in memory and approved Google surfaces.
-- When `MOTIS_URL` is set, use MOTIS only for public transport between two places with the country code `JP`. Send MOTIS the coordinates of each place, not its country code. Do not store the coordinates.
+- With `MOTIS_URL` or `MOTIS_DATA_DIR`, use MOTIS only for public transport between two places with the country code `JP`. Send MOTIS the coordinates of each place, not its country code. Do not store the coordinates.
 - Restrict the Google browser key by exact origin and interface; keep all keys and secrets out of the repository.
 - Keep logs free of full trip URLs, query text, coordinates, notes, filenames, upload contents, provider parameters, and secret values.
 
