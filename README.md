@@ -121,6 +121,5 @@ Read [AGENTS.md](AGENTS.md) before making changes. It documents the repository l
 - [External API, MCP, and source SDKs](docs/external-api.md)
 - [Deployment](docs/deployment.md)
 - [Routing data and MOTIS](docs/routes.md)
-- [Security](docs/security.md)
 - [Contributor guide](AGENTS.md)
 - [License](LICENSE)

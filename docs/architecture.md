@@ -1,6 +1,6 @@
 # Architecture
 
-System overview for PaceNotes. For security boundaries and credential rules, see [security.md](security.md); for environment setup, see [deployment.md](deployment.md); for wire contracts, see [external-api.md](external-api.md); for transit routing details, see [routes.md](routes.md).
+System overview for PaceNotes. For environment setup, see [deployment.md](deployment.md); for wire contracts, see [external-api.md](external-api.md); for transit routing details, see [routes.md](routes.md).
 
 ## Runtime and process topology
 
@@ -49,7 +49,7 @@ All external interfaces stay disabled unless `PACENOTES_EXTERNAL_ENABLED=true`. 
 
 ## Providers, routing, and time zones
 
-- **Google Maps Platform (`app/src/features/google/`):** Supplies place search, transient place fields, maps, and default route legs. PaceNotes persists only Google Place IDs (and, for a chosen place photo, its index in the photo list); names, addresses, coordinates, reviews, photos, and route data remain transient.
+- **Google Maps Platform (`app/src/features/google/`):** Supplies place search, place details, maps, and default route legs.
 - **Public transport in Japan (`app/src/features/routing/`):** With `MOTIS_URL` (external) or `MOTIS_DATA_DIR` (managed), PaceNotes tries MOTIS when both places have the country code `JP`. Managed routing prepares schedules in a background worker and runs MOTIS on loopback. MOTIS receives coordinates, not country codes, plus the transit mode, stop search radius and optional departure time. The browser uses Google walking directions to check connections against MOTIS departures. Google supplies the entire route if MOTIS is off or no itinerary works.
 - **Time zone rules (`app/src/features/trip/model.ts`):** Saved item times are evaluated in the trip's IANA time zone. Missing daylight-saving times (spring-forward gaps) are rejected, and duplicated times (fall-back overlaps) require an explicit earlier or later disambiguation.
 

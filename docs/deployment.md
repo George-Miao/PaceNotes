@@ -229,7 +229,7 @@ Operational rules for sign-in mode:
 2. Apply the included database migrations.
 3. Restart all web processes with the same sign-in settings.
 
-Existing trips default to private in sign-in mode. A signed-in editor with the trip URL can enable anonymous itinerary viewing in the planner. Disabling sign-in restores link-only editing for **all** trips, including trips previously marked private. Do not disable sign-in as an outage workaround. See [security](security.md) for the access rules in both modes.
+Existing trips default to private in sign-in mode. A signed-in editor with the trip URL can enable anonymous itinerary viewing in the planner. Disabling sign-in restores link-only editing for **all** trips, including trips previously marked private. Do not disable sign-in as an outage workaround. See [Access modes and authentication](architecture.md#access-modes-and-authentication) for the access rules in both modes.
 
 </details>
 

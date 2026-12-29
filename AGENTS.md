@@ -7,7 +7,6 @@ Contributor and agent reference for PaceNotes. Follow every rule below unless a 
 Load the matching doc before changing its area:
 
 - [docs/architecture.md](docs/architecture.md): runtime startup, PostgreSQL schema, entry media storage, Yjs/Hocuspocus sync, auth flow, external API/MCP internals, routing, and client bundle boundaries.
-- [docs/security.md](docs/security.md): link-only vs. OIDC sign-in access rules, anonymous itinerary views, entry photo/file boundaries, external OAuth/API key scope, log redaction, and Google key restrictions.
 - [docs/deployment.md](docs/deployment.md): environment variables, media storage, OIDC provider setup, Google Maps setup, Docker/Nix packaging, and reverse-proxy routing.
 - [docs/external-api.md](docs/external-api.md): JSON-RPC v1, SSE/WebSocket events, MCP endpoints, `app/openrpc.json`, and source SDKs.
 - [docs/routes.md](docs/routes.md): MOTIS server-side transit routing and Google routing fallback.
@@ -24,7 +23,7 @@ Load the matching doc before changing its area:
 - `app/src/features/media/` owns private entry covers, file attachments, image validation, and local/S3 object storage.
 - `app/src/features/auth/` owns OIDC sign-in, sessions, OAuth grants, API keys, and account/consent pages.
 - `app/src/features/external/` owns the shared JSON-RPC/MCP server actions, idempotency, and event streams.
-- `app/src/features/google/` and `app/src/features/routing/` own Google place search, transient place fields, map display, and Google/MOTIS route computation.
+- `app/src/features/google/` and `app/src/features/routing/` own Google place search, place details, map display, and Google/MOTIS route computation.
 - `app/src/sync/` configures Hocuspocus inside the Nitro web process.
 - `app/src/db/` and `app/drizzle/` own the PostgreSQL 18 schema and migrations.
 - `flake.nix` owns the pinned dev shell, reproducible app build, and Linux Docker image build.
@@ -34,7 +33,7 @@ Load the matching doc before changing its area:
 
 - Build for fixed-date day itineraries up to 30 days, 500 places, and 10 editors, plus shared expense tracking.
 - **Link-only mode (default, sign-in unconfigured):** the trip URL grants view, edit, share, and delete access.
-- **Sign-in mode (OIDC configured):** editing, account management, anonymous-view toggles, and hard deletion require a signed-in browser session; trips default to private; editors may enable read-only anonymous itinerary views (all options, itinerary notes, and map only, excluding uploaded images, attachments, reservation details, tripmates, expenses, and the live Yjs document); external API/MCP calls require a PaceNotes OAuth token or API key. Follow [docs/security.md](docs/security.md) for all credential and access rules.
+- **Sign-in mode (OIDC configured):** editing, account management, anonymous-view toggles, and hard deletion require a signed-in browser session; trips default to private; editors may enable read-only anonymous itinerary views (all options, itinerary notes, and map only, excluding uploaded images, attachments, reservation details, tripmates, expenses, and the live Yjs document); external API/MCP calls require a PaceNotes OAuth token or API key.
 - Keep scope free of trip roles, memberships, discovery, an offline editing contract, or a public trip index.
 - Emit `noindex` and `no-referrer` policies on trip pages.
 - Keep unscheduled items and places to visit in the planning inbox until an editor assigns a day.
@@ -46,9 +45,8 @@ Load the matching doc before changing its area:
 
 - Treat Yjs as the single source of truth for live trip content; route all Yjs access through `app/src/features/collaboration/document.ts` without copying trip state into another client store.
 - Treat PostgreSQL 18 as the durable store. Keep Hocuspocus on `/sync` inside the Nitro web process and use TanStack server functions for request-response interfaces.
-- Store uploaded entry covers and attachments in private local or S3 storage (`app/src/features/media/`), indexed by `entry_files` in PostgreSQL and served through `/media/*` only to active trip editors; never copy Google photos into storage.
-- Persist only Google Place IDs (and a photo index for chosen place photos); keep Google names, addresses, coordinates, reviews, photos, and route data transient in memory and approved Google surfaces.
-- With `MOTIS_URL` or `MOTIS_DATA_DIR`, use MOTIS only for public transport between two places with the country code `JP`. Send MOTIS the coordinates of each place, not its country code. Do not store the coordinates.
+- Store uploaded entry covers and attachments in private local or S3 storage (`app/src/features/media/`), indexed by `entry_files` in PostgreSQL and served through `/media/*` only to active trip editors.
+- With `MOTIS_URL` or `MOTIS_DATA_DIR`, use MOTIS only for public transport between two places with the country code `JP`. Send MOTIS the coordinates of each place, not its country code.
 - Restrict the Google browser key by exact origin and interface; keep all keys and secrets out of the repository.
 - Keep logs free of full trip URLs, query text, coordinates, notes, filenames, upload contents, provider parameters, and secret values.
 
