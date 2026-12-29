@@ -10,21 +10,53 @@ import { createTripText } from "./src/features/trip/language.tsx";
 import { tripLanguages } from "./src/features/trip/model.ts";
 import { neutral25, neutral50 } from "./src/styles/palette.ts";
 
+const text = createTripText("en");
+const icon = { src: "/icon-192.png", sizes: "192x192", type: "image/png" };
 const manifest = {
   name: "PaceNotes",
   short_name: "PaceNotes",
-  description: createTripText("en")("siteDescription"),
+  description: text("siteDescription"),
   description_localized: Object.fromEntries(
     tripLanguages.map((language) => [language, createTripText(language)("siteDescription")]),
   ),
   theme_color: neutral25,
   background_color: neutral50,
   display: "standalone",
+  orientation: "any",
   lang: "en",
+  dir: "ltr",
+  categories: ["travel", "productivity"],
+  prefer_related_applications: false,
   id: "/",
   scope: "/",
   start_url: "/",
-  icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+  icons: [
+    { src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+    { ...icon, purpose: "any" },
+    { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    { ...icon, src: "/icon-maskable-192.png", purpose: "maskable" },
+    { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+  ],
+  shortcuts: [
+    { name: text("webCreateTitle"), url: "/#create", icons: [icon] },
+    { name: text("webRecent"), url: "/#recent-title", icons: [icon] },
+  ],
+  screenshots: [
+    {
+      src: "/calendar.png",
+      sizes: "1440x900",
+      type: "image/png",
+      form_factor: "wide",
+      label: text("calendar"),
+    },
+    {
+      src: "/itinerary.png",
+      sizes: "432x864",
+      type: "image/png",
+      form_factor: "narrow",
+      label: text("itinerary"),
+    },
+  ],
 } satisfies Partial<ManifestOptions> & { description_localized: Record<string, string> };
 
 export default defineConfig({

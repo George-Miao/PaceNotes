@@ -15,6 +15,7 @@
       <stop offset="1" stop-color="#219fd8"/>
     </linearGradient>
   </defs>
+  <rect width="527" height="527" fill="#fff"/>
   <g transform="translate(97.95 82.55) scale(.7)">
     <use href="#p" fill="url(#blue)" mask="url(#p-mask)"/>
   </g>

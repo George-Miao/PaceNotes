@@ -17,7 +17,32 @@ test("landing page is installable, accessible, and fits the viewport", async ({ 
 
   const manifest = await page.request.get("/manifest.webmanifest");
   expect(manifest.ok()).toBe(true);
-  expect((await manifest.json()).display).toBe("standalone");
+  const metadata = await manifest.json();
+  expect(metadata.display).toBe("standalone");
+  const installAssets = [...metadata.icons, ...metadata.screenshots].filter(
+    (image) => image.type === "image/png",
+  );
+  const sizes = await page.evaluate(async (assets) => {
+    return Promise.all(
+      assets.map(async ({ src }) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return `${image.naturalWidth}x${image.naturalHeight}`;
+      }),
+    );
+  }, installAssets);
+  expect(sizes).toEqual(installAssets.map(({ sizes }) => sizes));
+  expect(metadata.icons).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ sizes: "192x192", purpose: "any" }),
+      expect.objectContaining({ sizes: "512x512", purpose: "any" }),
+      expect.objectContaining({ sizes: "512x512", purpose: "maskable" }),
+    ]),
+  );
+  const browser = await page.context().newCDPSession(page);
+  const { installabilityErrors } = await browser.send("Page.getInstallabilityErrors");
+  expect(installabilityErrors).toEqual([]);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
   ).toBe(true);
