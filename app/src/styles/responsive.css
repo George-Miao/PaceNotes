@@ -89,8 +89,11 @@
     .recent-list article {
       grid-template-columns: minmax(0, 1fr) auto auto;
     }
-    .recent-list article .ghost-button {
-      display: none;
+    .recent-list article > a {
+      grid-column: 1 / -1;
+    }
+    .recent-list article > button {
+      justify-self: end;
     }
     .landing > footer {
       align-items: flex-start;

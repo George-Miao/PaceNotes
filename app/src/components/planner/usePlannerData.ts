@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GooglePlaceView } from "~/features/google/google";
 import { useGooglePlaceViews } from "~/features/google/use-place-views";
-import type { MapStop } from "~/features/routing/route-legs";
 import { activeChoices, itemsInOrder, placedItem } from "~/features/trip/alternatives";
 import { buildDayPlans } from "~/features/trip/day-plan";
 import type { TripItem, TripSnapshot } from "~/features/trip/model";
@@ -25,6 +24,7 @@ export type PlannerPlan = Pick<
     | "destination"
   >;
   canonicalSnapshot: Pick<TripSnapshot, "items" | "order">;
+  offline?: boolean;
 };
 
 export function usePlannerData(trip: PlannerTrip, selected: TripItem | null) {
@@ -52,11 +52,7 @@ export function usePlannerData(trip: PlannerTrip, selected: TripItem | null) {
   return { ...plan, ledger, options };
 }
 
-export function usePlanData(
-  { canonicalSnapshot, snapshot, tripLanguage, choices, displayed }: PlannerPlan,
-  selected: TripItem | null,
-  allowMotis: boolean,
-) {
+export function usePlanEntries({ canonicalSnapshot, snapshot }: PlannerPlan) {
   const orderedItems = useMemo(() => itemsInOrder(snapshot), [snapshot]);
   const allItems = useMemo(
     () => (canonicalSnapshot === snapshot ? orderedItems : itemsInOrder(canonicalSnapshot)),
@@ -70,6 +66,13 @@ export function usePlanData(
     const days = new Set(snapshot.days.map((day) => day.id));
     return orderedItems.filter((item) => item.dayId === null || !days.has(item.dayId));
   }, [orderedItems, snapshot.days]);
+  return { orderedItems, allItems, dayPlans, inboxItems };
+}
+
+export function usePlanData(trip: PlannerPlan, selected: TripItem | null, allowMotis: boolean) {
+  const { snapshot, tripLanguage, choices, displayed } = trip;
+  const entries = usePlanEntries(trip);
+  const { orderedItems, allItems, dayPlans, inboxItems } = entries;
   const placeIds = useMemo(
     () => [
       snapshot.destination.placeId,
@@ -86,7 +89,7 @@ export function usePlanData(
     tripLanguage,
     placeViews,
   );
-  const { stops, routeData, routeLegs, transports } = usePlannerRoutes(
+  const routes = usePlannerRoutes(
     dayPlans,
     inboxItems,
     orderedItems,
@@ -96,27 +99,7 @@ export function usePlanData(
     allowMotis,
   );
 
-  const stopsByPlace = useMemo(() => {
-    const byPlace = new Map<string, MapStop>();
-    for (const stop of stops) byPlace.set(stop.placeId, stop);
-    return byPlace;
-  }, [stops]);
-
-  return {
-    orderedItems,
-    allItems,
-    dayPlans,
-    inboxItems,
-    placeViews,
-    placeViewError,
-    preview,
-    rememberPreview,
-    stops,
-    stopsByPlace,
-    routeData,
-    routeLegs,
-    transports,
-  };
+  return { ...entries, ...routes, placeViews, placeViewError, preview, rememberPreview };
 }
 
 type Preview = {
@@ -179,4 +162,15 @@ function useRoutePreviews(
 }
 
 export type PlanData = ReturnType<typeof usePlanData>;
+export type PlanContent = Pick<
+  PlanData,
+  | "orderedItems"
+  | "allItems"
+  | "dayPlans"
+  | "inboxItems"
+  | "placeViews"
+  | "stopsByPlace"
+  | "routeLegs"
+> &
+  Partial<Pick<PlanData, "routeData" | "rememberPreview">>;
 export type PlannerData = ReturnType<typeof usePlannerData>;

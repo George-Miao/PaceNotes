@@ -1,6 +1,7 @@
 import { Icon } from "@iconify/react";
+import downloadIcon from "@iconify-icons/lucide/download";
 import searchIcon from "@iconify-icons/lucide/search";
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { addTripItemWithNextTravelMode, moveTripItem } from "~/features/collaboration/document";
 import { type GooglePlaceView, resolveGooglePlace } from "~/features/google/google";
 import { buildDayPlans } from "~/features/trip/day-plan";
@@ -8,9 +9,10 @@ import { itemForCreate } from "~/features/trip/model";
 import { defaultTravelModeForPlacement, nearestPlaceDay } from "~/features/trip/place-placement";
 import type { PlannerCreation } from "./creation";
 import type { PlannerEditor } from "./editor";
+import { placeReferences } from "./planner-routes";
 import type { PlannerAlternatives } from "./usePlannerAlternatives";
 import type { PlanData, PlannerPlan } from "./usePlannerData";
-import type { PlannerTrip } from "./usePlannerSession";
+import type { PlannerSession, PlannerTrip } from "./usePlannerSession";
 import type { PlannerSelection, PlannerView } from "./usePlannerView";
 
 // The map is a deliberate lazy boundary so list planning does not load its renderer.
@@ -19,8 +21,11 @@ const TripMap = lazy(async () => {
   return { default: module.TripMap };
 });
 
+const MapDownload = lazy(() => import("~/components/places/MapDownload"));
+
 type MapEditing = {
   trip: PlannerTrip;
+  session: Pick<PlannerSession, "settings">;
   editor: PlannerEditor;
   additions: Pick<PlannerCreation, "creation" | "searchPlaces" | "renderCreationSearch">;
   changeAlternative: PlannerAlternatives["changeAlternative"];
@@ -34,6 +39,52 @@ type MapProps = {
   selection: PlannerSelection;
   editing: MapEditing | null;
 };
+
+function DownloadControl({
+  trip,
+  data,
+  signedIn,
+}: Pick<MapProps, "trip" | "data"> & { signedIn: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { snapshot, text } = trip;
+  const { orderedItems, placeViews } = data;
+  const places = useMemo(() => {
+    if (!open) return [];
+    const ids = new Set(orderedItems.flatMap(placeReferences));
+    if (!ids.size) ids.add(snapshot.destination.placeId);
+    const resolved = [];
+    for (const id of ids) {
+      const place = placeViews.get(id);
+      if (!place) return [];
+      resolved.push(place);
+    }
+    return resolved;
+  }, [open, orderedItems, placeViews, snapshot.destination.placeId]);
+  return (
+    <>
+      <button
+        type="button"
+        className="secondary-button"
+        aria-label={text("offlineMap")}
+        title={text("offlineMap")}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        <Icon icon={downloadIcon} />
+      </button>
+      {open && (
+        <Suspense fallback={null}>
+          <MapDownload
+            tripId={snapshot.id}
+            signedIn={signedIn}
+            places={places}
+            onClose={() => setOpen(false)}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+}
 
 export function PlannerMap({ trip, data, map, selection, editing, searchLabel }: MapProps) {
   const { snapshot, displayed, choices, text } = trip;
@@ -72,20 +123,28 @@ export function PlannerMap({ trip, data, map, selection, editing, searchLabel }:
     <section className="map-panel" aria-label={text("map")}>
       {editing ? (
         <div className="map-search-tools">
-          <button
-            type="button"
-            className="secondary-button planner-search-button"
-            data-place-trigger
-            aria-label={searchLabel}
-            title={searchLabel}
-            aria-expanded={
-              editing.additions.creation?.type === "place" &&
-              editing.additions.creation.anchor === "top"
-            }
-            onClick={editing.additions.searchPlaces}
-          >
-            <Icon icon={searchIcon} />
-          </button>
+          <div className="map-tool-buttons">
+            <DownloadControl
+              key={snapshot.id}
+              trip={trip}
+              data={data}
+              signedIn={editing.session.settings.signedIn}
+            />
+            <button
+              type="button"
+              className="secondary-button planner-search-button"
+              data-place-trigger
+              aria-label={searchLabel}
+              title={searchLabel}
+              aria-expanded={
+                editing.additions.creation?.type === "place" &&
+                editing.additions.creation.anchor === "top"
+              }
+              onClick={editing.additions.searchPlaces}
+            >
+              <Icon icon={searchIcon} />
+            </button>
+          </div>
           {editing.additions.creation?.anchor === "top" ? (
             <div className="map-global-search">{editing.additions.renderCreationSearch()}</div>
           ) : null}

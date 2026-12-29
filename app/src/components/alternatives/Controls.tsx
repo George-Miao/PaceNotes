@@ -37,6 +37,7 @@ type PlannerChange =
   | { kind: "select"; optionIds: string[] };
 
 export type AlternativeActions = {
+  offline?: boolean;
   choices: TripChoice[];
   displayed: OptionSelection;
   show: (displayed: OptionSelection) => void;
@@ -154,14 +155,16 @@ export function ChoiceSelector({
         >
           <Icon icon={change ? pencilIcon : listTreeIcon} aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          title={text("alternativeCompare")}
-          aria-label={text("alternativeCompare")}
-          onClick={() => open({ kind: "compare", choiceId: choice.id })}
-        >
-          <Icon icon={gitCompareIcon} />
-        </button>
+        {!actions.offline && (
+          <button
+            type="button"
+            title={text("alternativeCompare")}
+            aria-label={text("alternativeCompare")}
+            onClick={() => open({ kind: "compare", choiceId: choice.id })}
+          >
+            <Icon icon={gitCompareIcon} />
+          </button>
+        )}
         {change || selected ? (
           <SelectRoute
             selected={selected}

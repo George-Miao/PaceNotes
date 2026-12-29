@@ -25,6 +25,23 @@ export function usePlannerRoutes(
   tripLanguage: TripLanguage,
   allowMotis = true,
 ) {
+  const markers = usePlannerStops(dayPlans, inboxItems, placeViews, snapshot, tripLanguage);
+  const routeLegs = useRouteLegs(markers.routeData.plans, tripLanguage, allowMotis);
+  const nextTransports = useMemo(
+    () => buildMapTransports(orderedItems, placeViews, snapshot.days),
+    [orderedItems, placeViews, snapshot.days],
+  );
+  const transports = useStableArray(nextTransports, sameMapTransport);
+  return { ...markers, routeLegs, transports };
+}
+
+export function usePlannerStops(
+  dayPlans: DayPlan[],
+  inboxItems: ItineraryItem[],
+  placeViews: ReadonlyMap<string, GooglePlaceView>,
+  snapshot: Pick<TripSnapshot, "days" | "timeZone">,
+  tripLanguage: TripLanguage,
+) {
   const markerItems = useMemo(() => {
     const entries: Array<{ item: ItineraryItem; key: string }> = [];
     const itemIds = new Set<string>();
@@ -58,13 +75,8 @@ export function usePlannerRoutes(
     () => buildRoutePlans(dayPlans, placeViews, snapshot.days, snapshot.timeZone, tripLanguage),
     [dayPlans, placeViews, snapshot.days, snapshot.timeZone, tripLanguage],
   );
-  const routeLegs = useRouteLegs(routeData.plans, tripLanguage, allowMotis);
-  const nextTransports = useMemo(
-    () => buildMapTransports(orderedItems, placeViews, snapshot.days),
-    [orderedItems, placeViews, snapshot.days],
-  );
-  const transports = useStableArray(nextTransports, sameMapTransport);
-  return { stops, routeData, routeLegs, transports };
+  const stopsByPlace = useMemo(() => new Map(stops.map((stop) => [stop.placeId, stop])), [stops]);
+  return { stops, stopsByPlace, routeData };
 }
 
 export function buildRoutePlans(

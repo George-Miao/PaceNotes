@@ -91,6 +91,7 @@ export function usePlannerView(
       setActiveDay(dayId);
       mapDestinationDay.current = dayId;
     }
+    setMapDayFocus(null);
     setSelectedId(id);
     setEditorDay(targetDay);
     setEditorBoundary(boundary);

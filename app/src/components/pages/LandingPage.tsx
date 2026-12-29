@@ -14,6 +14,12 @@ import { FieldError } from "~/components/ui/FieldError";
 import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
 import type { GooglePlaceSelection } from "~/features/google/google";
 import { useTripTitle } from "~/features/google/use-trip-title";
+import { offlineKey } from "~/features/offline/key";
+import {
+  clearOfflineTrips,
+  pruneOfflineTrips,
+  removeOfflineTrip,
+} from "~/features/offline/storage";
 import { useTripText, useUiLanguage } from "~/features/trip/language";
 import { newTripSchema } from "~/features/trip/model";
 import {
@@ -38,6 +44,9 @@ export function LandingPage({ access }: { access: WebAccess }) {
     "webInvalidDates" | "webCreateFailed" | "webCreateLimit" | null
   >(null);
   const [creating, setCreating] = useState(false);
+  useEffect(() => {
+    if (access === "anonymous") void clearOfflineTrips();
+  }, [access]);
   const selectDestination = useCallback(
     (place: GooglePlaceSelection | null) => setDestination(place),
     [],
@@ -190,6 +199,7 @@ function RecentTrips({ signedIn }: { signedIn: boolean }) {
     const refresh = async () => {
       const request = ++revision;
       const stored = readRecent();
+      const key = offlineKey();
       try {
         const { ids, account } = await getRecentTrips({
           data: { ids: stored.map((trip) => trip.id) },
@@ -210,6 +220,9 @@ function RecentTrips({ signedIn }: { signedIn: boolean }) {
                 : trip.openedAt,
           });
         }
+        if (Boolean(key) === signedIn && key === offlineKey()) {
+          void pruneOfflineTrips([...combined.keys()], key);
+        }
         setRecent(
           [...combined.values()].sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt)),
         );
@@ -228,7 +241,8 @@ function RecentTrips({ signedIn }: { signedIn: boolean }) {
     };
   }, [signedIn]);
 
-  const dismiss = (id: string) => {
+  const dismiss = async (id: string) => {
+    await removeOfflineTrip(id);
     const local = readRecent();
     if (local.some((trip) => trip.id === id)) saveRecent(local.filter((trip) => trip.id !== id));
     setRecent((current) => current?.filter((trip) => trip.id !== id) ?? null);
@@ -237,7 +251,7 @@ function RecentTrips({ signedIn }: { signedIn: boolean }) {
     setRecentError(null);
     try {
       if (signedIn) await forgetRecentTrip({ data: { id } });
-      dismiss(id);
+      await dismiss(id);
     } catch {
       setRecentError("webForgetFailed");
     }
@@ -255,7 +269,7 @@ function RecentTrips({ signedIn }: { signedIn: boolean }) {
     setRecentError(null);
     try {
       await deleteTrip({ data: { id: trip.id } });
-      dismiss(trip.id);
+      await dismiss(trip.id);
     } catch {
       setRecentError("webDeleteFailed");
     }

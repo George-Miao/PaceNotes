@@ -1,0 +1,110 @@
+.shell {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: clip;
+  background: var(--surface-sunken);
+  container-type: size;
+}
+
+@media (max-width: 48rem) {
+  :global(.view-split) .shell {
+    height: calc(100% - var(--sheet-height));
+  }
+}
+
+.viewport {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.viewport:active {
+  cursor: grabbing;
+}
+
+.tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.marker {
+  position: absolute;
+  transform: translate(-50%, -120%);
+}
+
+.marker[aria-current="true"] {
+  z-index: 1;
+}
+
+.marker:hover,
+.marker:focus-visible {
+  z-index: 2;
+}
+
+.label,
+.outside {
+  position: absolute;
+  max-width: min(16rem, 65cqw);
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-default);
+  border-radius: var(--radius-s);
+  color: var(--color-text);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-card);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  pointer-events: none;
+}
+
+.label {
+  top: calc(100% + var(--space-3));
+  width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outside {
+  bottom: var(--space-2);
+  left: var(--space-2);
+}
+
+.controls {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: grid;
+  padding: var(--space-1);
+  border: var(--border-default);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-card);
+}
+
+@container (height < 11rem) {
+  .controls {
+    grid-auto-flow: column;
+  }
+}
+
+.attribution {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  background: var(--surface-raised);
+  font-size: var(--font-size-caption);
+}

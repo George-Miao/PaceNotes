@@ -1,5 +1,9 @@
 import type { Meta } from "@storybook/react-vite";
-import { Workspace } from "./TripPreview";
+import { OfflinePlanner } from "~/components/planner/OfflinePlanner";
+import { TripLanguageProvider, UiLanguageProvider } from "~/features/trip/language";
+import { savedMap } from "../places/saved-map";
+import { itinerary } from "./fixtures";
+import { TripPreview, Workspace } from "./TripPreview";
 
 export default {
   title: "Views/Planner",
@@ -31,3 +35,32 @@ export const Example = { name: "Planner" };
 export const Loading = { args: { scenario: "Loading" } };
 export const Reconnecting = { args: { scenario: "Reconnecting" } };
 export const Offline = { args: { scenario: "Offline" } };
+
+export const SavedOffline = {
+  name: "Offline saved trip",
+  render: ({ scenario, withMap = false }: { scenario: string; withMap?: boolean }) => {
+    const snapshot = itinerary(scenario);
+    delete snapshot.media;
+    return (
+      <TripPreview key={scenario} scenario={scenario} calendar={scenario === "Calendar"}>
+        <UiLanguageProvider language="en">
+          <TripLanguageProvider language={snapshot.tripLanguage ?? "en"}>
+            <OfflinePlanner snapshot={snapshot} map={withMap ? savedMap : null} />
+          </TripLanguageProvider>
+        </UiLanguageProvider>
+      </TripPreview>
+    );
+  },
+  argTypes: {
+    scenario: {
+      control: "select",
+      options: ["Populated", "Calendar", "Empty", "Overlap", "Long trip"],
+    },
+  },
+};
+
+export const SavedWithMap = {
+  ...SavedOffline,
+  name: "Offline saved trip with map",
+  args: { withMap: true },
+};

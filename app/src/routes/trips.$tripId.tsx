@@ -1,5 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { createFileRoute, useParams } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect } from "react";
+import { clearOfflineTrips, removeOfflineTrip } from "~/features/offline/storage";
 import { RouteCacheProvider } from "~/features/routing/context";
 import { requireTripMetadata } from "~/features/trip/require-trip";
 import { TripLoadError, TripLoading, TripNotFound } from "~/features/trip/route-state";
@@ -50,14 +51,25 @@ export const Route = createFileRoute("/trips/$tripId")({
       ],
     };
   },
-  notFoundComponent: TripNotFound,
+  notFoundComponent: MissingTrip,
   errorComponent: TripLoadError,
   component: TripRoute,
 });
 
+function MissingTrip() {
+  const { tripId } = useParams({ strict: false });
+  useEffect(() => {
+    if (tripId) void removeOfflineTrip(tripId);
+  }, [tripId]);
+  return <TripNotFound />;
+}
+
 function TripRoute() {
   const { tripId } = Route.useParams();
   const { access } = Route.useLoaderData();
+  useEffect(() => {
+    if (access === "anonymous") void clearOfflineTrips();
+  }, [access]);
   return (
     <Suspense fallback={<TripLoading />}>
       <RouteCacheProvider key={`${tripId}:${access}`}>

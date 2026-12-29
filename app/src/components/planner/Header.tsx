@@ -9,6 +9,7 @@ import branchIcon from "@iconify-icons/lucide/git-fork";
 import listIcon from "@iconify-icons/lucide/list";
 import mapIcon from "@iconify-icons/lucide/map";
 import redoIcon from "@iconify-icons/lucide/redo-2";
+import retryIcon from "@iconify-icons/lucide/refresh-cw";
 import settingsIcon from "@iconify-icons/lucide/settings-2";
 import shareIcon from "@iconify-icons/lucide/share-2";
 import undoIcon from "@iconify-icons/lucide/undo-2";
@@ -61,18 +62,20 @@ export function PlannerHeader({
   display,
   editing,
   alternatives,
+  hasMap = true,
 }: {
   trip: PlannerPlan;
+  hasMap?: boolean;
   title: string;
   navigation: PlannerNavigation;
   display: PlannerView["display"];
   editing: HeaderEditing | null;
   alternatives: PlanAlternatives;
 }) {
-  const { text, snapshot, choices } = trip;
+  const { text, snapshot, choices, offline } = trip;
   const { plannerContent, changePlannerContent } = navigation;
   const { view, setView, stacked } = display;
-  const availableTabs = editing ? contentTabs : contentTabs.slice(0, 2);
+  const availableTabs = editing || offline ? contentTabs : contentTabs.slice(0, 2);
   const session = editing?.session;
   const editable = session && !session.trip.paused;
   const openAlternatives = () => alternatives.actions.open({ kind: "list" });
@@ -92,33 +95,45 @@ export function PlannerHeader({
               aria-label={text(content)}
               title={text(content)}
               aria-pressed={view !== "map" && plannerContent === content}
-              onClick={() => changePlannerContent(content)}
+              onClick={() => {
+                if (hasMap || content !== plannerContent) changePlannerContent(content);
+              }}
             >
               <Icon icon={icon} />
             </button>
           ))}
         </fieldset>
-        <span className="planner-view-separator" aria-hidden="true" />
-        <fieldset className="view-tabs">
-          <legend className="sr-only">{text("plannerView")}</legend>
-          <button
-            type="button"
-            aria-label={text("map")}
-            title={text("map")}
-            aria-pressed={view !== "list"}
-            disabled={view === "map"}
-            onClick={() => setView((current) => (current === "split" ? "list" : "split"))}
-          >
-            <Icon icon={mapIcon} />
-          </button>
-        </fieldset>
+        {hasMap && (
+          <>
+            <span className="planner-view-separator" aria-hidden="true" />
+            <fieldset className="view-tabs">
+              <legend className="sr-only">{text("plannerView")}</legend>
+              <button
+                type="button"
+                aria-label={text("map")}
+                title={text("map")}
+                aria-pressed={view !== "list"}
+                disabled={view === "map"}
+                onClick={() => setView((current) => (current === "split" ? "list" : "split"))}
+              >
+                <Icon icon={mapIcon} />
+              </button>
+            </fieldset>
+          </>
+        )}
       </div>
       <DateTabs navigation={navigation} trip={trip} />
     </div>
   );
   const actions = (
     <div className="planner-header-actions" ref={measureActions} key="actions">
-      {editing && <ConnectionStatus session={editing.session} tripmates={editing.tripmates} />}
+      {(editing || offline) && (
+        <ConnectionStatus
+          text={text}
+          syncState={session?.history.syncState ?? "offline"}
+          tripmates={editing?.tripmates}
+        />
+      )}
       {editing && editable ? (
         <EditorActions {...editing} openAlternatives={openAlternatives} />
       ) : choices.length ? (
@@ -133,20 +148,34 @@ export function PlannerHeader({
           <Icon icon={branchIcon} aria-hidden="true" />
         </button>
       ) : null}
-      {!editing && <VisitorSettings />}
-      {session?.settings.signedIn && (
-        <WebAccountLinks access="signed-in" returnTo={`/trips/${snapshot.id}`} />
+      {offline ? (
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={text("retry")}
+          title={text("retry")}
+          onClick={() => location.reload()}
+        >
+          <Icon icon={retryIcon} />
+        </button>
+      ) : (
+        <>
+          {!editing && <VisitorSettings />}
+          {session?.settings.signedIn && (
+            <WebAccountLinks access="signed-in" returnTo={`/trips/${snapshot.id}`} />
+          )}
+          <button
+            type="button"
+            className="icon-button planner-share-button"
+            aria-label={text("share")}
+            disabled={session?.trip.paused}
+            onClick={editing ? editing.dialogs.share : () => copyOrShare(title)}
+          >
+            <Icon icon={shareIcon} />
+          </button>
+          {!editing && <WebAccountLinks access="anonymous" returnTo={`/trips/${snapshot.id}`} />}
+        </>
       )}
-      <button
-        type="button"
-        className="icon-button planner-share-button"
-        aria-label={text("share")}
-        disabled={session?.trip.paused}
-        onClick={editing ? editing.dialogs.share : () => copyOrShare(title)}
-      >
-        <Icon icon={shareIcon} />
-      </button>
-      {!editing && <WebAccountLinks access="anonymous" returnTo={`/trips/${snapshot.id}`} />}
     </div>
   );
 
@@ -177,12 +206,18 @@ export function PlannerHeader({
   );
 }
 
-function ConnectionStatus({ session, tripmates }: Pick<HeaderEditing, "session" | "tripmates">) {
-  const { text } = session.trip;
-  const { syncState } = session.history;
+function ConnectionStatus({
+  text,
+  syncState,
+  tripmates,
+}: {
+  text: PlannerPlan["text"];
+  syncState: PlannerSession["history"]["syncState"];
+  tripmates: TripmateControls | undefined;
+}) {
   const status = text(syncState === "synced" ? "connected" : syncState);
   const icon = { synced: cloudCheckIcon, connecting: cloudSyncIcon, offline: cloudOffIcon };
-  const count = tripmates.others.length + (tripmates.current ? 1 : 0);
+  const count = tripmates ? tripmates.others.length + (tripmates.current ? 1 : 0) : 0;
   return (
     <span className={`sync-state state-${syncState}`} role="status" title={status}>
       <Icon icon={icon[syncState]} aria-hidden="true" />

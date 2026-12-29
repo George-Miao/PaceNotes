@@ -197,7 +197,7 @@ export const it: Messages = {
     "Il server conserva i contenuti del viaggio, i dati della collaborazione in tempo reale, gli ID dei luoghi di Google e le impostazioni dei percorsi. Chi può modificare un viaggio può eliminarlo definitivamente. Un browser che ha ricevuto i dati può conservarne una copia.",
   webBrowserData: "Dati del browser",
   webBrowserDataDetail:
-    "Questo browser conserva il tuo nome visualizzato, la tua lingua, lo stato dell’avviso di condivisione e i file dell’applicazione. I dati del viaggio potrebbero non essere disponibili senza connessione.",
+    "Questo browser salva le tue preferenze, i file dell’app e copie in sola lettura di un massimo di 12 viaggi recenti che puoi modificare, comprese prenotazioni e spese. Le mappe scaricate includono nomi e coordinate dei luoghi. I file caricati richiedono una connessione. Rimuovi un viaggio dall’elenco per cancellarne la copia e la mappa.",
   webMapsPlatform: "Google Maps Platform",
   webMapsPrivacy:
     "La ricerca di luoghi, le mappe, i dettagli dei luoghi, le foto, le recensioni, i fusi orari e i percorsi inviano richieste a Google. Il gestore deve pubblicare le proprie informative sulla privacy relative a Google e limitare l’uso delle chiavi.",
@@ -215,6 +215,26 @@ export const it: Messages = {
   connected: "Connesso",
   connecting: "Connessione",
   offline: "Non in linea",
+  offlineTrips: "Viaggi offline",
+  offlineEmpty: "Apri prima un viaggio online per leggerlo qui.",
+  offlineUnavailable: "Questo viaggio non è salvato sul dispositivo.",
+  offlineMap: "Mappa offline",
+  mapDownloadHint:
+    "Salva su questo dispositivo una mappa Google dell’itinerario attuale (fino a {size} MiB). I dettagli variano in base alla zona. Aggiorna la mappa se cambi le tappe.",
+  downloadMap: "Scarica mappa",
+  refreshMap: "Aggiorna mappa",
+  removeMap: "Rimuovi mappa",
+  mapDownloading: "Download della mappa: {done} tessere su {total}",
+  mapSaved: "Mappa salvata su questo dispositivo.",
+  mapDownloadFailed: "Impossibile scaricare la mappa. Controlla la connessione e riprova.",
+  mapStorageFailed:
+    "Impossibile salvare la mappa. Controlla lo spazio disponibile e riapri il viaggio.",
+  mapAccessDenied:
+    "Google ha negato il download. Chiedi al gestore di verificare l’accesso a Map Tiles API.",
+  zoomIn: "Ingrandisci",
+  zoomOut: "Riduci",
+  fitMap: "Mostra tutte le tappe",
+  outsideOfflineMap: "Fuori dall’area scaricata",
   tripmatesOnline: "{count} persone in linea",
   tripmates: "Compagni di viaggio",
   sort: "Ordina",

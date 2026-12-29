@@ -12,6 +12,7 @@ import plusIcon from "@iconify-icons/lucide/plus";
 import { useState } from "react";
 import { Modal } from "~/components/ui/Modal";
 import type { GooglePlaceView } from "~/features/google/google";
+import { itemTitle } from "~/features/google/item-title";
 import {
   activeChoices,
   choiceDays,
@@ -172,6 +173,7 @@ function ChoiceList({ actions, catalog, close }: ViewProps) {
 
 function Compare({ choice, actions }: { choice: TripChoice; actions: AlternativeActions }) {
   const text = useTripText();
+  if (actions.offline) return null;
   return (
     <button
       type="button"
@@ -186,10 +188,28 @@ function Compare({ choice, actions }: { choice: TripChoice; actions: Alternative
   );
 }
 
-function ManageChoice({ choice, actions, catalog, close }: ViewProps & { choice: TripChoice }) {
+type ChoiceProps = ViewProps & { choice: TripChoice };
+
+function ManageChoice(props: ChoiceProps) {
   const text = useTripText();
-  const { change, choices, displayed, open } = actions;
+  const { actions, catalog } = props;
   const [edit, setEdit] = useState<Edit>();
+  const view = { ...props, setEdit };
+  if (actions.offline) {
+    const title = (id: string) => {
+      const item = catalog.byId.get(id);
+      return item ? itemTitle(item, catalog.places, text) : text("expenseItineraryItem");
+    };
+    return <ChoiceOverview {...view} title={title} />;
+  }
+  return <ConnectedChoice {...view} edit={edit} />;
+}
+
+type ChoiceView = ChoiceProps & { setEdit: (next: Edit | undefined) => void };
+
+function ConnectedChoice(props: ChoiceView & { edit: Edit | undefined }) {
+  const { actions, choice, catalog, close, edit, setEdit } = props;
+  const { change, choices } = actions;
   const title = useItemTitles(
     catalog,
     edit ? [] : choice.options.flatMap((option) => option.placements.map((p) => p.itemId)),
@@ -276,6 +296,19 @@ function ManageChoice({ choice, actions, catalog, close }: ViewProps & { choice:
     }
   }
 
+  return <ChoiceOverview {...props} title={title} />;
+}
+
+function ChoiceOverview({
+  actions,
+  choice,
+  catalog,
+  close,
+  title,
+  setEdit,
+}: ChoiceView & { title: (id: string) => string }) {
+  const text = useTripText();
+  const { change, choices, displayed, open } = actions;
   const active = activeChoices(choices, displayed).includes(choice);
   const selected = activeChoices(choices).includes(choice);
   const days = choiceDays(choices, choice.id);

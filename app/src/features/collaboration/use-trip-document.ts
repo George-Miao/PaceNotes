@@ -2,6 +2,9 @@ import { HocuspocusProvider } from "@hocuspocus/provider";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
 import { createPaymentHistory } from "../expense/payment-history";
+import { offlineKey } from "../offline/key";
+import { clearOfflineTrips, removeOfflineTrip } from "../offline/storage";
+import { trackOfflineTrip } from "../offline/sync";
 import { getWebAccess } from "../trip/trip.functions";
 import { createTripSnapshotStore, createTripUndoManager, normalizeTripDocument } from "./document";
 
@@ -27,11 +30,17 @@ export function useTripDocument(tripId: string, signedIn: boolean) {
   useEffect(() => {
     let disposed = false;
     let checkingSession = false;
+    const key = offlineKey();
     const checkSession = async () => {
       if (!signedIn || disposed || checkingSession) return;
       checkingSession = true;
       try {
-        if ((await getWebAccess()) === "anonymous" && !disposed) window.location.reload();
+        const access = await getWebAccess();
+        if (disposed) return;
+        const current = offlineKey();
+        if (access === "signed-in" && current === key) return;
+        if (access === "anonymous" && (!current || current === key)) await clearOfflineTrips();
+        if (!disposed) window.location.reload();
       } catch {
         // A network interruption is not a logout. The server authenticates every reconnect.
       } finally {
@@ -45,14 +54,13 @@ export function useTripDocument(tripId: string, signedIn: boolean) {
       document,
       onAuthenticationFailed: checkSession,
       // The server can close a deleted document without closing the socket.
-      onClose: () => {
-        if (!disposed) setSyncState("offline");
+      onClose: ({ event }) => {
+        if (disposed) return;
+        setSyncState("offline");
+        if (event.reason === "Trip deleted") void removeOfflineTrip(tripId);
       },
-      onDisconnect: ({ event }) => {
-        if (!signedIn || disposed) return;
-        if (event.code === 4401) window.location.reload();
-        else void checkSession();
-      },
+      // Even 4401 can mean the server couldn't reach the session database.
+      onDisconnect: checkSession,
     });
     if (signedIn) window.addEventListener("pageshow", checkSession);
     providerRef.current = provider;
@@ -64,6 +72,7 @@ export function useTripDocument(tripId: string, signedIn: boolean) {
       setSyncState("synced");
       setHasSynced(true);
     });
+    const stopSaving = trackOfflineTrip(tripId, signedIn, provider, snapshots);
     let queuedNormalization = false;
     const onUpdate = (_update: Uint8Array, origin: unknown) => {
       if (origin === "normalize-document" || queuedNormalization) return;
@@ -104,6 +113,7 @@ export function useTripDocument(tripId: string, signedIn: boolean) {
       if (signedIn) window.removeEventListener("pageshow", checkSession);
       document.off("update", onUpdate);
       provider.awareness?.off("change", readAwareness);
+      stopSaving?.();
       provider.destroy();
       providerRef.current = null;
       // React can restart the effect immediately with the same editing session.
@@ -111,7 +121,7 @@ export function useTripDocument(tripId: string, signedIn: boolean) {
         if (!providerRef.current) document.destroy();
       });
     };
-  }, [document, signedIn, tripId]);
+  }, [document, signedIn, snapshots, tripId]);
 
   const historyState = useSyncExternalStore(
     history.subscribe,

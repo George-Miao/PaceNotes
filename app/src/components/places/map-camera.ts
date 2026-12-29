@@ -1,16 +1,8 @@
+import { latitudeAt, worldY } from "~/features/google/mercator";
+import { flyTo, type Target } from "./camera-flight";
+
 type Point = google.maps.LatLngLiteral;
 type Position = Point | { latitude: number; longitude: number };
-type Target = { x: number; y: number; zoom: number };
-
-// Google Maps uses a 256px Web Mercator world at zoom zero.
-export function worldY(latitude: number) {
-  const radians = (Math.max(-85.051129, Math.min(85.051129, latitude)) * Math.PI) / 180;
-  return 0.5 - Math.asinh(Math.tan(radians)) / (2 * Math.PI);
-}
-
-export function latitudeAt(y: number) {
-  return (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
-}
 
 function visibleArea(canvas: HTMLElement, sheet: Element | null, details: HTMLElement | null) {
   const rect = canvas.getBoundingClientRect();
@@ -67,12 +59,11 @@ export function createMapCamera(map: google.maps.Map) {
   let details: HTMLElement | null = null;
   let bounds: google.maps.LatLngBoundsLiteral | undefined;
   let pointZoom = 12;
-  let frame = 0;
+  let flight: ReturnType<typeof flyTo>;
   let target: Target | undefined;
 
   function stop() {
-    cancelAnimationFrame(frame);
-    frame = 0;
+    flight?.stop();
     target = undefined;
     bounds = undefined;
   }
@@ -87,48 +78,15 @@ export function createMapCamera(map: google.maps.Map) {
     if (area.width <= 0 || area.height <= 0) return;
     const next = fitTarget(bounds, area, pointZoom);
     if (target && target.x === next.x && target.y === next.y && target.zoom === next.zoom) return;
-    cancelAnimationFrame(frame);
-    frame = 0;
+    flight?.stop();
     target = next;
     const center = map.getCenter();
     const zoom = map.getZoom();
-    if (!center || zoom === undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!center || zoom === undefined) {
       move(next);
       return;
     }
-
-    const x = center.lng() / 360;
-    const y = worldY(center.lat());
-    const dx = next.x - x - Math.round(next.x - x);
-    const dy = next.y - y;
-    // Interpolate position and visible span together (van Wijk and Nuij). Long
-    // jumps pull back before approaching the pin, rather than racing past it.
-    const size = Math.min(area.width, area.height) / 256;
-    const from = size / 2 ** zoom;
-    const to = size / 2 ** next.zoom;
-    const distance = Math.acosh(
-      Math.max(1, (from ** 2 + to ** 2 + 4 * (dx ** 2 + dy ** 2)) / (2 * from * to)),
-    );
-    if (distance < 0.00001) return;
-    const duration = Math.min(1100, 280 + 100 * distance);
-    const scale = size / Math.sinh(distance);
-    let start: number | undefined;
-    function tick(now: number) {
-      start ??= now;
-      const t = (now - start) / duration;
-      if (t >= 1) {
-        frame = 0;
-        move(next);
-        return;
-      }
-      const progress = t * t * (3 - 2 * t);
-      const a = Math.sinh((1 - progress) * distance) / from;
-      const b = Math.sinh(progress * distance) / to;
-      const pan = b / (a + b);
-      move({ x: x + dx * pan, y: y + dy * pan, zoom: Math.max(0, Math.log2(scale * (a + b))) });
-      frame = requestAnimationFrame(tick);
-    }
-    frame = requestAnimationFrame(tick);
+    flight = flyTo({ x: center.lng() / 360, y: worldY(center.lat()), zoom }, next, area, move);
   }
 
   function fit(positions: Iterable<Position>) {
@@ -178,7 +136,7 @@ export function createMapCamera(map: google.maps.Map) {
     observe,
     stop,
     get moving() {
-      return frame !== 0;
+      return flight?.moving ?? false;
     },
   };
 }

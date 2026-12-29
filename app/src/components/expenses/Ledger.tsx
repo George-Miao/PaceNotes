@@ -44,6 +44,19 @@ function involves(expense: Expense, id: string): boolean {
   );
 }
 
+export function ReadOnlyLedger({ snapshot }: { snapshot: TripSnapshot }) {
+  const text = useTripText();
+  const friends = Object.values(snapshot.friends).sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <section className={shared.workspace} aria-labelledby="expenses-title">
+      <header className={shared.header}>
+        <h1 id="expenses-title">{text("expenses")}</h1>
+      </header>
+      <ExpenseLedger snapshot={snapshot} selectedFriendId={null} friends={friends} readOnly />
+    </section>
+  );
+}
+
 export function ExpenseLedger({
   snapshot,
   selectedFriendId,
@@ -55,10 +68,14 @@ export function ExpenseLedger({
   snapshot: TripSnapshot;
   selectedFriendId: string | null;
   friends: Friend[];
-  readOnly: boolean;
-  onOpenItem: (id: string) => void;
-  openExpense: (id: string) => void;
-}) {
+} & (
+  | { readOnly: true; onOpenItem?: never; openExpense?: never }
+  | {
+      readOnly: boolean;
+      onOpenItem: (id: string) => void;
+      openExpense: (id: string) => void;
+    }
+)) {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | "all">("all");
   const [friendFilter, setFriendFilter] = useState("all");

@@ -14,6 +14,8 @@ import { entryFileIds } from "../features/collaboration/document.js";
 import { cleanEntryFiles } from "../features/media/files.server.js";
 import { WebSessions } from "./web-sessions.js";
 
+const tripDeleted = { code: 4404, reason: "Trip deleted" };
+
 async function active(id: string): Promise<boolean> {
   const rows = await sql`SELECT 1 FROM trips WHERE id = ${id} AND state = 'active'`;
   return rows.count === 1;
@@ -79,8 +81,8 @@ class TripStore extends Database {
   }
 
   async connected({ connection }: connectedPayload) {
-    // A socket can finish attaching after closeConnections ran for a pending load.
-    if (this.deleted.has(connection.document)) connection.close();
+    // A socket can finish attaching after a pending load was discarded.
+    if (this.deleted.has(connection.document)) connection.close(tripDeleted);
   }
 
   async onChange({ document }: onChangePayload) {
@@ -96,7 +98,7 @@ class TripStore extends Database {
     this.deleted.add(document);
     this.dirty.delete(document);
     this.cancelRetry(document);
-    hocuspocus.closeConnections(document.name);
+    for (const connection of document.getConnections()) connection.close(tripDeleted);
   }
 
   requireLive(document: Document) {

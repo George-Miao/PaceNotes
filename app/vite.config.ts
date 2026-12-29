@@ -99,16 +99,59 @@ export default defineConfig({
     },
     tanstackStart({ srcDirectory: "src" }),
     viteReact(),
+    {
+      // Start has a single client entry. Never use a personalized SSR response as the shell.
+      name: "pacenotes:offline-shell",
+      apply: "build",
+      applyToEnvironment: (environment) => environment.name === "client",
+      generateBundle(_, bundle) {
+        const entry = Object.values(bundle).find(
+          (chunk) => chunk.type === "chunk" && chunk.isEntry,
+        );
+        if (!entry) this.error("Missing PaceNotes client entry");
+        this.emitFile({
+          type: "asset",
+          fileName: "offline.html",
+          source: `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="${neutral25}">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>PaceNotes</title>
+<script type="module" src="/${entry.fileName}"></script>
+</head><body><div id="offline"></div></body></html>`,
+        });
+      },
+    },
     VitePWA({
       outDir: ".output/public",
       integration: { closeBundleOrder: "pre" },
       registerType: "prompt",
       strategies: "generateSW",
       manifest,
+      // Nitro copies public/ after the first worker is generated and compressed.
+      // Read public files from their source so all encodings get the same precache.
+      includeAssets: ["apple-touch-icon.png", "logo.svg"],
       workbox: {
-        globPatterns: ["**/*.{js,css,woff2,svg,ico}"],
+        globPatterns: ["assets/**/*.{js,css,woff2,svg,ico}", "offline.html"],
+        clientsClaim: true,
         navigateFallback: null,
-        runtimeCaching: [],
+        runtimeCaching: [
+          {
+            // A response (including a denial or 404) always wins over the saved copy.
+            urlPattern: ({ sameOrigin, request, url }) =>
+              sameOrigin &&
+              request.mode === "navigate" &&
+              (url.pathname === "/" || /^\/trips\/[A-Za-z0-9_-]{20,32}\/?$/.test(url.pathname)),
+            handler: "NetworkOnly",
+            options: { precacheFallback: { fallbackURL: "/offline.html" } },
+          },
+        ],
       },
     }),
     {

@@ -73,6 +73,7 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   warning,
   selected,
   editing,
+  expandable,
   open,
   owned,
   droppableId,
@@ -92,6 +93,7 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   warning: string | undefined;
   selected: boolean;
   editing: EntryActions | null;
+  expandable: boolean;
   open: boolean;
   owned: boolean;
   droppableId: string | null;
@@ -99,7 +101,6 @@ export const ItineraryEntry = memo(function ItineraryEntry({
 }) {
   const language = useUiLanguage();
   const text = useTripText();
-  const expandable = !editing && Boolean(item.details.trim());
   const title = itemTitle(item, places, text);
   const marker = mapEntry(item);
   const stop = stopsByPlace.get(marker["data-map-place"]);

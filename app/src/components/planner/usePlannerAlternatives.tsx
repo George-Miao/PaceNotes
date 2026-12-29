@@ -13,7 +13,7 @@ import type { TripChoice } from "~/features/trip/alternatives";
 import { LocalTimeError, type TripItem } from "~/features/trip/model";
 import type { PlannerCreation } from "./creation";
 import { usePlannerAction } from "./usePlannerAction";
-import type { PlanData, PlannerPlan } from "./usePlannerData";
+import type { PlanContent, PlanData, PlannerPlan } from "./usePlannerData";
 import type { PlannerSchedule } from "./usePlannerSchedule";
 import type { PlannerSession, PlannerTrip } from "./usePlannerSession";
 import type { PlannerSelection } from "./usePlannerView";
@@ -124,9 +124,9 @@ export function usePlannerAlternatives(
 }
 
 export function usePlanAlternatives(
-  { snapshot, choices, displayed }: PlannerPlan,
+  { snapshot, choices, displayed, offline = false }: PlannerPlan,
   { show, changed, showSelected }: PlannerSession["alternatives"],
-  { allItems, placeViews, rememberPreview }: PlanData,
+  { allItems, placeViews, rememberPreview }: PlanContent,
   { stacked, closeEditor: dismissItem }: Pick<PlannerSelection, "stacked" | "closeEditor">,
   editing: Pick<Required<AlternativeActions>, "change" | "add"> | null,
 ) {
@@ -152,10 +152,11 @@ export function usePlanAlternatives(
       choices,
       displayed,
       show: showOption,
+      offline,
       open,
       ...(editable ? { change, add } : {}),
     }),
-    [choices, displayed, showOption, open, editable, change, add],
+    [choices, displayed, showOption, offline, open, editable, change, add],
   );
   const renderSelectors = useCallback(
     (group: TripChoice[] | undefined, dayId: string, compact = false) =>
@@ -184,7 +185,7 @@ export function usePlanAlternatives(
         : null,
     dialogs: panel ? (
       <Suspense fallback={null}>
-        {panel.kind === "compare" ? (
+        {panel.kind === "compare" && rememberPreview ? (
           <AlternativeComparison
             stacked={stacked}
             actions={actions}

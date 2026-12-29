@@ -1,4 +1,4 @@
-import { latitudeAt, worldY } from "~/components/places/map-camera";
+import { latitudeAt, worldY } from "~/features/google/mercator";
 import { kyoto } from "./fixtures";
 import streets from "./kyoto.svg";
 

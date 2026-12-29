@@ -260,6 +260,18 @@ test("credentials protect external reads, expire on revocation, and never replac
     expect((await request.post(origin + uploadPath, upload)).status()).toBe(204);
     await page.route("https://maps.googleapis.com/**", (route) => route.abort());
     await page.setViewportSize({ width: 1680, height: 1568 });
+    const disconnect = Promise.withResolvers<() => Promise<void>>();
+    const resume = Promise.withResolvers<void>();
+    let interrupted = false;
+    await page.routeWebSocket("**/sync", async (socket) => {
+      if (interrupted) await resume.promise;
+      const server = socket.connectToServer();
+      disconnect.resolve(async () => {
+        interrupted = true;
+        await socket.close({ code: 4401, reason: "Web session ended" });
+        await server.close();
+      });
+    });
     await page.goto(tripUrl);
     const join = page.getByRole("dialog", { name: "Who are you on this trip?" });
     await join.getByRole("textbox", { name: "New tripmate" }).fill("Private member record");
@@ -280,6 +292,39 @@ test("credentials protect external reads, expire on revocation, and never replac
     await expect(
       page.getByRole("button", { name: "Itinerary day 14", exact: true }),
     ).toBeInViewport();
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    const readOffline = async (available: boolean) => {
+      const reader = await page.context().newPage();
+      await page.context().setOffline(true);
+      try {
+        await reader.goto(tripUrl);
+        if (available) {
+          await reader.getByRole("button", { name: "Itinerary day 03", exact: true }).click();
+          await expect(reader.getByText(/PRIVATE-42/)).toBeVisible();
+          await expect(reader.getByText("private.pdf")).toHaveCount(0);
+          await expect(reader.getByRole("textbox", { name: "Trip title" })).toHaveCount(0);
+        } else {
+          await expect(reader.getByText("This trip is not saved on this device.")).toBeVisible();
+          await expect(reader.getByText("Shared test itinerary")).toHaveCount(0);
+        }
+      } finally {
+        await reader.close();
+        await page.context().setOffline(false);
+      }
+    };
+    // WebSessions also closes with 4401 on a failed session query. Keep the
+    // real socket disconnected so resync cannot repopulate an erased copy.
+    const status = page.locator(".planner-header").getByRole("status");
+    await (await disconnect.promise)();
+    try {
+      await expect(status).toContainText("Read-only");
+      await readOffline(true);
+    } finally {
+      resume.resolve();
+    }
+    await expect(status).toContainText("Connected");
     // No browser history or shared storage in this second sign-in.
     const browser = page.context().browser();
     if (!browser) throw new Error("Browser required");
@@ -348,6 +393,7 @@ test("credentials protect external reads, expire on revocation, and never replac
     await expect(recent).toHaveCount(0);
     await expect(create).toHaveCount(0);
     await home.close();
+    await readOffline(false);
     await page.goto(`${origin}/`);
     const navSignIn = page
       .getByRole("navigation", { name: "Main navigation" })
@@ -586,6 +632,13 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(itinerary.first()).toBeVisible({ timeout: 10_000 });
       await expect(visitor.getByText("Private member record")).toHaveCount(0);
       expect((await http.get(image)).status()).toBe(404);
+      await visitor.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+      });
+      await guest.setOffline(true);
+      await visitor.goto(tripUrl);
+      await expect(visitor.getByText("This trip is not saved on this device.")).toBeVisible();
+      await expect(itinerary).toHaveCount(0);
       expect(syncRequests).toEqual([]);
     } finally {
       await guest.close();

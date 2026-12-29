@@ -200,7 +200,7 @@ export const de: Messages = {
     "Der Server speichert Reiseinhalte, Daten zur Zusammenarbeit in Echtzeit, Google Place IDs und Routeneinstellungen. Wer eine Reise bearbeiten kann, kann sie endgültig löschen. Ein Browser kann bereits empfangene Daten als Kopie behalten.",
   webBrowserData: "Browserdaten",
   webBrowserDataDetail:
-    "Dieser Browser speichert deinen Anzeigenamen, deine Sprache, den Status des Freigabehinweises und Anwendungsdateien. Reisedaten sind offline möglicherweise nicht verfügbar.",
+    "Dieser Browser speichert deine Einstellungen, App-Dateien und schreibgeschützte Kopien von bis zu 12 zuletzt geöffneten, bearbeitbaren Reisen samt Buchungen und Ausgaben. Heruntergeladene Karten enthalten Ortsnamen und Koordinaten. Uploads benötigen eine Verbindung. Entferne eine Reise aus der Liste, um ihre Kopie und Karte zu löschen.",
   webMapsPlatform: "Google Maps Platform",
   webMapsPrivacy:
     "Ortssuche, Karten, Ortsdetails, Fotos, Rezensionen, Zeitzonen und Routen senden Anfragen an Google. Der Betreiber muss eigene Datenschutzhinweise zu Google veröffentlichen und die Schlüssel einschränken.",
@@ -218,6 +218,27 @@ export const de: Messages = {
   connected: "Verbunden",
   connecting: "Verbindung wird hergestellt",
   offline: "Offline",
+  offlineTrips: "Offline verfügbare Reisen",
+  offlineEmpty: "Öffne zuerst eine Reise online, um sie hier zu lesen.",
+  offlineUnavailable: "Diese Reise ist auf diesem Gerät nicht gespeichert.",
+  offlineMap: "Offlinekarte",
+  mapDownloadHint:
+    "Speichere eine Google-Karte der aktuellen Reiseroute auf diesem Gerät (bis zu {size} MiB). Die Details variieren je nach Gebiet. Aktualisiere die Karte, wenn du Stopps änderst.",
+  downloadMap: "Karte herunterladen",
+  refreshMap: "Karte aktualisieren",
+  removeMap: "Karte entfernen",
+  mapDownloading: "Karte wird geladen: {done} von {total} Kacheln",
+  mapSaved: "Karte auf diesem Gerät gespeichert.",
+  mapDownloadFailed:
+    "Karte konnte nicht heruntergeladen werden. Prüfe die Verbindung und versuche es erneut.",
+  mapStorageFailed:
+    "Karte konnte nicht gespeichert werden. Prüfe den Speicherplatz und öffne die Reise erneut.",
+  mapAccessDenied:
+    "Google hat den Download abgelehnt. Bitte den Betreiber, den Zugriff auf die Map Tiles API zu prüfen.",
+  zoomIn: "Vergrößern",
+  zoomOut: "Verkleinern",
+  fitMap: "Alle Stopps anzeigen",
+  outsideOfflineMap: "Außerhalb des heruntergeladenen Gebiets",
   tripmatesOnline: "{count} Personen online",
   tripmates: "Mitreisende",
   sort: "Sortieren",

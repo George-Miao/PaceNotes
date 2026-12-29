@@ -319,6 +319,10 @@
   .recent-section > .section-heading {
     padding-bottom: var(--space-3);
   }
+  .recent-section h1 {
+    margin: 0;
+    font-size: var(--font-size-heading);
+  }
   .recent-list article {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto auto;
@@ -332,6 +336,7 @@
   }
   .recent-list article > a {
     display: grid;
+    overflow-wrap: anywhere;
     color: var(--color-text);
     text-decoration: none;
   }

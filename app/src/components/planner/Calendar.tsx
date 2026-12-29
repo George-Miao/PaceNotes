@@ -13,8 +13,9 @@ import { useUiLanguage } from "~/features/trip/language";
 import type { Lodging, TripItem } from "~/features/trip/model";
 import type { PlannerCreation } from "./creation";
 import type { PlannerEditor } from "./editor";
+import { hasOfflineDetails, OfflineDetails } from "./OfflineDetails";
 import type { PlanAlternatives } from "./usePlannerAlternatives";
-import type { PlanData, PlannerPlan } from "./usePlannerData";
+import type { PlanContent, PlannerPlan } from "./usePlannerData";
 import type { PlannerSchedule } from "./usePlannerSchedule";
 import type { PlannerTrip } from "./usePlannerSession";
 import type { PlannerNavigation, PlannerSelection } from "./usePlannerView";
@@ -32,7 +33,7 @@ type Editing = {
 
 function calendarEditing(
   { trip, editor, additions, timing }: Editing,
-  dayPlans: PlanData["dayPlans"],
+  dayPlans: PlanContent["dayPlans"],
   selectCalendarDay: PlannerNavigation["selectCalendarDay"],
 ): CalendarEditing {
   const { document, snapshot, displayed, owners, readDisplayed } = trip;
@@ -173,7 +174,7 @@ export function PlannerCalendar({
   renderSelectors,
 }: {
   trip: PlannerPlan;
-  data: PlanData;
+  data: PlanContent;
   navigation: Pick<PlannerNavigation, "calendarFocusRequest" | "selectCalendarDay">;
   editing: Editing | null;
   selection: Pick<PlannerSelection, "selectedId" | "selectItem" | "closeEditor">;
@@ -184,6 +185,7 @@ export function PlannerCalendar({
   const { dayPlans, orderedItems, routeLegs, placeViews } = data;
   const { calendarFocusRequest, selectCalendarDay } = navigation;
   const { selectedId, selectItem, closeEditor } = selection;
+  const selected = selectedId ? (snapshot.items[selectedId] ?? null) : null;
   const calendarSelectors = new Map<string, ReactNode>();
   if (choices.length) {
     const byDay = new Map<string, TripChoice[]>();
@@ -210,7 +212,12 @@ export function PlannerCalendar({
         calendarStartHour={snapshot.calendarStartHour}
         editing={editing ? calendarEditing(editing, dayPlans, selectCalendarDay) : null}
         focusRequest={calendarFocusRequest}
-        selected={selectedId ? (snapshot.items[selectedId] ?? null) : null}
+        selected={selected}
+        details={
+          trip.offline && selected && hasOfflineDetails(selected) ? (
+            <OfflineDetails item={selected} />
+          ) : null
+        }
         onSelect={(item, dayId) =>
           selectItem(
             item.id,

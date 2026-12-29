@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Modal } from "~/components/ui/Modal";
 import modalStyles from "~/components/ui/Modal.module.css";
+import { removeOfflineTrip } from "~/features/offline/storage";
 import { useTripText } from "~/features/trip/language";
 import { deleteTrip } from "~/features/trip/trip.functions";
 
@@ -44,6 +45,7 @@ export function DeleteTripDialog({
           disabled={confirmation !== title}
           onClick={async () => {
             await deleteTrip({ data: { id: tripId } });
+            await removeOfflineTrip(tripId);
             await navigate({ to: "/" });
           }}
         >

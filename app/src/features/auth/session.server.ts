@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { sql } from "../../db/client";
+import { offlineCookieName } from "../offline/key";
 import { requestLanguage } from "../trip/browser-language";
 import { createTripText } from "../trip/language";
 import { type AuthConfig, authConfig } from "./config.server";
@@ -37,16 +38,24 @@ function setCookie(headers: Headers, config: AuthConfig, kind: Cookie, value: st
     "Set-Cookie",
     `${cookieName(config, kind)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure}`,
   );
+  if (kind === "session") {
+    // Both logout and account changes must invalidate the previous offline reader.
+    headers.append(
+      "Set-Cookie",
+      `${offlineCookieName(Boolean(secure))}=; Path=/; SameSite=Lax; Max-Age=0${secure}`,
+    );
+  }
 }
 
 /** Non-sliding, revocation-aware lookup. Never treat a missing session as anonymous edit access. */
-export async function getSession(headers: Headers): Promise<{ id: string } | null> {
+export async function getSession(headers: Headers) {
   const config = authConfig();
   if (!config) return null;
   const hash = cookieHash(headers, config, "session");
   if (!hash) return null;
-  const [account] = await sql<{ id: string }[]>`
-    SELECT a.id FROM auth_sessions s JOIN auth_accounts a ON a.id = s.account_id
+  const [account] = await sql<{ id: string; expiresAt: number }[]>`
+    SELECT a.id, floor(extract(epoch FROM s.expires_at) * 1000)::double precision AS "expiresAt"
+    FROM auth_sessions s JOIN auth_accounts a ON a.id = s.account_id
     WHERE s.token_hash = ${hash} AND s.expires_at > now()
       AND a.admission_policy = ${config.admissionPolicy}
       AND a.admitted_at > now() - interval '30 days'

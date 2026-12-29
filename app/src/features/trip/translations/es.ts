@@ -197,7 +197,7 @@ export const es: Messages = {
     "El servidor guarda el contenido del viaje, los datos de colaboración en tiempo real, los identificadores de lugares de Google y los ajustes de rutas. Los editores pueden eliminar un viaje de forma permanente. Un navegador que ya recibió los datos puede conservar una copia.",
   webBrowserData: "Datos del navegador",
   webBrowserDataDetail:
-    "Este navegador guarda tu nombre visible, tu idioma, el estado del aviso al compartir y archivos de la aplicación. Es posible que los datos del viaje no estén disponibles sin conexión.",
+    "Este navegador guarda tus preferencias, los archivos de la aplicación y copias de solo lectura de hasta 12 viajes recientes que puedes editar, con reservas y gastos. Los mapas descargados incluyen nombres y coordenadas de lugares. Los archivos subidos requieren conexión. Quita un viaje de la lista para borrar su copia y su mapa.",
   webMapsPlatform: "Google Maps Platform",
   webMapsPrivacy:
     "La búsqueda de lugares, los mapas, los detalles de lugares, las fotos, las reseñas, las zonas horarias y las rutas envían solicitudes a Google. El operador debe publicar sus propios avisos de privacidad sobre Google y restringir las claves.",
@@ -216,6 +216,26 @@ export const es: Messages = {
   connected: "Conectado",
   connecting: "Conectando",
   offline: "Sin conexión",
+  offlineTrips: "Viajes sin conexión",
+  offlineEmpty: "Abre un viaje con conexión para leerlo aquí.",
+  offlineUnavailable: "Este viaje no está guardado en este dispositivo.",
+  offlineMap: "Mapa sin conexión",
+  mapDownloadHint:
+    "Guarda un mapa de Google del itinerario actual en este dispositivo (hasta {size} MiB). El detalle varía según la zona. Actualiza el mapa si cambias las paradas.",
+  downloadMap: "Descargar mapa",
+  refreshMap: "Actualizar mapa",
+  removeMap: "Eliminar mapa",
+  mapDownloading: "Descargando mapa: {done} de {total} teselas",
+  mapSaved: "Mapa guardado en este dispositivo.",
+  mapDownloadFailed: "No se pudo descargar el mapa. Comprueba la conexión e inténtalo de nuevo.",
+  mapStorageFailed:
+    "No se pudo guardar el mapa. Comprueba el espacio disponible y vuelve a abrir el viaje.",
+  mapAccessDenied:
+    "Google rechazó la descarga. Pide al administrador que revise el acceso a Map Tiles API.",
+  zoomIn: "Acercar",
+  zoomOut: "Alejar",
+  fitMap: "Mostrar todas las paradas",
+  outsideOfflineMap: "Fuera de la zona descargada",
   tripmatesOnline: "{count} personas en línea",
   tripmates: "Compañeros de viaje",
   sort: "Ordenar",

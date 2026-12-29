@@ -44,3 +44,7 @@ export default {
 
 export const Example = { name: "Landing" };
 export const CombinedHistory = { args: { scenario: "Combined history" } };
+export const MobileHistory = {
+  args: { scenario: "Combined history" },
+  globals: { viewport: { value: "mobile1", isRotated: false } },
+};

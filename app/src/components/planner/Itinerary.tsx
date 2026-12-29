@@ -19,7 +19,7 @@ import {
 } from "./ItineraryList";
 import { usePlannerAction } from "./usePlannerAction";
 import type { PlanAlternatives } from "./usePlannerAlternatives";
-import type { PlanData, PlannerPlan } from "./usePlannerData";
+import type { PlanContent, PlannerPlan } from "./usePlannerData";
 import type { PlannerSchedule } from "./usePlannerSchedule";
 import type { PlannerTrip } from "./usePlannerSession";
 import type { PlannerNavigation, PlannerSelection } from "./usePlannerView";
@@ -29,7 +29,7 @@ const emptyLegs: RouteLeg[] = [];
 
 type Props = {
   trip: PlannerPlan;
-  data: PlanData;
+  data: PlanContent;
   navigation: PlannerNavigation;
   selection: PlannerSelection;
   editing: {
@@ -47,7 +47,7 @@ function useItinerary(
   editing: Props["editing"],
 ) {
   const uiLanguage = useUiLanguage();
-  const { snapshot, choices, displayed, owners } = trip;
+  const { snapshot, choices, displayed, owners, offline = false } = trip;
   const { allItems, routeData, placeViews, stopsByPlace } = data;
   const { renderSelectors, actions } = alternatives;
   const anchor = useRef<{ entry: HTMLElement; offset: number } | null>(null);
@@ -130,6 +130,7 @@ function useItinerary(
       dateFormat,
       dayActions,
       listProps: {
+        offline,
         places: placeViews,
         stopsByPlace,
         distanceUnit: snapshot.distanceUnit,
@@ -148,6 +149,7 @@ function useItinerary(
       virtual,
       dateFormat,
       dayActions,
+      offline,
       placeViews,
       stopsByPlace,
       entryActions,
@@ -168,7 +170,7 @@ const DaySection = memo(function DaySection({
   panels,
 }: {
   itinerary: ReturnType<typeof useItinerary>;
-  plan: PlanData["dayPlans"][number];
+  plan: PlanContent["dayPlans"][number];
   dayIndex: number;
   dayLegs: RouteLeg[];
   pinned: boolean;
@@ -196,7 +198,7 @@ const DaySection = memo(function DaySection({
   const count = plan.items.length + plan.start.length + plan.end.length;
   const itemCount =
     plan.items.length + new Set([...plan.start, ...plan.end].map((item) => item.id)).size;
-  const dayStops = routeData.exportStops.get(plan.day.id);
+  const dayStops = routeData ? routeData.exportStops.get(plan.day.id) : null;
   return (
     <ItineraryDay
       plan={plan}
@@ -218,6 +220,7 @@ const DaySection = memo(function DaySection({
             stops={dayStops}
             actions={dayActions}
             editable={!!editing}
+            offline={listProps.offline}
             menuOpen={menuOpen}
           />
           {search}
@@ -256,7 +259,7 @@ const DaySection = memo(function DaySection({
               renderBefore={before}
               boundary="start"
               endpointMode={
-                routeData.predecessorDayIds.has(plan.day.id)
+                routeData?.predecessorDayIds.has(plan.day.id)
                   ? hasLeadingTransportLeg
                     ? "transport"
                     : "loose"

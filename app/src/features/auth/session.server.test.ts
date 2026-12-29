@@ -107,4 +107,9 @@ it("only signs out on a same-origin POST and never sends a session beyond the ho
   expect(session).toContain("HttpOnly");
   expect(session).toContain("Max-Age=0");
   expect(session).not.toContain("Domain=");
+  const offline = response.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith("__Host-pacenotes-offline="));
+  expect(offline).toContain("Secure");
+  expect(offline).toContain("Max-Age=0");
 });

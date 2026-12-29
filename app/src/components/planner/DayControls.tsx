@@ -164,6 +164,7 @@ export const DayHeading = memo(function DayHeading({
   stops,
   actions,
   editable,
+  offline = false,
   menuOpen,
 }: {
   day: TripDay;
@@ -172,9 +173,10 @@ export const DayHeading = memo(function DayHeading({
   dayLabel: string;
   missingLodging: boolean;
   itemCount: number;
-  stops: readonly MapStop[] | undefined;
+  stops: readonly MapStop[] | undefined | null;
   actions: ReturnType<typeof useDayActions>;
   editable: boolean;
+  offline?: boolean;
   menuOpen: boolean;
 }) {
   const text = useTripText();
@@ -200,17 +202,21 @@ export const DayHeading = memo(function DayHeading({
       </div>
       <div className="day-actions">
         <b>{itemCount}</b>
-        <button
-          type="button"
-          className="icon-button day-map-focus"
-          aria-label={focusLabel}
-          title={focusLabel}
-          disabled={!stops?.length}
-          onClick={() => actions.focus(dayId)}
-        >
-          <Icon icon={eyeIcon} />
-        </button>
-        <DayRouteControl stops={stops} />
+        {stops !== null && (
+          <>
+            <button
+              type="button"
+              className="icon-button day-map-focus"
+              aria-label={focusLabel}
+              title={focusLabel}
+              disabled={!stops?.length}
+              onClick={() => actions.focus(dayId)}
+            >
+              <Icon icon={eyeIcon} />
+            </button>
+            {!offline && <DayRouteControl stops={stops} />}
+          </>
+        )}
         {editable && (
           <>
             {first && (

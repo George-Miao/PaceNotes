@@ -44,6 +44,7 @@ export type CalendarProps = {
   calendarStartHour: CalendarStartHour;
   focusRequest: { dayId: string; serial: number } | null;
   selected: TripItem | null;
+  details?: ReactNode;
   onSelect: (item: TripItem, dayId?: string) => void;
   onClearSelection: () => void;
   editing: CalendarEditing | null;
@@ -202,6 +203,7 @@ function CalendarGrid({
               <Icon icon={xIcon} aria-hidden="true" />
             </button>
           </div>
+          {calendar.details}
           {selected.details.trim() ? <MarkdownPreview source={selected.details} /> : null}
         </section>
       ) : null}

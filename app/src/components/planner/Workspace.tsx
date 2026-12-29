@@ -14,6 +14,10 @@ import { usePlannerTripmates } from "./usePlannerTripmates";
 import { usePlannerView } from "./usePlannerView";
 import { useTripDialogs } from "./useTripDialogs";
 
+const PendingTrip = lazy(() =>
+  import("~/features/offline/SavedTrip").then((m) => ({ default: m.PendingTrip })),
+);
+
 // Expenses load only when the workspace opens, outside the initial planner bundle.
 const ExpensesWorkspace = lazy(async () => {
   const module = await import("~/components/expenses/Workspace");
@@ -60,12 +64,21 @@ export function Planner({ tripId, signedIn }: { tripId: string; signedIn: boolea
   const dialogs = useTripDialogs(trip, settings, navigation);
 
   if (!snapshot.id || !session.hasSynced) {
-    return (
+    const loading = (
       <main className="planner-loading" role="status">
         <span className="spinner" aria-hidden="true" />
         <strong>{text("loadingTrip")}</strong>
         {syncState === "offline" && <span>{text("syncUnavailable")}</span>}
       </main>
+    );
+    return (
+      <UiLanguageProvider language={uiLanguage}>
+        <Suspense fallback={loading}>
+          <PendingTrip id={tripId} signedIn={signedIn}>
+            {loading}
+          </PendingTrip>
+        </Suspense>
+      </UiLanguageProvider>
     );
   }
 

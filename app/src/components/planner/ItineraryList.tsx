@@ -20,6 +20,7 @@ import { useTripText } from "~/features/trip/language";
 import type { DistanceUnit, TripItem } from "~/features/trip/model";
 import type { PlannerEditor } from "./editor";
 import { type EntryActions, ItineraryEntry, TransportLeg } from "./ItineraryEntry";
+import { hasOfflineDetails, OfflineDetails } from "./OfflineDetails";
 import type { PlannerSelection } from "./usePlannerView";
 
 const MarkdownPreview = lazy(() =>
@@ -231,6 +232,7 @@ export function ItineraryList({
   warnings,
   selection,
   onSelect,
+  offline = false,
   editing,
   panels,
   empty,
@@ -250,6 +252,7 @@ export function ItineraryList({
   warnings: ReadonlyMap<string, string[]>;
   selection: ItinerarySelection | null;
   onSelect: SelectEntry;
+  offline?: boolean;
   editing: EntryActions | null;
   panels: PlannerEditor["panels"] | undefined;
   renderBefore?: (item: TripItem) => ReactNode;
@@ -286,7 +289,9 @@ export function ItineraryList({
         const selected = selection?.selectedId === item.id;
         const active =
           selected && selection.editorDay === dayId && selection.editorBoundary === boundary;
-        const expanded = active && !editing && Boolean(item.details.trim());
+        const extra = offline && hasOfflineDetails(item);
+        const expandable = !editing && (extra || Boolean(item.details.trim()));
+        const expanded = active && expandable;
         const editor = panels?.find(
           (entry) => entry.id === item.id && entry.boundary === boundary && entry.dayId === dayId,
         )?.panel;
@@ -307,6 +312,7 @@ export function ItineraryList({
               distanceUnit={distanceUnit}
               warning={warnings.get(item.id)?.join(" ")}
               selected={selected}
+              expandable={expandable}
               open={editing ? active || !!editor : expanded}
               editing={editing}
               owned={owners?.has(item.id) ?? false}
@@ -314,7 +320,8 @@ export function ItineraryList({
               onSelect={onSelect}
             />
             {editor}
-            {expanded && (
+            {expanded && extra && <OfflineDetails item={item} />}
+            {expanded && item.details.trim() && (
               <Suspense fallback={null}>
                 <MarkdownPreview source={item.details} />
               </Suspense>
