@@ -22,7 +22,7 @@ export const getPublicConfig = createServerFn({ method: "GET" }).handler(() => {
     authEnabled: authConfig() !== null,
     gohanEnabled: gohanOrigin() !== null,
     gohanConnectable: gohanConnectable(),
-    googlePlanner: googleServerKey() !== null,
+    googlePlanner: googleServerKey("reject") !== null,
     uploadsEnabled: uploadsEnabled(),
     googleMapsApiKey: requiredEnvironment("GOOGLE_MAPS_API_KEY"),
     googleMapId: requiredEnvironment("GOOGLE_MAP_ID"),

@@ -86,7 +86,7 @@ it("does not call Google with an absent key or a server key that matches the bro
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   vi.stubEnv("GOOGLE_MAPS_API_KEY", "public");
-  for (const key of ["public", undefined]) {
+  for (const key of ["public", " public ", undefined]) {
     vi.stubEnv("GOOGLE_MAPS_SERVER_API_KEY", key);
     expect(await tripRoutes(routes, "unconfigured")).toBeNull();
     expect(await tripPlaces(places, "unconfigured")).toBeNull();
