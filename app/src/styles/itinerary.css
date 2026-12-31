@@ -3,7 +3,7 @@
   .inbox-section {
     container: itinerary / inline-size;
     --transport-leg-height: var(--size-control-small);
-    --row-inset: clamp(var(--space-2), 2.5cqi, var(--space-3));
+    --row-inset: clamp(var(--space-2), 2.5%, var(--space-3));
     --row-columns: 2.875rem var(--size-avatar) minmax(0, 1fr);
   }
   .day-heading,

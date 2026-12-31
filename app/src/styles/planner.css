@@ -1,7 +1,13 @@
+/* Only the grid and its handle need a new width on each drag frame. */
+@property --panel-width {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 44%;
+}
+
 @layer modules {
   .planner {
     --nav-slot: 2.625rem;
-    --panel-width: 44%;
     --sheet-height: 48dvh;
     display: grid;
     height: 100dvh;
@@ -306,6 +312,10 @@
     background: var(--color-selected);
   }
 
+  .planner-body,
+  .panel-resizer {
+    --panel-width: inherit;
+  }
   .planner-body {
     position: relative;
     display: grid;

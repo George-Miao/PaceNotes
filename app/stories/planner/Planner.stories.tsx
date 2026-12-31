@@ -38,6 +38,11 @@ export const Split = {
     await userEvent.click(await canvas.findByRole("button", { name: "Map", pressed: false }));
   },
 } satisfies StoryObj;
+export const LongSplit = {
+  ...Split,
+  name: "Long trip in split view",
+  args: { scenario: "Long trip" },
+};
 export const Loading = { args: { scenario: "Loading" } };
 export const Reconnecting = { args: { scenario: "Reconnecting" } };
 export const Offline = { args: { scenario: "Offline" } };
