@@ -1,26 +1,23 @@
 import { Icon } from "@iconify/react";
 import arrowIcon from "@iconify-icons/lucide/arrow-right";
-import copyIcon from "@iconify-icons/lucide/copy";
 import mapIcon from "@iconify-icons/lucide/map";
 import routeIcon from "@iconify-icons/lucide/route";
 import sparkIcon from "@iconify-icons/lucide/sparkles";
-import trashIcon from "@iconify-icons/lucide/trash-2";
 import usersIcon from "@iconify-icons/lucide/users";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { type RecentTrip, readRecent, saveRecent } from "~/components/pages/recent-trips";
 import { DestinationPicker } from "~/components/places/DestinationPicker";
 import { FieldError } from "~/components/ui/FieldError";
 import { WebAccountLinks } from "~/components/ui/WebAccountLinks";
 import type { GooglePlaceSelection } from "~/features/google/google";
-import { useTripTitle } from "~/features/google/use-trip-title";
 import { offlineKey } from "~/features/offline/key";
 import {
   clearOfflineTrips,
   pruneOfflineTrips,
   removeOfflineTrip,
 } from "~/features/offline/storage";
-import { useTripText, useUiLanguage } from "~/features/trip/language";
+import { useTripText } from "~/features/trip/language";
 import { newTripSchema } from "~/features/trip/model";
 import {
   createTrip,
@@ -30,6 +27,8 @@ import {
 } from "~/features/trip/trip.functions";
 import type { WebAccess } from "~/features/trip/web-access.server";
 import { SiteFrame } from "./SiteFrame";
+
+const RecentTripCard = lazy(() => import("./RecentTripCard"));
 
 export function LandingPage({ access }: { access: WebAccess }) {
   const text = useTripText();
@@ -282,17 +281,19 @@ function RecentTrips({ signedIn }: { signedIn: boolean }) {
       </div>
       {recentError ? <FieldError>{text(recentError)}</FieldError> : null}
       {recent === null ? null : recent.length ? (
-        <div className="recent-list">
-          {recent.map((trip) => (
-            <RecentTripCard
-              key={trip.id}
-              trip={trip}
-              onCopy={copy}
-              onForget={forget}
-              onDelete={remove}
-            />
-          ))}
-        </div>
+        <Suspense fallback={null}>
+          <div className="recent-list">
+            {recent.map((trip) => (
+              <RecentTripCard
+                key={trip.id}
+                trip={trip}
+                onCopy={copy}
+                onForget={forget}
+                onDelete={remove}
+              />
+            ))}
+          </div>
+        </Suspense>
       ) : (
         <div className="empty-state">
           <Icon icon={mapIcon} aria-hidden="true" />
@@ -301,68 +302,5 @@ function RecentTrips({ signedIn }: { signedIn: boolean }) {
         </div>
       )}
     </section>
-  );
-}
-
-function RecentTripCard({
-  trip,
-  onCopy,
-  onForget,
-  onDelete,
-}: {
-  trip: RecentTrip;
-  onCopy: (href: string) => Promise<void>;
-  onForget: (id: string) => void;
-  onDelete: (trip: RecentTrip, displayTitle: string) => Promise<void>;
-}) {
-  const text = useTripText();
-  const language = useUiLanguage();
-  const [visible, setVisible] = useState(false);
-  const observe = useCallback((node: HTMLElement | null) => {
-    if (!node) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      observer.disconnect();
-      setVisible(true);
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  const title = useTripTitle(
-    trip.title,
-    visible ? (trip.destinationPlaceId ?? "") : "",
-    language,
-    trip.id,
-  );
-  return (
-    <article ref={!trip.title && trip.destinationPlaceId && !visible ? observe : undefined}>
-      <a href={trip.href}>
-        <strong>{title}</strong>
-        <span>
-          {text("webOpened", {
-            date: new Date(trip.openedAt).toLocaleDateString(language, { dateStyle: "medium" }),
-          })}
-        </span>
-      </a>
-      <button
-        type="button"
-        className="icon-button"
-        aria-label={text("webCopyTrip", { title })}
-        onClick={() => onCopy(trip.href)}
-      >
-        <Icon icon={copyIcon} />
-      </button>
-      <button type="button" className="ghost-button" onClick={() => onForget(trip.id)}>
-        {text("webForget")}
-      </button>
-      <button
-        type="button"
-        className="icon-button danger-icon"
-        aria-label={text("deleteItem", { title })}
-        onClick={() => onDelete(trip, title)}
-      >
-        <Icon icon={trashIcon} />
-      </button>
-    </article>
   );
 }
