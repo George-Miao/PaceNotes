@@ -288,6 +288,7 @@ test("alternative expenses keep one date and a link even when the item is hidden
     await joinTripAs(page, "Alice");
     const firstDay = page.locator(".day-section").first();
     await firstDay.getByRole("button", { name: "Travel: Today" }).click();
+    await expect(page.getByRole("menu", { name: "Travel" })).toContainText(`${day}, ${end}`);
     await page.getByRole("menuitem", { name: "Tomorrow", exact: true }).click();
     await page
       .locator(".day-section")

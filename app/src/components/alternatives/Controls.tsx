@@ -1,5 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Icon } from "@iconify/react";
+import calendarIcon from "@iconify-icons/lucide/calendar";
 import checkIcon from "@iconify-icons/lucide/check";
 import chevronDownIcon from "@iconify-icons/lucide/chevron-down";
 import gitBranchIcon from "@iconify-icons/lucide/git-branch";
@@ -103,9 +104,8 @@ export function ChoiceSelector({
       ? choice.selectedId
       : null;
   const manage = text(change ? "alternativeManage" : "alternativeView");
-  const dates = compact
-    ? null
-    : text("alternativeDates", { dates: choiceDays(choices, choice.id).join(", ") });
+  const days = compact ? undefined : choiceDays(choices, choice.id);
+  const dates = days && text("alternativeDates", { dates: days.join(", ") });
   const label = text("alternativeLabel", { choice: choice.name, option: option.name });
   const selected = option.id === selectedId;
 
@@ -113,14 +113,32 @@ export function ChoiceSelector({
     <div className={compact ? `${styles.selector} ${styles.compact}` : styles.selector}>
       <div className={styles.row}>
         <Menu.Root modal={false}>
-          <Menu.Trigger className={styles.trigger} aria-label={label} title={label}>
+          <Menu.Trigger
+            className={styles.trigger}
+            aria-label={label}
+            aria-description={dates}
+            title={label}
+          >
             {!compact && <Icon icon={gitBranchIcon} />}
-            <span>{compact ? option.name : label}</span>
+            <span className={styles.names}>
+              {!compact && <span className={styles.choice}>{choice.name}</span>}
+              <span>{option.name}</span>
+            </span>
             <Icon icon={chevronDownIcon} />
+            {days && days.length > 1 && (
+              <span className={styles.days} title={dates}>
+                <Icon icon={calendarIcon} />
+                {days.length}
+              </span>
+            )}
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Positioner className={styles.positioner} align="start" sideOffset={4}>
               <Menu.Popup className={styles.menu} aria-label={choice.name}>
+                <div className={styles.context}>
+                  {choice.name}
+                  {dates && <small>{dates}</small>}
+                </div>
                 {choice.options.map((candidate) => (
                   <Menu.Item
                     key={candidate.id}
@@ -172,11 +190,6 @@ export function ChoiceSelector({
           />
         ) : null}
       </div>
-      {dates && (
-        <span className={styles.dates} title={dates}>
-          {dates}
-        </span>
-      )}
       {!compact && option.note ? (
         <div className={styles.note}>
           <MarkdownExcerpt source={option.note} />

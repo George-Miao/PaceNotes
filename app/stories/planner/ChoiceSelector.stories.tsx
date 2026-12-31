@@ -41,11 +41,18 @@ function Choices({ sample, scenario }: { sample: Sample; scenario: string }) {
 
 export default {
   title: "Components/Alternatives/Choice selector",
-  args: { scenario: "Populated" },
+  args: { scenario: "Single day" },
   argTypes: {
     scenario: {
       control: "select",
-      options: ["Populated", "Compact", "Rain route", "Shared route changed"],
+      options: [
+        "Single day",
+        "Multiple days",
+        "With note",
+        "Compact",
+        "Rain route",
+        "Shared route changed",
+      ],
     },
   },
   render: ({ scenario }) => (

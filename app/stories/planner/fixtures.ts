@@ -103,27 +103,37 @@ const inbox = itemForCreate("place", null, {
   details: "Save for a clear evening.",
 });
 
-const morning: TripChoice = {
-  id: choiceId,
-  name: "Saturday morning",
-  dayId: saturday,
-  selectedId: "sun",
-  parentOptionId: null,
-  options: [
-    {
-      id: "sun",
-      name: "Riverside walk",
-      note: "Go early to beat the crowds. Bring a camera.",
-      placements: [placement(river, 5), placement(bakery, 7)],
-    },
-    {
-      id: "rain",
-      name: "Tea and pastries",
-      note: "An indoor route if it rains. **Arrive 10 minutes early.**",
-      placements: [placement(tea, 6), placement({ ...bakery, startTime: "11:00" }, 7)],
-    },
-  ],
-};
+function morning(scenario: string): TripChoice {
+  const multiDay = scenario === "Multiple days";
+  const dayId = multiDay ? departure : saturday;
+  return {
+    id: choiceId,
+    name: multiDay ? "Weekend mornings" : "Saturday morning",
+    dayId: saturday,
+    selectedId: scenario === "Rain route" ? "rain" : "sun",
+    parentOptionId: null,
+    options: [
+      {
+        id: "sun",
+        name: "Riverside walk",
+        note:
+          scenario === "Single day" || multiDay
+            ? ""
+            : "Go early to beat the crowds. Bring a camera.",
+        placements: [placement(river, 5), placement(bakery, 7)],
+      },
+      {
+        id: "rain",
+        name: "Tea and pastries",
+        note: "An indoor route if it rains. **Arrive 10 minutes early.**",
+        placements: [
+          placement({ ...tea, dayId }, 6),
+          placement({ ...bakery, dayId, startTime: "11:00" }, 7),
+        ],
+      },
+    ],
+  };
+}
 
 export function itinerary(scenario: string): TripSnapshot {
   const kyoto = { title, destination: { placeId: "kyoto" }, timeZone: "Asia/Tokyo" };
@@ -195,7 +205,7 @@ export function itinerary(scenario: string): TripSnapshot {
   ];
   trip.order = entries.map((item) => item.id);
   trip.items = Object.fromEntries(entries.map((item) => [item.id, item]));
-  trip.choices = [scenario === "Rain route" ? { ...morning, selectedId: "rain" } : morning];
+  trip.choices = [morning(scenario)];
   if (scenario === "Missing lodging") {
     delete trip.items[stay.id];
     trip.order = trip.order.filter((id) => id !== stay.id);
