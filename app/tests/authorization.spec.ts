@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
 import WebSocket from "ws";
 import { listenLocal, startTestIssuer } from "./support/identity-provider";
+import { openMap } from "./support/planner";
 
 const browserTimeZone = "Asia/Kathmandu";
 test.use({ trace: "off", timezoneId: browserTimeZone });
@@ -524,6 +525,8 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(header.getByRole("button", { name: "Expenses" })).toHaveCount(0);
       await expect(header.getByRole("button", { name: "Trip settings" })).toHaveCount(0);
       await expect(header.getByRole("textbox")).toHaveCount(0);
+      await expect(visitor.locator(".map-panel")).toHaveCount(0);
+      await openMap(visitor);
       await expect(visitor.locator(".map-panel")).toBeVisible();
       await expect(
         visitor.locator(

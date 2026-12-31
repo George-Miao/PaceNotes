@@ -6,7 +6,7 @@ import { documents, trips } from "../src/db/schema";
 import { readTripDocument } from "../src/features/collaboration/document";
 import { itemForCreate } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
-import { addDayItem, clickPlannerAction } from "./support/planner";
+import { addDayItem, clickPlannerAction, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("pointer drops rejoin the reordered list without a pause", async ({ page }, testInfo) => {
@@ -295,6 +295,7 @@ test("Places to visit can jump into view and drag an item into a day", async ({
     await tripmate.getByRole("textbox", { name: "New tripmate" }).fill("Inbox editor");
     await tripmate.getByRole("button", { name: "Create tripmate" }).click();
     await expect(tripmate).toHaveCount(0);
+    await openMap(page);
     const panel = page.locator(".planner-panel");
     const inbox = page.locator(".inbox-section");
     const inboxTab = page.getByRole("button", { name: "Places to visit", exact: true });

@@ -169,9 +169,6 @@
       border-radius: 0;
       box-shadow: none;
     }
-    .view-list .map-panel {
-      display: none;
-    }
     .view-map .planner-panel {
       display: none;
     }

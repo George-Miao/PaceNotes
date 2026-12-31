@@ -49,20 +49,18 @@ export function GohanLayer(layer: LayerState) {
   const text = useTripText();
   if (!layer.gohan.layerEnabled) return null;
   return (
-    <div className={styles.controls} data-beside-search={layer.gohan.editable}>
-      <Suspense
-        fallback={
-          <span
-            className={`secondary-button ${styles.filter}`}
-            role="status"
-            aria-label={text("gohanBrowseLoading")}
-          >
-            <Skeleton className={styles.placeholder} />
-          </span>
-        }
-      >
-        <LayerTools {...layer} />
-      </Suspense>
-    </div>
+    <Suspense
+      fallback={
+        <span
+          className={`secondary-button ${styles.filter}`}
+          role="status"
+          aria-label={text("gohanBrowseLoading")}
+        >
+          <Skeleton className={styles.placeholder} />
+        </span>
+      }
+    >
+      <LayerTools {...layer} />
+    </Suspense>
   );
 }

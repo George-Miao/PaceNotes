@@ -42,6 +42,7 @@ export function SavedMapPanel({
       return placeReferences(selected).flatMap((id) => available.get(id) ?? []);
     return null;
   }, [mapPlaceId, mapDayFocus, selected, routeData, available]);
+  if (planner.display.view === "list") return null;
   return (
     <section className="map-panel" aria-label={trip.text("map")}>
       <Suspense

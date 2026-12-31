@@ -1,12 +1,12 @@
 import { Icon } from "@iconify/react";
 import panelLeftCloseIcon from "@iconify-icons/lucide/panel-left-close";
 import panelLeftOpenIcon from "@iconify-icons/lucide/panel-left-open";
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTripText } from "~/features/trip/language";
 
 export type ViewMode = "map" | "list" | "split";
 
-export function useSheetResize(setView: Dispatch<SetStateAction<ViewMode>>) {
+export function useSheetResize(onHide: () => void) {
   const [sheetHeight, setSheetHeight] = useState(48);
   const resizeSheet = (event: React.PointerEvent) => {
     if (event.button !== 0 || !event.isPrimary) return;
@@ -26,7 +26,7 @@ export function useSheetResize(setView: Dispatch<SetStateAction<ViewMode>>) {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
-      if (!moved && pointer.type === "pointerup") setView("map");
+      if (!moved && pointer.type === "pointerup") onHide();
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop);

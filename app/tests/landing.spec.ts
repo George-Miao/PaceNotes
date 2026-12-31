@@ -7,7 +7,7 @@ import { documents, trips } from "../src/db/schema";
 import { encodeTripDocument, readTripDocument } from "../src/features/collaboration/document";
 import { createInitialSnapshot, itemForCreate } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
-import { addDayItem } from "./support/planner";
+import { addDayItem, openMap } from "./support/planner";
 import { createEmptyTrip, destination } from "./support/trips";
 
 test("landing page is installable, accessible, and fits the viewport", async ({ page }) => {
@@ -189,6 +189,7 @@ test("new trips use a transient title and keep the map between days", async ({
       "Test destination",
     );
 
+    await openMap(page);
     const canvas = page.locator(".map-canvas > div");
     await expect(canvas).toHaveCount(1);
     const map = await canvas.elementHandle();

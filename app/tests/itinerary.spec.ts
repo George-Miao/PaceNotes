@@ -60,6 +60,7 @@ test("continuous days support transport, place-bound stays, and history shortcut
       .getByRole("option", { name: "Custom" })
       .click();
     await expect(editor.getByRole("combobox", { name: "Travel method: Custom" })).toBeVisible();
+    await expect(page.locator(".map-panel")).toHaveCount(0);
     await expect(editor.getByLabel("Start time")).toHaveCount(0);
     await expect(editor.getByLabel("Duration in minutes")).toHaveCount(0);
     await editor.getByLabel("Departure time").fill("23:30");

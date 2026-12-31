@@ -4,7 +4,7 @@ import { db } from "../src/db/client";
 import { trips } from "../src/db/schema";
 import { itemForCreate, lodgingForDates } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
-import { joinTripAs } from "./support/planner";
+import { joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("transport endpoints connect to adjacent itinerary places", async ({ page }, testInfo) => {
@@ -77,6 +77,7 @@ test("transport endpoints connect to adjacent itinerary places", async ({ page }
     await tripmate.getByRole("textbox", { name: "New tripmate" }).fill("Transport routing");
     await tripmate.getByRole("button", { name: "Create tripmate" }).click();
     await expect(tripmate).toHaveCount(0);
+    await openMap(page);
     const units = page.locator(".day-section").first().locator(".itinerary-unit");
     const unit = (title: string) =>
       units.filter({ has: page.getByRole("button", { name: title, exact: true }) });
@@ -400,6 +401,7 @@ test("places across days have transport unless lodging separates them", async ({
     await tripmate.getByRole("textbox", { name: "New tripmate" }).fill("Cross-day transport");
     await tripmate.getByRole("button", { name: "Create tripmate" }).click();
     await expect(tripmate).toHaveCount(0);
+    await openMap(page);
     const days = page.locator(".day-section");
     await expect(days.nth(0).locator(".missing-lodging")).toHaveCount(0);
     const missingLodging = days.nth(1).locator(".missing-lodging");

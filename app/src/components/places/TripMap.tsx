@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { MapAlternatives } from "~/components/alternatives/alternative-routes";
 import { GohanLayer, useGohanLayer } from "~/components/gohan/Layer";
 import type { GooglePlaceView } from "~/features/google/google";
@@ -49,6 +49,8 @@ export function TripMap({
   stacked,
   editor = null,
   editActions,
+  tools,
+  search,
   onSelectPlace,
 }: {
   tripId: string | null;
@@ -66,6 +68,8 @@ export function TripMap({
   stacked: boolean;
   editor?: DrawerEditor | null;
   editActions: MapEditActions | null;
+  tools?: ReactNode;
+  search?: ReactNode;
   onSelectPlace: (placeId: string | null) => void;
 }) {
   const text = useTripText();
@@ -193,7 +197,15 @@ export function TripMap({
   return (
     <div className="map-shell">
       <section ref={hostRef} style={{ height: "100%" }} aria-label={text("tripMap")} />
-      {layer ? <GohanLayer {...layer} /> : null}
+      {tools || layer ? (
+        <div className="map-search-tools">
+          <div className="map-tool-buttons">
+            {layer && <GohanLayer {...layer} />}
+            {tools}
+          </div>
+          {search && <div className="map-global-search">{search}</div>}
+        </div>
+      ) : null}
       {runtime && alternatives?.choices.length ? (
         <AlternativeLines
           runtime={runtime}

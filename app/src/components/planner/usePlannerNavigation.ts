@@ -1,6 +1,4 @@
 import {
-  type Dispatch,
-  type SetStateAction,
   startTransition,
   useCallback,
   useEffect,
@@ -18,7 +16,7 @@ type NavigationOptions = {
   snapshot: Pick<TripSnapshot, "days" | "timeZone">;
   allowExpenses: boolean;
   view: ViewMode;
-  setView: Dispatch<SetStateAction<ViewMode>>;
+  setPlannerVisible: (visible: boolean) => void;
   closeEditor: () => void;
   finishDismissal: () => void;
   cancelCreation: (() => void) | undefined;
@@ -96,7 +94,7 @@ export function usePlannerNavigation({
   snapshot,
   allowExpenses,
   view,
-  setView,
+  setPlannerVisible,
   closeEditor,
   finishDismissal,
   cancelCreation,
@@ -215,7 +213,7 @@ export function usePlannerNavigation({
 
   const changePlannerContent = (content: PlannerContent) => {
     if (view !== "map" && content === plannerContent) {
-      setView("map");
+      if (view === "split") setPlannerVisible(false);
       return;
     }
     const selectedDay = pendingJump.current ?? currentDay();
@@ -236,7 +234,7 @@ export function usePlannerNavigation({
         serial: (request?.serial ?? 0) + 1,
       }));
     }
-    if (view === "map") setView("split");
+    if (view === "map") setPlannerVisible(true);
     setPlannerContent(content);
     if (plannerContent !== "itinerary" && content === "itinerary" && selectedDay) {
       pendingJump.current = selectedDay;
@@ -355,7 +353,7 @@ export function usePlannerNavigation({
       }));
       return;
     }
-    if (view === "map") setView("split");
+    if (view === "map") setPlannerVisible(true);
     clearJumpAnimation();
     clearJumpTimeout();
     pendingJump.current = id;
@@ -413,7 +411,7 @@ export function usePlannerNavigation({
     pendingInboxJump.current = true;
     setInboxActive(true);
     mapDestinationDay.current = null;
-    if (view === "map") setView("split");
+    if (view === "map") setPlannerVisible(true);
     if (plannerContent === "itinerary")
       window.requestAnimationFrame(() => scrollToInbox(itineraryRef.current, inboxRef.current));
   };

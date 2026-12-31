@@ -6,7 +6,7 @@ import { documents, trips } from "../src/db/schema";
 import { readTripDocument } from "../src/features/collaboration/document";
 import { itemForCreate, lodgingForDates } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
-import { addDayItem, clickPlannerAction, joinTripAs } from "./support/planner";
+import { addDayItem, clickPlannerAction, joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("a new close place changes its outgoing lodging route to walking", async ({ page }) => {
@@ -34,6 +34,7 @@ test("a new close place changes its outgoing lodging route to walking", async ({
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Walking route regression");
+    await openMap(page);
     await page.getByRole("button", { name: "Map location: Museum", exact: true }).click();
     const details = page.getByRole("dialog", { name: "Place details", exact: true });
     await details.getByRole("button", { name: "Add to trip" }).click();
@@ -273,6 +274,7 @@ test("selected places and item edits save automatically", async ({ page }, testI
     );
     expect(lookups).not.toContain("selected-place");
     expect(lookups.filter((id) => id === "tokyo-e2e")).toHaveLength(1);
+    await expect(page.locator(".map-panel")).toHaveCount(0);
     const entrySelect = row.locator(".entry-select");
     await expect(entrySelect.locator("svg")).toBeVisible();
     const offset = await row.evaluate((entry) => {
@@ -352,7 +354,9 @@ test("selected places and item edits save automatically", async ({ page }, testI
     expect(placeFieldGeometry.closeBottom).toBeLessThanOrEqual(placeFieldGeometry.pickerTop);
     await changePlace.click();
     const details = page.getByRole("dialog", { name: "Place details", exact: true });
-    await expect(details).toBeVisible();
+    await expect(page.locator(".map-panel")).toHaveCount(0);
+    if (mobile) await expect(details).toBeVisible();
+    else await expect(details).toHaveCount(0);
     await expect(editor.locator("gmp-place-details")).toHaveCount(0);
     await expect(editor.getByRole("heading", { name: "Test destination" })).toBeVisible();
     await editor.getByRole("button", { name: "Edit Test destination label" }).click();
@@ -466,14 +470,16 @@ test("selected places and item edits save automatically", async ({ page }, testI
     await expect(page.locator(".item-editor")).toHaveCount(0);
     await row.nth(0).click({ position: { x: 8, y: 8 } });
     await page.reload();
-    await page
-      .getByRole("group", { name: "Planner view" })
-      .getByRole("button", { name: "Map", exact: true })
-      .click();
+    await openMap(page);
+    const map = page.getByRole("button", { name: "Map", exact: true });
+    await map.click();
     const scheduledPlace = row.nth(0);
     await scheduledPlace.click({ position: { x: 8, y: 8 } });
     await expect(editor.getByRole("heading", { name: "Test destination" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Map", exact: true })).toBeVisible();
+    await expect(map).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".map-panel")).toHaveCount(0);
+    await openMap(page);
+    await expect(details).toBeVisible();
     await page.getByRole("button", { name: "Map location: Cafe", exact: true }).click();
     await expect(page.locator(".item-editor")).toHaveCount(0);
     await expect(details).toBeVisible();
@@ -737,8 +743,7 @@ test("small screens share a flush drawer between place details and entry editing
     await close.tap();
     await expect(drawer).toHaveCount(0);
     await expect(entries.first()).toContainText("Buy tickets");
-    await page.getByRole("button", { name: "Map", exact: true }).tap();
-    await expect(page.locator(".map-panel")).toBeHidden();
+    await expect(page.locator(".map-panel")).toHaveCount(0);
     await entries.getByRole("button", { name: "Pack lunch", exact: true }).tap();
     await expect(drawer.getByRole("tab")).toHaveCount(1);
     await expect(edit).toHaveAttribute("aria-selected", "true");

@@ -9,7 +9,7 @@ import { itemForCreate } from "../src/features/trip/model";
 import { test as base } from "./support/fixtures";
 import { listenLocal } from "./support/identity-provider";
 import { serveTiles } from "./support/map-tiles";
-import { joinTripAs } from "./support/planner";
+import { joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 const browserKey = "test-browser";
@@ -66,6 +66,7 @@ async function saveMap(page: Page, id: string) {
   const provider = await serveTiles(page, browserKey);
   await page.goto(`/trips/${id}`);
   await joinTripAs(page, "Map reader");
+  await openMap(page);
   await expect(page.getByRole("button", { name: "Stop 1: River walk" })).toBeVisible();
   await page.getByRole("button", { name: "Offline map" }).click();
   const dialog = page.getByRole("dialog", { name: "Offline map" });
@@ -168,6 +169,9 @@ test("a saved map stays interactive on a cold offline launch after a failed upda
     await reader.emulateMedia({ reducedMotion: "reduce" });
     await context.setOffline(true);
     await reader.goto(`/trips/${id}`);
+    await expect(reader.locator(".planner-body")).toHaveClass(/view-list/);
+    await expect(reader.locator(".map-panel")).toHaveCount(0);
+    await openMap(reader);
     await exerciseMap(reader);
     await expect(reader.getByRole("button", { name: "Offline map" })).toHaveCount(0);
     await expect(reader.getByRole("textbox", { name: "Trip title" })).toHaveCount(0);

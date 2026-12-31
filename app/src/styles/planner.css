@@ -335,7 +335,7 @@
     display: flex;
     gap: var(--space-2);
   }
-  .map-tool-buttons > button {
+  .map-tool-buttons > .secondary-button {
     width: 2.5rem;
     min-height: 2.5rem;
     flex: 0 0 2.5rem;
@@ -444,7 +444,7 @@
   .view-map .panel-resizer {
     left: 0;
   }
-  .view-list .map-panel,
+  .view-list .day-map-focus,
   .view-list .panel-resizer {
     display: none;
   }

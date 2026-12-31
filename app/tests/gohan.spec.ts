@@ -11,7 +11,7 @@ import { test } from "./support/fixtures";
 import { startGohan } from "./support/gohan";
 import { cameraView, mockGoogle } from "./support/google";
 import { listenLocal, startTestIssuer } from "./support/identity-provider";
-import { addDayItem, clickPlannerAction, joinTripAs } from "./support/planner";
+import { addDayItem, clickPlannerAction, joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test.use({ trace: "off" });
@@ -84,6 +84,7 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     await page.setViewportSize({ width: 1550, height: 1000 });
     await page.goto(`${origin}/auth/login?returnTo=/trips/${trip}`);
     await joinTripAs(page, "Planner");
+    await openMap(page);
     const details = page.getByRole("dialog", { name: en.placeDetails, exact: true });
     const gohanTab = details.getByRole("tab", { name: en.grantGohan });
     const panel = page.getByRole("region", { name: "Gohan", exact: true });
@@ -177,6 +178,7 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     site.state.catalogReady = catalogReady.promise;
     await page.goto(url);
     try {
+      await openMap(page);
       await page.getByRole("button", { name: /^Stop 1: Breakfast$/ }).click();
       await expect(gohanTab).toHaveAttribute("aria-selected", "true");
       const loading = details.getByRole("status", { name: en.loadingPlaceDetails });
@@ -258,15 +260,21 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     await expect(gohanTab).toHaveAttribute("aria-selected", "true");
     await expect(googleTab).toHaveCount(0);
     await details.getByRole("button", { name: en.closePlaceDetails }).click();
+
+    await page.getByRole("button", { name: en.map, exact: true }).click();
+    await expect(page.locator(".map-panel")).toHaveCount(0);
     await addDayItem(page, "place", 1);
     await page.getByRole("tab", { name: "Gohan" }).click();
     await page.getByRole("searchbox", { name: en.gohanBrowseQuery }).fill("山路");
     await page.getByRole("button", { name: /^手打ちそば/ }).click();
     await expect(gohanTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".map-panel")).toHaveCount(0);
     await panel.getByRole("button", { name: en.gohanUsePlace }).click();
     const soba = page.locator(".day-section").nth(1).locator(".itinerary-entry");
     await expect(soba.locator('[data-verdict="ok"]')).toBeVisible();
     await expect(soba.getByRole("link", { name: en.gohanBrowseOpen })).toHaveCount(0);
+    await expect(page.locator(".map-panel")).toHaveCount(0);
+    await openMap(page);
     await page.setViewportSize({ width: 390, height: 800 });
     await soba.locator(".entry-select").click();
     const tabs = details.getByRole("tab");
@@ -381,6 +389,10 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     const sharedSoba = visitor.locator(".day-section").nth(1).locator(".itinerary-entry");
     await expect(sharedSoba).toBeVisible();
     await expect(sharedSoba.getByRole("link", { name: en.gohanBrowseOpen })).toHaveCount(0);
+    await expect(visitor.locator(".map-panel")).toHaveCount(0);
+    await openMap(visitor);
+    const stacks = visitor.locator(".map-marker-stack");
+    await expect(stacks.first()).toBeVisible();
     await expect(visitor.getByRole("button", { name: en.gohanLayerFilters })).toHaveCount(0);
     await visitor.getByRole("button", { name: en.tripSettings }).click();
     const visitorLayer = visitor.getByRole("checkbox", { name: en.gohanLayer });
@@ -395,7 +407,6 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     await visitor.getByRole("button", { name: en.retry }).click();
     await expect(visitor.locator('.day-section [data-verdict="must"]').first()).toBeVisible();
     await expect(sharedSoba.locator('[data-verdict="ok"]')).toBeVisible();
-    const stacks = visitor.locator(".map-marker-stack");
     const overflow = stacks.filter({ hasText: "+1" });
     const counter = overflow.getByText("+1", { exact: true });
     await expect(counter.locator('[data-verdict="ok"]')).toBeVisible();
@@ -442,6 +453,7 @@ test("Gohan reviews are read-only and personal access stays separate from anonym
     expect((await call("gohan.setWanted", { id: "soba", wanted: true })).error.code).toBe(-32003);
     expect((await http.get(photo, { headers })).status()).toBe(403);
     await page.goto(url);
+    await openMap(page);
     await expect(filters).toBeVisible();
     await clickPlannerAction(page, en.tripSettings);
     await expect(layer).toBeChecked();

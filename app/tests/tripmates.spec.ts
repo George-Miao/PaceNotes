@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../src/db/client";
 import { trips } from "../src/db/schema";
 import { test } from "./support/fixtures";
+import { openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("tripmate changes save only after an edit and the add dialog keeps its parent open", async ({
@@ -286,41 +287,27 @@ test("first trip open asks for a tripmate", async ({ page, tripId }, testInfo) =
   await page.goto(`/trips/${tripId}`);
   const dialog = page.getByRole("dialog", { name: "Who are you on this trip?" });
   await expect(dialog).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (globalThis as typeof globalThis & { __pacenotesMapConstructions?: number })
-            .__pacenotesMapConstructions ?? 0,
-      ),
-    )
-    .toBeGreaterThan(0);
-  const mapConstructions = await page.evaluate(
-    () =>
-      (globalThis as typeof globalThis & { __pacenotesMapConstructions?: number })
-        .__pacenotesMapConstructions ?? 0,
-  );
-
+  const readMapConstructions = () =>
+    page.evaluate(
+      () =>
+        (globalThis as typeof globalThis & { __pacenotesMapConstructions?: number })
+          .__pacenotesMapConstructions ?? 0,
+    );
+  expect(await readMapConstructions()).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await openMap(page);
+  await expect.poll(readMapConstructions).toBeGreaterThan(0);
+  const mapConstructions = await readMapConstructions();
+  await page.getByRole("button", { name: "Guest", exact: true }).click();
   await dialog.getByRole("textbox", { name: "New tripmate" }).fill("Tokyo editor");
   await dialog.getByRole("button", { name: "Create tripmate" }).click();
   await expect(dialog).toHaveCount(0);
   await page.waitForTimeout(250);
-  const settledMapConstructions = await page.evaluate(
-    () =>
-      (globalThis as typeof globalThis & { __pacenotesMapConstructions?: number })
-        .__pacenotesMapConstructions ?? 0,
-  );
+  const settledMapConstructions = await readMapConstructions();
   expect(settledMapConstructions - mapConstructions).toBeLessThanOrEqual(2);
   await page.waitForTimeout(250);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (globalThis as typeof globalThis & { __pacenotesMapConstructions?: number })
-            .__pacenotesMapConstructions ?? 0,
-      ),
-    )
-    .toBe(settledMapConstructions);
+  await expect.poll(readMapConstructions).toBe(settledMapConstructions);
   await page.getByRole("button", { name: "Tripmates: Tokyo editor" }).click();
   await expect(
     page

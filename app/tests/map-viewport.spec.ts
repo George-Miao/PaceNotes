@@ -7,7 +7,7 @@ import { addTripItem, readTripDocument } from "../src/features/collaboration/doc
 import { itemForCreate } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
 import { cameraView, mockGoogle } from "./support/google";
-import { joinTripAs } from "./support/planner";
+import { joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("route updates do not replay an old day map focus", async ({ page }, testInfo) => {
@@ -25,6 +25,7 @@ test("route updates do not replay an old day map focus", async ({ page }, testIn
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Map focus regression");
+    await openMap(page);
     await expect
       .poll(() =>
         page.evaluate(
@@ -73,6 +74,7 @@ test("grouped stops zoom continuously into the unobscured map", async ({ context
     await mockGoogle(page, true);
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Cluster viewer");
+    await openMap(page);
     const stack = page.locator(".map-marker-stack");
     await expect(stack).toHaveCount(1);
     await expect.poll(async () => (await cameraView(page))?.visibleLat).toBeCloseTo(35.502, 2);
@@ -148,6 +150,7 @@ test("map keeps locations from every day visible", async ({ page }) => {
 
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Map editor");
+    await openMap(page);
     const firstMarker = page.getByRole("button", { name: "Stop 1: First day place" });
     const secondMarker = page.getByRole("button", { name: "Stop 1: Second day place" });
     await expect(firstMarker).toBeVisible();
@@ -193,6 +196,7 @@ test("day changes and reload keep the current map viewport", async ({ page }, te
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/trips/${id}?view=calendar#${firstDay}`);
     await joinTripAs(page, "Map viewport editor");
+    await openMap(page);
     await expect.poll(async () => (await cameraView(page))?.lng).toBeCloseTo(139.5);
     const initial = await cameraView(page);
 
@@ -254,6 +258,10 @@ test("day changes and reload keep the current map viewport", async ({ page }, te
       )
       .toEqual({ latitude: 44.123, longitude: -71.456, zoom: 9 });
     await page.reload();
+    await expect(page.locator(".planner-body")).toHaveClass(/view-list/);
+    await expect(page.locator(".map-panel")).toHaveCount(0);
+    expect(await cameraView(page)).toBeNull();
+    await openMap(page);
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -306,14 +314,16 @@ test("each day can focus its route on the map", async ({ page }, testInfo) => {
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Day route map editor");
-    const focusButtons = page.locator(".day-map-focus");
+    const focusButtons = page.getByRole("button", { name: /^Show .* route on map$/ });
+    await expect(page.locator(".day-section")).toHaveCount(3);
+    await expect(focusButtons).toHaveCount(0);
+    await openMap(page);
     await expect(focusButtons).toHaveCount(3);
     await expect(focusButtons.nth(0)).toHaveAccessibleName("Show Saturday, April 10 route on map");
     await expect(focusButtons.nth(0).locator("svg")).toBeVisible();
     await expect(focusButtons.nth(1)).toHaveAccessibleName("Show Sunday, April 11 route on map");
     await expect(focusButtons.nth(2)).toBeDisabled();
 
-    await page.getByRole("button", { name: "Map", exact: true }).click();
     await focusButtons.nth(0).click();
     await expect.poll(async () => (await cameraView(page))?.lng).toBeCloseTo(139);
     await focusButtons.nth(1).click();
@@ -393,6 +403,7 @@ test("map features stay visible across every trip day", async ({ page }) => {
   try {
     await page.goto(`/trips/${routeTrip}`);
     await joinTripAs(page, "Trip-wide map");
+    await openMap(page);
     const dates = page.locator(".date-tabs [data-day-tab]");
     await expect(dates.nth(0)).toHaveAttribute("aria-current", "date");
     await expect(page.locator(".map-number-marker")).toHaveCount(3);
@@ -408,6 +419,7 @@ test("map features stay visible across every trip day", async ({ page }) => {
 
     await page.goto(`/trips/${transportTrip}`);
     await joinTripAs(page, "Transport map");
+    await openMap(page);
     await expect(dates.nth(0)).toHaveAttribute("aria-current", "date");
     await expect(page.locator(".map-number-marker")).toHaveCount(4);
     expect(await page.locator(".map-number-marker span").allTextContents()).toEqual([

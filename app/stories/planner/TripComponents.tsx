@@ -53,7 +53,7 @@ function useTripComponents(signedIn: boolean) {
     additions,
     timing.setTimePrompt,
   );
-  // Isolated cards don't mount the map that hosts the mobile drawer. Keep their editors inline.
+  // Isolated cards don't mount the planner's drawer. Keep their editors inline.
   const editor = plannerEditor(
     trip,
     data,

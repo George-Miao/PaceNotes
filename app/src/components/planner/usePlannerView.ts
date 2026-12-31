@@ -13,7 +13,11 @@ export function usePlannerView(
   cancelCreation?: () => void,
 ) {
   const stacked = useMediaQuery("(max-width: 48rem)", {});
-  const [view, setView] = useState<ViewMode>("split");
+  const [view, setView] = useState<ViewMode>("list");
+  const toggleMap = () => setView((current) => (current === "split" ? "list" : "split"));
+  const setPlannerVisible = (visible: boolean) => {
+    setView((current) => (current === "list" ? current : visible ? "split" : "map"));
+  };
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusedExpenseId, setFocusedExpenseId] = useState<string | null>(null);
   const [editorDay, setEditorDay] = useState<string | null>(null);
@@ -48,7 +52,7 @@ export function usePlannerView(
     snapshot,
     allowExpenses: snapshot.expenses !== undefined,
     view,
-    setView,
+    setPlannerVisible,
     closeEditor,
     finishDismissal: stacked ? closeEditor : finishDismissal,
     cancelCreation,
@@ -95,9 +99,8 @@ export function usePlannerView(
     setSelectedId(id);
     setEditorDay(targetDay);
     setEditorBoundary(boundary);
-    const placeId = snapshot.items[id]?.place?.placeId ?? null;
-    setMapPlaceId(placeId);
-    if (placeId || snapshot.items[id]?.type === "transport") setView("split");
+    setMapPlaceId(snapshot.items[id]?.place?.placeId ?? null);
+    if (view === "map") setPlannerVisible(true);
   };
   const moveEditor = (dayId: string | null) => {
     setEditorDay(dayId);
@@ -109,7 +112,6 @@ export function usePlannerView(
 
   const focusDayRoute = (dayId: string) => {
     setMapPlaceId(null);
-    setView((current) => (current === "list" ? "split" : current));
     setMapDayFocus((request) => ({
       dayId,
       serial: (request?.serial ?? 0) + 1,
@@ -122,7 +124,7 @@ export function usePlannerView(
     setEditorDay(destinationDay);
     setEditorBoundary(null);
     setMapPlaceId(placeId);
-    setView("split");
+    setPlannerVisible(true);
   };
   const selectMapPlace = (placeId: string | null, orderedItems: TripItem[]) => {
     if (plannerContent === "expenses" && snapshot.expenses && placeId) {
@@ -136,7 +138,7 @@ export function usePlannerView(
         item && Object.values(snapshot.expenses).find((expense) => expense.itemId === item.id);
       if (linked) {
         setFocusedExpenseId(linked.id);
-        if (view === "map") setView("split");
+        if (view === "map") setPlannerVisible(true);
         return;
       }
       if (item) {
@@ -151,7 +153,7 @@ export function usePlannerView(
 
   return {
     navigation,
-    display: { view, setView, stacked },
+    display: { view, toggleMap, setPlannerVisible, stacked },
     selection: {
       stacked,
       selected,

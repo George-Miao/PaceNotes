@@ -6,7 +6,7 @@ import type { AlternativeChange } from "../src/features/trip/alternatives";
 import { itemForCreate } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
 import { mockGoogle } from "./support/google";
-import { clickPlannerAction, joinTripAs } from "./support/planner";
+import { clickPlannerAction, joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 function googleRequests(page: Page) {
@@ -587,6 +587,7 @@ test("alternatives compare nested routes and export only the displayed stops", a
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Visitor");
+    await openMap(page);
     const section = page.locator(".day-section").first();
     const exported = section.getByRole("link", { name: "Open this day in Google Maps" });
     await expect(exported).toHaveAttribute("href", /museum/);

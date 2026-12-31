@@ -99,7 +99,6 @@ test("calendar view schedules items and shows the calendar on mobile", async ({
     const mapViewButton = page
       .getByRole("group", { name: "Planner view" })
       .getByRole("button", { name: "Map", exact: true });
-    await mapViewButton.click();
     await expect(mapViewButton).toHaveAttribute("aria-pressed", "false");
     const lodgingSegments = calendar.locator('[data-calendar-lodging-id="calendar-hotel"]');
     await expect(lodgingSegments).toHaveCount(1);

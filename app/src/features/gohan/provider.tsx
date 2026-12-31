@@ -74,7 +74,7 @@ export default function GohanProvider({
   editing: { trip: PlannerTrip; additions: PlannerCreation } | null;
   connectable: boolean;
 }) {
-  const { map, display, navigation, selection } = planner;
+  const { map, navigation, selection } = planner;
   const { setMapPlaceId } = map;
   const paused = editing?.trip.paused ?? false;
   const token = editing?.additions.creation?.token;
@@ -227,7 +227,6 @@ export default function GohanProvider({
     open(restaurant, pick) {
       if (generation !== serial.current) return;
       selection.closeEditor();
-      display.setView((view) => (view === "list" ? "split" : view));
       setPanel({
         id: restaurant.id,
         url: restaurant.url,

@@ -68,6 +68,7 @@ export function PlanLayout({
             <SavedMapPanel map={saved} planner={planner} data={data} trip={trip} />
           ) : (
             <PlannerMap
+              visible={planner.display.view !== "list"}
               trip={trip}
               data={data}
               map={planner.map}
@@ -126,8 +127,9 @@ export function PlannerFrame({
   children?: ReactNode;
 }) {
   const { navigation, display, selection } = planner;
-  const { view, setView } = display;
-  const { sheetHeight, resizeSheet } = useSheetResize(setView);
+  const { view, setPlannerVisible } = display;
+  const hidePlanner = () => setPlannerVisible(false);
+  const { sheetHeight, resizeSheet } = useSheetResize(hidePlanner);
   const plannerRef = useRef<HTMLElement>(null);
   const hasMap = Boolean(mapPanel);
   const editable = editing && !editing.trip.paused;
@@ -170,7 +172,7 @@ export function PlannerFrame({
                 title={text("hideItinerary")}
                 onPointerDown={resizeSheet}
                 onClick={(event) => {
-                  if (event.detail === 0) setView("map");
+                  if (event.detail === 0) hidePlanner();
                 }}
               />
             )
@@ -182,7 +184,7 @@ export function PlannerFrame({
           <PanelResizer
             plannerRef={plannerRef}
             view={view}
-            onToggle={() => setView((current) => (current === "map" ? "split" : "map"))}
+            onToggle={() => setPlannerVisible(view === "map")}
           />
         )}
         {mapPanel}

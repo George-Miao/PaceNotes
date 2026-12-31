@@ -4,7 +4,7 @@ import { db } from "../src/db/client";
 import { trips } from "../src/db/schema";
 import { itemForCreate, lodgingForDates } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
-import { joinTripAs } from "./support/planner";
+import { joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("planner loads a trip with a lodging gap", async ({ page }, testInfo) => {
@@ -238,6 +238,8 @@ test("route legs without detailed geometry use a dashed direct map line", async 
   ]);
   try {
     await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Route geometry editor");
+    await openMap(page);
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -285,6 +287,8 @@ test("routes with provider geometry use a solid map line when details are incomp
   ]);
   try {
     await page.goto(`/trips/${id}`);
+    await joinTripAs(page, "Route geometry editor");
+    await openMap(page);
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -351,6 +355,7 @@ test("removing the only stop leaves a persistent lodging gap", async ({ page }) 
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Lodging gap");
+    await openMap(page);
     const day = page.locator(".day-section").first();
     const routeModes = day.getByRole("combobox", { name: /^Travel mode:/ });
     await expect(routeModes).toHaveCount(2);

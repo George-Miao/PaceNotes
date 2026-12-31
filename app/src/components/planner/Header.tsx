@@ -74,7 +74,7 @@ export function PlannerHeader({
 }) {
   const { text, snapshot, choices, offline } = trip;
   const { plannerContent, changePlannerContent } = navigation;
-  const { view, setView, stacked } = display;
+  const { view, toggleMap, stacked } = display;
   const availableTabs = editing || offline ? contentTabs : contentTabs.slice(0, 2);
   const session = editing?.session;
   const editable = session && !session.trip.paused;
@@ -95,9 +95,7 @@ export function PlannerHeader({
               aria-label={text(content)}
               title={text(content)}
               aria-pressed={view !== "map" && plannerContent === content}
-              onClick={() => {
-                if (hasMap || content !== plannerContent) changePlannerContent(content);
-              }}
+              onClick={() => changePlannerContent(content)}
             >
               <Icon icon={icon} />
             </button>
@@ -114,7 +112,7 @@ export function PlannerHeader({
                 title={text("map")}
                 aria-pressed={view !== "list"}
                 disabled={view === "map"}
-                onClick={() => setView((current) => (current === "split" ? "list" : "split"))}
+                onClick={toggleMap}
               >
                 <Icon icon={mapIcon} />
               </button>

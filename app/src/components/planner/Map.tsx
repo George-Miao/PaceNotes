@@ -3,6 +3,7 @@ import downloadIcon from "@iconify-icons/lucide/download";
 import searchIcon from "@iconify-icons/lucide/search";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { addTripItemWithNextTravelMode, moveTripItem } from "~/features/collaboration/document";
+import { useGohan } from "~/features/gohan/context";
 import { type GooglePlaceView, resolveGooglePlace } from "~/features/google/google";
 import { buildDayPlans } from "~/features/trip/day-plan";
 import { itemForCreate } from "~/features/trip/model";
@@ -21,6 +22,11 @@ const TripMap = lazy(async () => {
   return { default: module.TripMap };
 });
 
+const PlaceDrawer = lazy(() =>
+  import("~/components/places/MapPlaceDetails").then(({ MapPlaceDetails }) => ({
+    default: MapPlaceDetails,
+  })),
+);
 const MapDownload = lazy(() => import("~/components/places/MapDownload"));
 
 type MapEditing = {
@@ -32,6 +38,7 @@ type MapEditing = {
 };
 
 type MapProps = {
+  visible?: boolean;
   trip: PlannerPlan;
   searchLabel: string;
   data: PlanData;
@@ -86,7 +93,16 @@ function DownloadControl({
   );
 }
 
-export function PlannerMap({ trip, data, map, selection, editing, searchLabel }: MapProps) {
+export function PlannerMap({
+  visible = true,
+  trip,
+  data,
+  map,
+  selection,
+  editing,
+  searchLabel,
+}: MapProps) {
+  const gohan = useGohan();
   const { snapshot, displayed, choices, text } = trip;
   const {
     orderedItems,
@@ -106,7 +122,7 @@ export function PlannerMap({ trip, data, map, selection, editing, searchLabel }:
   const editingPlace = editingPlaceId ? placeViews.get(editingPlaceId) : undefined;
   const editable = editing !== null;
   const mapPlacement = useMemo(() => {
-    if (!mapPlaceId || !editable) return null;
+    if (!visible || !mapPlaceId || !editable) return null;
     const item = orderedItems.find(
       (candidate) =>
         candidate.type === "place" &&
@@ -116,40 +132,55 @@ export function PlannerMap({ trip, data, map, selection, editing, searchLabel }:
     if (!item?.dayId) return null;
     const dayIndex = snapshot.days.findIndex((day) => day.id === item.dayId);
     return dayIndex < 0 ? null : { itemId: item.id, dayNumber: dayIndex + 1 };
-  }, [mapPlaceId, orderedItems, snapshot.days, editable]);
+  }, [visible, mapPlaceId, orderedItems, snapshot.days, editable]);
+  if (!visible && !drawer && !gohan?.selected) return null;
   const actions = editing ? mapActions(editing, data, map, selection) : null;
+  const editActions = actions && { placement: mapPlacement, ...actions };
+  const destination = placeViews.get(snapshot.destination.placeId);
+  const selectedPlaceId = drawer ? (editingPlaceId ?? null) : mapPlaceId;
+
+  if (!visible) {
+    return (
+      <Suspense fallback={null}>
+        <PlaceDrawer
+          ref={null}
+          stacked
+          autoFocus
+          editor={drawer}
+          placeId={selectedPlaceId}
+          countryHint={editingPlace?.countryCode ?? destination?.countryCode ?? null}
+          editActions={editActions}
+          onClose={selection.closeEditor}
+        />
+      </Suspense>
+    );
+  }
+
+  const searchOpen = editing?.additions.creation?.anchor === "top";
+  const tools = editing && (
+    <>
+      <DownloadControl
+        key={snapshot.id}
+        trip={trip}
+        data={data}
+        signedIn={editing.session.settings.signedIn}
+      />
+      <button
+        type="button"
+        className="secondary-button planner-search-button"
+        data-place-trigger
+        aria-label={searchLabel}
+        title={searchLabel}
+        aria-expanded={searchOpen}
+        onClick={editing.additions.searchPlaces}
+      >
+        <Icon icon={searchIcon} />
+      </button>
+    </>
+  );
 
   return (
     <section className="map-panel" aria-label={text("map")}>
-      {editing ? (
-        <div className="map-search-tools">
-          <div className="map-tool-buttons">
-            <DownloadControl
-              key={snapshot.id}
-              trip={trip}
-              data={data}
-              signedIn={editing.session.settings.signedIn}
-            />
-            <button
-              type="button"
-              className="secondary-button planner-search-button"
-              data-place-trigger
-              aria-label={searchLabel}
-              title={searchLabel}
-              aria-expanded={
-                editing.additions.creation?.type === "place" &&
-                editing.additions.creation.anchor === "top"
-              }
-              onClick={editing.additions.searchPlaces}
-            >
-              <Icon icon={searchIcon} />
-            </button>
-          </div>
-          {editing.additions.creation?.anchor === "top" ? (
-            <div className="map-global-search">{editing.additions.renderCreationSearch()}</div>
-          ) : null}
-        </div>
-      ) : null}
       {placeViewError ? <p className="map-error">{text("somePlacesUnavailable")}</p> : null}
       <Suspense
         fallback={
@@ -160,6 +191,8 @@ export function PlannerMap({ trip, data, map, selection, editing, searchLabel }:
       >
         <TripMap
           tripId={editing ? snapshot.id : null}
+          tools={tools}
+          search={searchOpen && editing.additions.renderCreationSearch()}
           alternatives={{
             anonymous: !editing,
             items: allItems,
@@ -171,7 +204,7 @@ export function PlannerMap({ trip, data, map, selection, editing, searchLabel }:
             places: preview?.places ?? placeViews,
             previewed: preview?.options,
           }}
-          destination={placeViews.get(snapshot.destination.placeId)}
+          destination={destination}
           transports={transports}
           stops={stops}
           routes={routeLegs}
@@ -181,8 +214,8 @@ export function PlannerMap({ trip, data, map, selection, editing, searchLabel }:
           editingPlace={editingPlace}
           stacked={stacked}
           editor={drawer}
-          selectedPlaceId={drawer ? (editingPlaceId ?? null) : mapPlaceId}
-          editActions={actions && { placement: mapPlacement, ...actions }}
+          selectedPlaceId={selectedPlaceId}
+          editActions={editActions}
           onSelectPlace={(placeId) => selectMapPlace(placeId, orderedItems)}
         />
       </Suspense>

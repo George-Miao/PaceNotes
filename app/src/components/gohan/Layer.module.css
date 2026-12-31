@@ -1,18 +1,4 @@
-.controls {
-  position: absolute;
-  z-index: 11;
-  top: var(--space-3);
-  right: var(--space-3);
-}
-
-.controls[data-beside-search="true"] {
-  right: calc(var(--space-3) + 2.5rem + var(--space-2));
-}
-
 .filter {
-  width: 2.5rem;
-  min-height: 2.5rem;
-  padding: 0;
   box-shadow: var(--elevation-card);
 }
 

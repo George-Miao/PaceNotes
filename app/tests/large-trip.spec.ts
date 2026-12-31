@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./support/fixtures";
-import { joinTripAs } from "./support/planner";
+import { joinTripAs, openMap } from "./support/planner";
 
 // Recording screenshots and DOM snapshots competes with the frames we measure.
 test.use({ trace: "off" });
@@ -29,6 +29,7 @@ test("a 500-place trip keeps map overlays stable and changes days promptly", asy
   );
   await page.goto(`/trips/${tripId}`);
   await joinTripAs(page, "Performance editor");
+  await openMap(page);
   const title = page.getByRole("textbox", { name: "Trip title" });
   await expect(title).toHaveValue("Shared Tokyo plan");
   await waitForRoutes(page);
@@ -139,6 +140,7 @@ test("resizing a 500-place split avoids itinerary recommits", async ({
   });
   await page.goto(`/trips/${tripId}`);
   await joinTripAs(page, "Resize performance editor");
+  await openMap(page);
   await expect(page.getByRole("textbox", { name: "Trip title" })).toHaveValue("Shared Tokyo plan");
   await waitForRoutes(page);
   await page.waitForTimeout(500);

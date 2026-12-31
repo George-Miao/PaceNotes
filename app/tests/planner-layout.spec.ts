@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../src/db/client";
 import { trips } from "../src/db/schema";
 import { test } from "./support/fixtures";
-import { joinTripAs } from "./support/planner";
+import { joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("icon buttons show their accessible labels on hover", async ({ page, tripId }, testInfo) => {
@@ -61,9 +61,10 @@ test("navbar keeps each view mode available", async ({ page }) => {
     const itinerary = page.getByRole("region", { name: "Itinerary", exact: true });
     const mapPanel = page.locator(".map-panel");
     await expect(controls.getByRole("button")).toHaveCount(1);
-    await expect(map).toHaveAttribute("aria-pressed", "true");
-    await map.click();
-    await expect(mapPanel).toBeHidden();
+    await expect(map).toHaveAttribute("aria-pressed", "false");
+    await expect(mapPanel).toHaveCount(0);
+    await page.locator(".content-tabs").getByRole("button", { name: "Itinerary" }).click();
+    await expect(mapPanel).toHaveCount(0);
     await expect(itinerary).toBeVisible();
     await expect(page.getByRole("button", { name: "Hide itinerary", exact: true })).toBeHidden();
     await expect(itinerary).toHaveCSS("border-top-width", "0px");
@@ -567,6 +568,7 @@ test("drawer button resizes without closing and restores the sidebar width", asy
     await tripmate.getByRole("textbox", { name: "New tripmate" }).fill("Drawer editor");
     await tripmate.getByRole("button", { name: "Create tripmate" }).click();
     await expect(tripmate).toHaveCount(0);
+    await openMap(page);
     const itinerary = page.getByRole("region", { name: "Itinerary", exact: true });
     const drawer = page.getByRole("button", { name: "Hide itinerary", exact: true });
     await expect(drawer).toBeVisible();
@@ -621,6 +623,7 @@ test("mobile itinerary sheet follows pointer drag", async ({ page }, testInfo) =
     await tripmate.getByRole("textbox", { name: "New tripmate" }).fill("Mobile sheet editor");
     await tripmate.getByRole("button", { name: "Create tripmate" }).click();
     await expect(tripmate).toHaveCount(0);
+    await openMap(page);
     const panel = page.getByRole("region", { name: "Itinerary", exact: true });
     const handle = page.locator(".mobile-sheet-handle");
     await expect(handle).toBeVisible();

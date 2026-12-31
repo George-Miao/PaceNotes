@@ -7,7 +7,7 @@ import { readTripDocument } from "../src/features/collaboration/document";
 import { itemForCreate } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
 import { mockGoogle } from "./support/google";
-import { joinTripAs } from "./support/planner";
+import { joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("entry hover enlarges pins and brings a hidden stop to the front of its stack", async ({
@@ -29,6 +29,7 @@ test("entry hover enlarges pins and brings a hidden stop to the front of its sta
     await mockGoogle(page, true);
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Visitor");
+    await openMap(page);
     const single = page.getByRole("button", { name: "Stop 1: Visit 1" });
     const stack = page.locator(".map-marker-stack-pin");
     await expect(single).toBeVisible();
@@ -91,6 +92,7 @@ test("map marker numbers restart for each day after an earlier-day addition", as
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Map number editor");
+    await openMap(page);
 
     await expect(page.getByRole("button", { name: "Stop 1: First day place" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Stop 1: Later day place" })).toBeVisible();
@@ -110,6 +112,7 @@ test("map search stays on the map and the itinerary starts below the date tabs",
     await tripmate.getByRole("textbox", { name: "New tripmate" }).fill("Toolbar search editor");
     await tripmate.getByRole("button", { name: "Create tripmate" }).click();
     await expect(tripmate).toHaveCount(0);
+    await openMap(page);
 
     const itinerary = page.locator(".planner-header .content-tabs").getByRole("button", {
       name: "Itinerary",
@@ -244,6 +247,7 @@ test("an unplanned map place opens its details from expenses", async ({ page }) 
     await page.goto(`/trips/${id}?view=expenses`);
     await joinTripAs(page, "Map expense editor");
     await expect(page.getByRole("heading", { name: "Expenses", exact: true })).toBeVisible();
+    await openMap(page);
     await page.getByRole("button", { name: "Map location: Museum", exact: true }).click();
     const details = page.getByRole("dialog", { name: "Place details" });
     await expect(details.getByRole("heading", { name: "City Museum" })).toBeVisible();
@@ -287,6 +291,7 @@ test("map place additions choose the nearest day and open the editor", async ({
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Map editor");
+    await openMap(page);
     const map = await page.locator(".map-canvas > div").elementHandle();
     const details = page.getByRole("dialog", { name: "Place details", exact: true });
 

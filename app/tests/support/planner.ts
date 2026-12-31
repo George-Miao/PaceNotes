@@ -10,6 +10,13 @@ export async function clickPlannerAction(page: Page, name: string) {
   }
 }
 
+export async function openMap(page: Page) {
+  const toggle = page.locator(".planner-header .view-tabs button");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(page.locator(".map-panel")).toBeVisible();
+}
+
 export async function joinTripAs(page: Page, name: string) {
   const join = page.getByRole("dialog", { name: "Who are you on this trip?" });
   await join.getByRole("textbox", { name: "New tripmate" }).fill(name);
