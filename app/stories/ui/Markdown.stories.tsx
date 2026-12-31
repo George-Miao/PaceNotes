@@ -34,3 +34,4 @@ export default {
 } satisfies Meta<{ scenario: string }>;
 
 export const Example = { name: "Markdown" };
+export const Excerpt = { args: { scenario: "Excerpt" } };

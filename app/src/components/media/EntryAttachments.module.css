@@ -38,6 +38,7 @@
 
 .list {
   grid-column: 3 / -1;
+  padding: 0 0 var(--space-1) var(--space-1-half);
 }
 
 [data-entry-photo] ~ .list {

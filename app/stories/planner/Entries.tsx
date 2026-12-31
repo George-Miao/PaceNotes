@@ -48,6 +48,7 @@ export function Entries({
     stopsByPlace: data.stopsByPlace,
     legs,
     distanceUnit: snapshot.distanceUnit,
+    timeZone: snapshot.timeZone,
     warnings: buildScheduleWarnings(
       items,
       legs,
@@ -78,7 +79,7 @@ export function Entries({
     <div
       className="planner-days"
       data-map-scope
-      style={{ maxWidth: "42rem", paddingInline: "var(--space-3)", background: "var(--surface)" }}
+      style={{ maxWidth: "42rem", background: "var(--surface-raised)" }}
     >
       <section className="day-section" aria-busy={dragging}>
         {heading && (

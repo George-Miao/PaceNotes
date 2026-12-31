@@ -318,19 +318,21 @@ test("Places to visit can jump into view and drag an item into a day", async ({
     const destinationBox = await destination.locator(".itinerary-list").boundingBox();
     if (!handleBox || !destinationBox) throw new Error("Missing inbox drag geometry");
 
-    await page.mouse.move(handleBox.x + 8, handleBox.y + 8);
+    // Lift horizontally so the dragged row's top clears the existing stop's midpoint.
+    const liftY = handleBox.y + handleBox.height / 8;
+    await page.mouse.move(handleBox.x + 8, liftY);
     await page.mouse.down();
-    await page.mouse.move(handleBox.x + 8, handleBox.y + 16);
+    await page.mouse.move(handleBox.x + 16, liftY);
     await expect(page.locator(".itinerary-entry.is-dragging")).toHaveCount(1);
     await page.mouse.move(
       destinationBox.x + destinationBox.width / 2,
-      destinationBox.y + destinationBox.height - 8,
+      destinationBox.y + destinationBox.height * 0.875,
       { steps: 8 },
     );
     await page.mouse.up();
 
     await expect(source).toHaveCount(0);
-    await expect(destination.locator(".entry-select")).toHaveCount(2);
+    await expect(destination.locator(".entry-select")).toHaveText(["Existing stop", "Visit later"]);
     await expect.poll(() => pinColor(candidatePin)).toBe(dayColor);
     await expect.poll(readCandidateTravelMode).toBe("WALKING");
     await page.reload();

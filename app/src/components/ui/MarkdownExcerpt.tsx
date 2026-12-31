@@ -6,7 +6,7 @@ const InlineMarkdown = lazy(() =>
 
 export const MarkdownExcerpt = memo(function MarkdownExcerpt({ source }: { source: string }) {
   return (
-    <Suspense fallback={"\u00a0"}>
+    <Suspense fallback={null}>
       <InlineMarkdown source={source} />
     </Suspense>
   );

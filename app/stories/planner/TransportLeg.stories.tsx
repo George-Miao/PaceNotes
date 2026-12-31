@@ -54,3 +54,4 @@ export default {
 } satisfies Meta<{ scenario: string }>;
 
 export const Example = { name: "Transport leg" };
+export const ReadOnly = { args: { scenario: "Read-only" } };

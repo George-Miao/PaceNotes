@@ -15,12 +15,16 @@ test("first and last day controls extend the trip", async ({ page }) => {
   try {
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Day range editor");
-    await expect(page.getByRole("button", { name: /^Add a day before / })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: /^Add a day after / })).toHaveCount(1);
-
-    await page.getByRole("button", { name: /^Add a day before / }).click();
+    const menus = page.getByRole("button", { name: /^Day actions for / });
+    const before = page.getByRole("menuitem", { name: /^Add a day before / });
+    const after = page.getByRole("menuitem", { name: /^Add a day after / });
+    await menus.first().click();
+    await expect(after).toHaveCount(0);
+    await before.click();
     await expect(page.locator(".day-section")).toHaveCount(4);
-    await page.getByRole("button", { name: /^Add a day after / }).click();
+    await menus.last().click();
+    await expect(before).toHaveCount(0);
+    await after.click();
     await expect(page.locator(".day-section")).toHaveCount(5);
 
     await expect
@@ -150,10 +154,10 @@ test("deleting a day keeps its reservation in Places to visit from the calendar"
     await joinTripAs(page, "Reservation editor");
     page.once("dialog", (dialog) => dialog.accept());
     await page
-      .locator(".day-section")
+      .getByRole("button", { name: /^Day actions for / })
       .first()
-      .getByRole("button", { name: /^Delete day / })
       .click();
+    await page.getByRole("menuitem", { name: /^Delete day / }).click();
     await expect(page.locator(".day-section")).toHaveCount(2);
     await page.getByRole("button", { name: "Calendar", exact: true }).click();
     await page.getByRole("button", { name: "Places to visit", exact: true }).click();

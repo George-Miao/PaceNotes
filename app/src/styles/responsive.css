@@ -199,32 +199,6 @@
       cursor: ns-resize;
       touch-action: none;
     }
-    .view-split .planner-days > .day-section:first-child {
-      padding-top: 0;
-    }
-    @media (max-width: 30rem) {
-      .day-heading {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        align-items: start;
-      }
-      .day-actions {
-        flex-wrap: wrap;
-      }
-    }
-    .itinerary-entry {
-      grid-template-columns: auto 1.5rem minmax(0, 1fr) var(--entry-end, auto);
-    }
-    .entry-type-icon {
-      width: var(--size-avatar);
-    }
-    .itinerary-entry .status-pill {
-      display: none;
-    }
-    .route-endpoint,
-    .transport-leg {
-      grid-template-columns: 1.5rem minmax(0, 1fr) auto;
-    }
     .update-toast {
       right: var(--space-2);
       bottom: var(--space-2);

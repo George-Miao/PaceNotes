@@ -18,11 +18,11 @@ test("icon buttons show their accessible labels on hover", async ({ page, tripId
   await expect(tooltip).toHaveText("Trip settings");
   await expect(tooltip).toHaveCSS("opacity", "1");
 
-  const deleteDay = page.locator('.day-heading .icon-button[aria-label^="Delete day "]').first();
-  const deleteDayLabel = await deleteDay.getAttribute("aria-label");
-  if (!deleteDayLabel) throw new Error("Delete day label is missing");
-  await deleteDay.hover();
-  await expect(tooltip).toHaveText(deleteDayLabel);
+  const dayMenu = page.getByRole("button", { name: /^Day actions for / }).first();
+  const dayMenuLabel = await dayMenu.getAttribute("aria-label");
+  if (!dayMenuLabel) throw new Error("Day menu label is missing");
+  await dayMenu.hover();
+  await expect(tooltip).toHaveText(dayMenuLabel);
   await expect(tooltip).toHaveCSS("opacity", "1");
 
   await page.mouse.move(0, 0);
@@ -225,6 +225,7 @@ test("narrow planner controls keep titles and actions readable", async ({ page }
           const bounds = heading.getBoundingClientRect();
           return {
             titleHeight: title.getBoundingClientRect().height,
+            sharesRow: title.getBoundingClientRect().bottom > actions.getBoundingClientRect().top,
             actionsInside: [...actions.children].every((action) => {
               const rect = action.getBoundingClientRect();
               return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
@@ -232,6 +233,7 @@ test("narrow planner controls keep titles and actions readable", async ({ page }
           };
         });
       expect(dayLayout.titleHeight).toBeLessThanOrEqual(44);
+      expect(dayLayout.sharesRow).toBe(true);
       expect(dayLayout.actionsInside).toBe(true);
     }
 

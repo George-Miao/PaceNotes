@@ -4,7 +4,7 @@
   gap: var(--space-1-half);
 }
 
-.label > span {
+.label > span[aria-hidden] {
   width: 0.5625rem;
   height: 0.5625rem;
   flex: none;

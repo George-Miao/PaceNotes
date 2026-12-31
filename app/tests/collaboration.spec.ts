@@ -57,7 +57,7 @@ test("an open trip stays readable until the next sync, without blocking navigati
     const entry = page.getByRole("button", { name: "Rail pass", exact: true });
     await entry.click();
     await expect(entry).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByRole("button", { name: /^More item types for / })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Day actions for / })).toHaveCount(0);
     await entry.click();
     await expect(status).toContainText("Connecting");
     reconnect.resolve();

@@ -56,9 +56,6 @@
     border-radius: 0 0 var(--radius-s) var(--radius-s);
     background: var(--surface-raised);
   }
-  .itinerary-unit > .itinerary-entry:has(+ .item-editor) {
-    border-radius: var(--radius-s) var(--radius-s) 0 0;
-  }
   .item-editor .section-heading,
   .editor-grid > * {
     min-width: 0;

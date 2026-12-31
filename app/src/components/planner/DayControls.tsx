@@ -14,11 +14,12 @@ import trainIcon from "@iconify-icons/lucide/train-front";
 import triangleAlertIcon from "@iconify-icons/lucide/triangle-alert";
 import { memo, useMemo } from "react";
 import type { AlternativeActions } from "~/components/alternatives/Controls";
+import { formatDay } from "~/components/calendar/calendar-coordinates";
 import { addTripDay, deleteTripDay } from "~/features/collaboration/document";
 import { googleMapsDayLinks } from "~/features/google/route-export";
 import type { MapStop } from "~/features/routing/model";
 import { rangeImpact } from "~/features/trip/alternatives";
-import { useTripText } from "~/features/trip/language";
+import { useTripText, useUiLanguage } from "~/features/trip/language";
 import type { TripDay } from "~/features/trip/model";
 import type { PlannerCreation } from "./creation";
 import styles from "./DayControls.module.css";
@@ -154,46 +155,49 @@ export function useDayActions(
   );
 }
 
-export const DayHeading = memo(function DayHeading({
-  day,
-  dayIndex,
-  dayCount,
-  dayLabel,
-  missingLodging,
-  itemCount,
-  stops,
-  actions,
-  editable,
-  offline = false,
-  menuOpen,
-}: {
+type DayMenuProps = {
   day: TripDay;
   dayIndex: number;
   dayCount: number;
   dayLabel: string;
-  missingLodging: boolean;
   itemCount: number;
-  stops: readonly MapStop[] | undefined | null;
   actions: ReturnType<typeof useDayActions>;
+  menuOpen: boolean;
+};
+
+type DayHeadingProps = DayMenuProps & {
+  missingLodging: boolean;
+  stops: readonly MapStop[] | undefined | null;
   editable: boolean;
   offline?: boolean;
-  menuOpen: boolean;
-}) {
+};
+
+export const DayHeading = memo(function DayHeading(props: DayHeadingProps) {
+  const { day, dayIndex, dayCount, dayLabel, itemCount, missingLodging, stops, actions } = props;
   const text = useTripText();
-  const dayId = day.id;
-  const first = dayIndex === 0;
-  const last = dayIndex === dayCount - 1;
+  const language = useUiLanguage();
+  const shortDate = useMemo(() => formatDay(day.date, language), [day.date, language]);
   const focusLabel = text("showDayRouteOnMap", { date: dayLabel });
+  const countLabel = text("dayItemCount", { count: itemCount });
   return (
     <header className="day-heading">
       <div className="day-summary">
-        <h2>
-          <DayLabel date={day.date} index={dayIndex}>
-            {dayLabel}
-          </DayLabel>
-        </h2>
+        <div className={styles.date}>
+          <h2 aria-label={dayLabel}>
+            <DayLabel date={day.date} index={dayIndex}>
+              <span className={styles.fullDate}>{dayLabel}</span>
+              <span className={styles.shortDate} title={dayLabel}>
+                {shortDate}
+              </span>
+            </DayLabel>
+          </h2>
+          <span className="sr-only">{countLabel}</span>
+          <b title={countLabel} aria-hidden="true">
+            {itemCount}
+          </b>
+        </div>
         <DayWeather date={day.date} />
-        {!last && missingLodging && (
+        {dayIndex < dayCount - 1 && missingLodging && (
           <small className="missing-lodging">
             <Icon className="missing-lodging-icon" icon={triangleAlertIcon} aria-hidden="true" />
             {text("noLodging")}
@@ -201,7 +205,6 @@ export const DayHeading = memo(function DayHeading({
         )}
       </div>
       <div className="day-actions">
-        <b>{itemCount}</b>
         {stops !== null && (
           <>
             <button
@@ -210,123 +213,112 @@ export const DayHeading = memo(function DayHeading({
               aria-label={focusLabel}
               title={focusLabel}
               disabled={!stops?.length}
-              onClick={() => actions.focus(dayId)}
+              onClick={() => actions.focus(day.id)}
             >
               <Icon icon={eyeIcon} />
             </button>
-            {!offline && <DayRouteControl stops={stops} />}
+            {!props.offline && <DayRouteControl stops={stops} />}
           </>
         )}
-        {editable && (
-          <>
-            {first && (
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={text("addDayBefore", { date: dayLabel })}
-                disabled={dayCount >= 30}
-                onClick={() => actions.addDayAtEdge("before")}
-              >
-                <Icon icon={plusIcon} />
-              </button>
-            )}
-            {last && (
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={text("addDayAfter", { date: dayLabel })}
-                disabled={dayCount >= 30}
-                onClick={() => actions.addDayAtEdge("after")}
-              >
-                <Icon icon={plusIcon} />
-              </button>
-            )}
-            {(first || last) && (
-              <button
-                type="button"
-                className="icon-button danger-icon"
-                aria-label={text("deleteDay", { date: dayLabel })}
-                disabled={dayCount <= 1}
-                onClick={() => actions.removeDay(dayId, itemCount)}
-              >
-                <Icon icon={calendarDeleteIcon} />
-              </button>
-            )}
-            <DayAddControl
-              dayLabel={dayLabel}
-              menuOpen={menuOpen}
-              onMenuOpenChange={(visible) => actions.menu(dayId, visible)}
-              onPlace={() => actions.add(dayId, "place")}
-              onAdd={(type) => actions.add(dayId, type)}
-              onAlternative={() => actions.open({ kind: "new", dayId })}
-            />
-          </>
-        )}
+        {props.editable && <DayMenu {...props} />}
       </div>
     </header>
   );
 });
 
-function DayAddControl({
+function DayMenu({
+  day,
+  dayIndex,
+  dayCount,
   dayLabel,
+  itemCount,
   menuOpen,
-  onMenuOpenChange,
-  onPlace,
-  onAdd,
-  onAlternative,
-}: {
-  dayLabel: string;
-  menuOpen: boolean;
-  onMenuOpenChange: (open: boolean) => void;
-  onPlace: () => void;
-  onAdd: (type: DayAddItemType) => void;
-  onAlternative: () => void;
-}) {
+  actions,
+}: DayMenuProps) {
   const text = useTripText();
+  const label = text("dayActions", { date: dayLabel });
+  const first = dayIndex === 0;
+  const last = dayIndex === dayCount - 1;
 
   return (
     <div className={styles.group}>
       <button
         type="button"
         data-place-trigger
+        aria-label={text("place")}
         className={`primary-button ${styles.place}`}
-        onClick={onPlace}
+        onClick={() => actions.add(day.id, "place")}
       >
         <Icon icon={mapPinPlusIcon} />
-        {text("place")}
+        <span>{text("place")}</span>
       </button>
-      <Menu.Root open={menuOpen} onOpenChange={onMenuOpenChange} modal={false}>
-        <Menu.Trigger
-          className={`primary-button ${styles.more}`}
-          aria-label={text("moreItemTypes", { date: dayLabel })}
-        >
+      <Menu.Root open={menuOpen} onOpenChange={(open) => actions.menu(day.id, open)} modal={false}>
+        <Menu.Trigger className="icon-button" aria-label={label}>
           <Icon icon={ellipsisIcon} />
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner className={styles.positioner} align="end" sideOffset={4}>
-            <Menu.Popup
-              className={`menu-surface ${styles.menu}`}
-              aria-label={text("addItemToDay", { date: dayLabel })}
-            >
+            <Menu.Popup className={`menu-surface ${styles.menu}`} aria-label={label}>
               {itemTypes.map(({ type, icon }) => {
-                const label = text(type);
+                const item = text(type);
                 return (
                   <Menu.Item
                     key={type}
                     nativeButton
                     render={<button type="button" />}
-                    aria-label={text("addType", { type: label.toLocaleLowerCase() })}
-                    onClick={() => onAdd(type)}
+                    aria-label={text("addType", { type: item.toLocaleLowerCase() })}
+                    onClick={() => actions.add(day.id, type)}
                   >
                     <Icon icon={icon} />
-                    {label}
+                    {item}
                   </Menu.Item>
                 );
               })}
-              <Menu.Item nativeButton render={<button type="button" />} onClick={onAlternative}>
+              <Menu.Item
+                nativeButton
+                render={<button type="button" />}
+                onClick={() => actions.open({ kind: "new", dayId: day.id })}
+              >
                 <Icon icon={branchIcon} />
                 {text("alternative")}
               </Menu.Item>
+              {(first || last) && (
+                <>
+                  <Menu.Separator className={styles.separator} />
+                  {first && (
+                    <Menu.Item
+                      nativeButton
+                      render={<button type="button" />}
+                      disabled={dayCount >= 30}
+                      onClick={() => actions.addDayAtEdge("before")}
+                    >
+                      <Icon icon={plusIcon} />
+                      {text("addDayBefore", { date: dayLabel })}
+                    </Menu.Item>
+                  )}
+                  {last && (
+                    <Menu.Item
+                      nativeButton
+                      render={<button type="button" />}
+                      disabled={dayCount >= 30}
+                      onClick={() => actions.addDayAtEdge("after")}
+                    >
+                      <Icon icon={plusIcon} />
+                      {text("addDayAfter", { date: dayLabel })}
+                    </Menu.Item>
+                  )}
+                  <Menu.Item
+                    nativeButton
+                    render={<button type="button" />}
+                    className={styles.remove}
+                    disabled={dayCount <= 1}
+                    onClick={() => actions.removeDay(day.id, itemCount)}
+                  >
+                    <Icon icon={calendarDeleteIcon} />
+                    {text("deleteDay", { date: dayLabel })}
+                  </Menu.Item>
+                </>
+              )}
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>

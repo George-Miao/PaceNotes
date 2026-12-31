@@ -191,7 +191,7 @@ test("opening a tall editor and switching entries keeps the clicked card in plac
     lodging: lodgingForDates(day, "2027-04-11"),
   });
   const notes = (date: string) =>
-    Array.from({ length: 12 }, (_, i) => itemForCreate("note", date, { title: `Stop ${i}` }));
+    Array.from({ length: 20 }, (_, i) => itemForCreate("note", date, { title: `Stop ${i}` }));
   const id = await createEmptyTrip([...notes(day), stay, ...notes("2027-04-11")]);
   try {
     await page.goto(`/trips/${id}`);
@@ -274,6 +274,19 @@ test("selected places and item edits save automatically", async ({ page }, testI
     expect(lookups).not.toContain("selected-place");
     expect(lookups.filter((id) => id === "tokyo-e2e")).toHaveLength(1);
     const entrySelect = row.locator(".entry-select");
+    await expect(entrySelect.locator("svg")).toBeVisible();
+    const offset = await row.evaluate((entry) => {
+      const center = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      };
+      const title = entry.querySelector(".entry-select span");
+      const icon = entry.querySelector(".entry-select svg");
+      if (!title || !icon) throw new Error("Missing place title or icon");
+      const middle = center(entry);
+      return Math.max(Math.abs(center(title) - middle), Math.abs(center(icon) - middle));
+    });
+    expect(offset).toBeLessThan(0.5);
     await entrySelect.focus();
     await entrySelect.press("Tab");
     await page.keyboard.press("Shift+Tab");
@@ -503,7 +516,8 @@ test("deleting a day cancels its pending place addition", async ({ page }) => {
       );
     });
     page.once("dialog", (dialog) => dialog.accept());
-    await firstDay.getByRole("button", { name: /^Delete day / }).click();
+    await firstDay.getByRole("button", { name: /^Day actions for / }).click();
+    await page.getByRole("menuitem", { name: /^Delete day / }).click();
     await expect(page.locator(".day-section")).toHaveCount(2);
     await expect(page.locator(".place-search")).toHaveCount(0);
     await page.waitForTimeout(1_000);

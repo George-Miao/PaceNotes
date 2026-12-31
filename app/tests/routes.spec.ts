@@ -407,7 +407,7 @@ test("routes within one day use one day color", async ({ page }) => {
       document.body.append(probe);
       const gray = getComputedStyle(probe).color;
       probe.remove();
-      return rails.every((rail) => getComputedStyle(rail).backgroundImage.includes(gray));
+      return rails.every((rail) => getComputedStyle(rail).backgroundColor === gray);
     });
     expect(railsAreGray).toBe(true);
     await expect(legs.locator(".leg-rail").first()).toHaveCSS("width", "1px");

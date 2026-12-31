@@ -134,6 +134,7 @@ function useItinerary(
         places: placeViews,
         stopsByPlace,
         distanceUnit: snapshot.distanceUnit,
+        timeZone: snapshot.timeZone,
         editing: entryActions,
         onSelect,
       },

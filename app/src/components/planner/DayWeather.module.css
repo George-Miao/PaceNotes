@@ -42,6 +42,19 @@
   color: var(--color-border-strong);
 }
 
+@container itinerary (width < 32rem) {
+  .trigger {
+    gap: var(--space-half);
+  }
+}
+
+@container itinerary (width < 22rem) {
+  .trigger {
+    padding-inline: var(--space-1);
+    font-size: var(--font-size-caption);
+  }
+}
+
 .loading {
   width: 4.5rem;
   height: 0.8125rem;

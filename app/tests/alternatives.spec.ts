@@ -170,7 +170,7 @@ test("alternatives keep schedule edits local to the option and preserve another 
     await page.goto(`/trips/${id}`);
     await joinTripAs(page, "Alice");
     const firstDay = page.locator(".day-section").first();
-    await firstDay.getByRole("button", { name: /^More item types for / }).click();
+    await firstDay.getByRole("button", { name: /^Day actions for / }).click();
     await page.getByRole("menuitem", { name: "Alternative", exact: true }).click();
     const create = page.getByRole("dialog", { name: "Add alternative" });
     await create.getByLabel("Alternative name").fill("Departure");

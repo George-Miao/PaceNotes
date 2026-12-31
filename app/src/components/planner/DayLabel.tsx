@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { dayColor, inboxColor } from "~/features/trip/day-colors";
 import { useTripText } from "~/features/trip/language";
 import styles from "./DayLabel.module.css";
@@ -9,7 +10,7 @@ export function DayLabel({
 }: {
   date: string;
   index: number;
-  children?: string | undefined;
+  children?: ReactNode;
 }) {
   return (
     <time className={styles.label} dateTime={date}>

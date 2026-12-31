@@ -25,6 +25,6 @@ export async function addDayItem(page: Page, type: AddItemName, dayIndex = 0) {
     await day.getByRole("button", { name: "Place", exact: true }).click();
     return;
   }
-  await day.getByRole("button", { name: /^More item types for / }).click();
+  await day.getByRole("button", { name: /^Day actions for / }).click();
   await page.getByRole("menuitem", { name: `Add ${type}`, exact: true }).click();
 }

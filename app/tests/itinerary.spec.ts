@@ -38,12 +38,14 @@ test("continuous days support transport, place-bound stays, and history shortcut
     await expect(days.nth(0).locator(".itinerary-entry")).toHaveCount(1);
     await page.getByRole("button", { name: "Close editor", exact: true }).click();
     await expect(page.locator(".item-editor")).toHaveCount(0);
-    for (let index = 0; index < 12; index += 1) {
+    // Overflow the full-height list even on a tall phone.
+    const noteCount = 19;
+    for (let index = 1; index < noteCount; index += 1) {
       await addDayItem(page, "note");
     }
     await dates.nth(1).click();
     await expect(dates.nth(1)).toHaveAttribute("aria-current", "date");
-    await expect(days.nth(0).locator(".itinerary-entry")).toHaveCount(13);
+    await expect(days.nth(0).locator(".itinerary-entry")).toHaveCount(noteCount);
     await expect(days.nth(1).getByRole("button", { name: "Place", exact: true })).toBeInViewport();
     await expect
       .poll(() => page.locator(".planner-scroll").evaluate((element) => element.scrollTop))
@@ -92,6 +94,8 @@ test("continuous days support transport, place-bound stays, and history shortcut
       await expect(action).toHaveText("");
     }
     await expect(transportRow).toContainText("Cable car");
+    await expect(transportRow.locator(".entry-time time")).toHaveText("23:30");
+    await expect(transportRow.locator(".entry-time small")).toContainText("01:15");
     await page.reload();
     await dates.nth(1).click();
     await expect(dates.nth(1)).toHaveAttribute("aria-current", "date");
@@ -133,12 +137,12 @@ test("continuous days support transport, place-bound stays, and history shortcut
     await expect(reservationSearch.getByLabel("Date")).not.toHaveValue("");
     await pick("Search Google Places", "reservation-without-time");
     await reservationSearch.getByRole("button", { name: "Add reservation" }).click();
-    await expect(days.nth(0).locator(".itinerary-entry")).toHaveCount(13);
+    await expect(days.nth(0).locator(".itinerary-entry")).toHaveCount(noteCount);
     await expect(reservationSearch).toContainText("Choose a date and time");
     await reservationSearch.getByLabel("Start time").fill("19:30");
     await pick("Search Google Places", "reserved-place");
     await reservationSearch.getByRole("button", { name: "Add reservation" }).click();
-    await expect(days.nth(0).locator(".itinerary-entry")).toHaveCount(14);
+    await expect(days.nth(0).locator(".itinerary-entry")).toHaveCount(noteCount + 1);
     const reservationRow = days.nth(0).locator(".itinerary-entry").last();
     await reservationRow.click({ position: { x: 8, y: 8 } });
     await expect(editor.getByLabel("Start time")).toHaveValue("19:30");
@@ -165,8 +169,6 @@ test("continuous days support transport, place-bound stays, and history shortcut
     await expect(dates.nth(1)).toHaveAttribute("aria-current", "date");
     const duplicateStay = days.nth(1).locator(".lodging-boundary");
     await expect(duplicateStay).toHaveCount(1);
-    await expect(duplicateStay).toHaveCSS("border-left-width", "1px");
-    await expect(duplicateStay).toHaveCSS("box-shadow", "none");
     await expect(days.nth(1).locator(".itinerary-entry").first()).toHaveClass(/lodging-boundary/);
     await expect(
       days.nth(0).locator(".lodging-boundary button[aria-label^='Reorder']"),
@@ -203,9 +205,16 @@ test("per-day add controls target their day and date navigation follows the view
     const days = page.locator(".day-section");
     const dates = page.locator(".date-tabs [data-day-tab]");
     await expect(page.locator(".planner-toolbar")).toHaveCount(0);
-    await expect(
-      page.locator(".day-heading").getByRole("button", { name: /^Delete day / }),
-    ).toHaveCount(2);
+    const menus = days.getByRole("button", { name: /^Day actions for / });
+    for (const index of [0, 1, 2]) {
+      await menus.nth(index).click();
+      await expect(page.getByRole("menuitem", { name: "Add note" })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: /^Delete day / })).toHaveCount(
+        index === 1 ? 0 : 1,
+      );
+      await page.keyboard.press("Escape");
+      await expect(menus.nth(index)).toBeFocused();
+    }
     await expect(days.getByRole("button", { name: "Place", exact: true })).toHaveCount(3);
     await addDayItem(page, "note", 1);
     await expect(days.nth(0).locator(".itinerary-entry")).toHaveCount(18);

@@ -287,10 +287,7 @@ test("trip language can override the local UI language", async ({ page }) => {
       )
       .toBe("ja");
 
-    await page
-      .getByRole("button", { name: /のその他の項目タイプ$/ })
-      .first()
-      .click();
+    await page.getByRole("button", { name: "4月10日土曜日の操作", exact: true }).click();
     await page.getByRole("menuitem", { name: "メモを追加" }).click();
     await expect(page.locator(".entry-select").first()).toHaveText("新しいメモ");
 

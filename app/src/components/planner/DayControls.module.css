@@ -1,17 +1,60 @@
 @layer modules {
+  .date {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-half);
+  }
+
+  .date time {
+    flex-direction: row-reverse;
+  }
+
+  .shortDate {
+    display: none;
+  }
+
   .group {
     display: inline-flex;
+    gap: var(--space-half);
+    margin-inline-start: var(--space-half);
   }
 
   .group .place {
-    border-radius: var(--radius-m) 0 0 var(--radius-m);
+    min-height: var(--size-control-small);
+    min-width: var(--size-control-small);
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-s);
   }
 
-  .group .more {
-    width: var(--size-control);
-    padding: 0;
-    border-radius: 0 var(--radius-m) var(--radius-m) 0;
-    box-shadow: inset var(--border-width) 0 var(--color-border);
+  @container itinerary (width < 32rem) {
+    .group .place {
+      padding: 0;
+    }
+
+    .place span,
+    .fullDate {
+      display: none;
+    }
+
+    .shortDate {
+      display: inline;
+    }
+  }
+
+  @container itinerary (width < 22rem) {
+    .date {
+      gap: var(--space-1);
+    }
+
+    .shortDate {
+      font-size: var(--font-size-small);
+    }
+
+    .group {
+      gap: 0;
+      margin: 0;
+    }
   }
 
   .positioner {
@@ -43,6 +86,12 @@
     text-align: left;
   }
 
+  .separator {
+    height: var(--border-width);
+    margin: var(--space-1);
+    background: var(--color-border);
+  }
+
   .menu a {
     padding-block: var(--space-2);
     text-decoration: none;
@@ -58,5 +107,16 @@
     width: var(--size-icon);
     height: var(--size-icon);
     color: var(--color-text-subtle);
+  }
+
+  .menu .remove,
+  .menu .remove svg {
+    color: var(--color-danger);
+  }
+
+  .menu [data-disabled],
+  .menu [data-disabled] svg {
+    color: var(--color-text-subtlest);
+    cursor: not-allowed;
   }
 }

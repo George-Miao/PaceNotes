@@ -229,6 +229,7 @@ export function ItineraryList({
   stopsByPlace,
   legs,
   distanceUnit,
+  timeZone,
   warnings,
   selection,
   onSelect,
@@ -249,6 +250,7 @@ export function ItineraryList({
   stopsByPlace: ReadonlyMap<string, MapStop>;
   legs: RouteLeg[];
   distanceUnit: DistanceUnit;
+  timeZone: string;
   warnings: ReadonlyMap<string, string[]>;
   selection: ItinerarySelection | null;
   onSelect: SelectEntry;
@@ -285,7 +287,6 @@ export function ItineraryList({
         const key = boundary ? `${item.id}:${boundary}` : item.id;
         const leg = legByDestination.get(key);
         const continuation = continuations.has(key);
-        const gap = key !== keys[0] && !leg && !continuation;
         const selected = selection?.selectedId === item.id;
         const active =
           selected && selection.editorDay === dayId && selection.editorBoundary === boundary;
@@ -296,7 +297,12 @@ export function ItineraryList({
           (entry) => entry.id === item.id && entry.boundary === boundary && entry.dayId === dayId,
         )?.panel;
         return (
-          <div className={`itinerary-unit${gap ? " entry-gap" : ""}`} key={item.id}>
+          <div
+            className="itinerary-unit"
+            key={item.id}
+            data-first={key === keys[0] && !leg ? "" : undefined}
+            data-last={key === keys.at(-1) ? "" : undefined}
+          >
             {renderBefore?.(item)}
             <ItineraryEntry
               item={item}
@@ -310,6 +316,7 @@ export function ItineraryList({
               leg={leg}
               continuation={continuation}
               distanceUnit={distanceUnit}
+              timeZone={timeZone}
               warning={warnings.get(item.id)?.join(" ")}
               selected={selected}
               expandable={expandable}

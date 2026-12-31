@@ -2,6 +2,7 @@ import { Draggable, type DraggableProvided, type DraggableStateSnapshot } from "
 import { Icon } from "@iconify/react";
 import chevronDownIcon from "@iconify-icons/lucide/chevron-down";
 import chevronUpIcon from "@iconify-icons/lucide/chevron-up";
+import confirmedIcon from "@iconify-icons/lucide/circle-check";
 import routeIcon from "@iconify-icons/lucide/route";
 import trashIcon from "@iconify-icons/lucide/trash-2";
 import { type CSSProperties, lazy, memo, Suspense } from "react";
@@ -22,6 +23,7 @@ import {
   useUiLanguage,
 } from "~/features/trip/language";
 import {
+  arrivalTimeFor,
   type DistanceUnit,
   lodgingLeaveTime,
   type TravelMode,
@@ -70,6 +72,7 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   leg,
   continuation,
   distanceUnit,
+  timeZone,
   warning,
   selected,
   editing,
@@ -90,6 +93,7 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   leg: RouteLeg | undefined;
   continuation: boolean;
   distanceUnit: DistanceUnit;
+  timeZone: string;
   warning: string | undefined;
   selected: boolean;
   editing: EntryActions | null;
@@ -102,10 +106,28 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   const language = useUiLanguage();
   const text = useTripText();
   const title = itemTitle(item, places, text);
+  const leaveTime =
+    boundary === "start" && item.lodging && boundaryDate
+      ? lodgingLeaveTime(item.lodging, boundaryDate)
+      : null;
+  const start = leaveTime ?? item.startTime;
+  const end =
+    !boundary && dayId && start && item.durationMinutes > 0
+      ? arrivalTimeFor(start, item.durationMinutes, {
+          date: dayId,
+          timeZone,
+          choice: item.timeChoice ?? null,
+        })
+      : null;
+  const preview = (editing || !open) && item.details.trim().length > 0;
+  const transport = item.transport && transportDescription(item, places, language);
+  const modeOnly = item.transport && !item.transport.from && !item.transport.to;
   const marker = mapEntry(item);
   const stop = stopsByPlace.get(marker["data-map-place"]);
   const toId = marker["data-map-to"];
   const destination = toId && toId !== stop?.placeId ? stopsByPlace.get(toId) : undefined;
+  const numbered = stop || destination;
+  const typeIcon = <Icon icon={iconForItem(item)} aria-hidden="true" />;
   const renderEntry = (drag?: DraggableProvided, state?: DraggableStateSnapshot) => {
     const style: CSSProperties | undefined = state?.isDropAnimating
       ? { ...drag?.draggableProps.style, transitionDuration: "0.01s" }
@@ -136,19 +158,25 @@ export const ItineraryEntry = memo(function ItineraryEntry({
           style={style}
           className={`itinerary-entry${boundary ? " lodging-boundary" : ""}${selected ? " is-selected" : ""}${state?.isDragging ? " is-dragging" : ""}`}
         >
-          {(stop || destination) && (
-            <span className="entry-stops">
-              {stop && <StopNumber stop={stop} />}
-              {destination && <StopNumber stop={destination} />}
-            </span>
-          )}
-          <time>
-            {boundary === "start" && item.lodging && boundaryDate
-              ? `${text("leaveAt")} ${lodgingLeaveTime(item.lodging, boundaryDate)}`
-              : (item.startTime ?? (boundary ? text(boundary) : ""))}
-          </time>
-          <span className="entry-type-icon" aria-hidden="true">
-            <Icon icon={iconForItem(item)} />
+          <div className="entry-time">
+            {leaveTime && <small>{text("leaveAt")}</small>}
+            <time>{start ?? (boundary ? text(boundary) : "")}</time>
+            {end && (
+              <small>
+                <span className="sr-only">{text(item.transport ? "arrivalTime" : "end")} </span>
+                {end}
+              </small>
+            )}
+          </div>
+          <span className="entry-type-icon">
+            {numbered ? (
+              <span className="entry-stops">
+                {stop && <StopNumber stop={stop} />}
+                {destination && <StopNumber stop={destination} />}
+              </span>
+            ) : (
+              typeIcon
+            )}
           </span>
           <div className="entry-copy">
             <div className="entry-heading">
@@ -161,29 +189,31 @@ export const ItineraryEntry = memo(function ItineraryEntry({
                 onFocus={editing?.prepareEditor}
                 onClick={({ currentTarget }) => onSelect(currentTarget, item, dayId, boundary)}
               >
-                {title}
+                {numbered && typeIcon}
+                <span>{title}</span>
               </button>
               {item.gohanUrl ||
               (item.place && (item.type === "place" || item.type === "reservation")) ? (
                 <ItemVerdict item={item} />
               ) : null}
+              {editing && item.reservation?.confirmation && (
+                <span className="status-pill" title={text("confirmed")}>
+                  <Icon icon={confirmedIcon} aria-hidden="true" />
+                  <span>{text("confirmed")}</span>
+                </span>
+              )}
             </div>
-            {item.details && (editing || !open) ? (
+            {preview && (
               <small>
+                {modeOnly && transport ? `${transport} · ` : null}
                 <MarkdownExcerpt source={item.details} />
               </small>
-            ) : null}
-            {item.transport ? <small>{transportDescription(item, places, language)}</small> : null}
+            )}
+            {transport && (!preview || !modeOnly) && <small>{transport}</small>}
             {warning ? <small className="schedule-warning">{warning}</small> : null}
           </div>
           {editing && (
             <>
-              {item.reservation?.confirmation ? (
-                <span className="status-pill">
-                  <i aria-hidden="true" />
-                  {text("confirmed")}
-                </span>
-              ) : null}
               {!open && <EntryPhoto item={item} places={places} />}
               <div className="entry-actions">
                 {!boundary ? (
@@ -262,11 +292,10 @@ export function TransportLeg(
   if ("placeholder" in props) {
     return (
       <div className="transport-leg leg-preview" aria-hidden="true">
-        <i className="leg-rail" />
-        <span className="leg-summary">
-          <Icon icon={routeIcon} aria-hidden="true" />
-          {text("transport")}
-        </span>
+        <i className="leg-rail">
+          <Icon icon={routeIcon} />
+        </i>
+        <span className="leg-summary">{text("transport")}</span>
         <i className="leg-mode-placeholder" />
       </div>
     );
@@ -282,9 +311,10 @@ export function TransportLeg(
       className={`transport-leg state-${leg.state}`}
       style={{ "--leg-color": leg.color, ...motionStyle } as CSSProperties}
     >
-      <i className="leg-rail" aria-hidden="true" />
+      <i className="leg-rail" aria-hidden="true">
+        <Icon icon={iconForTravelMode(leg.mode)} />
+      </i>
       <span className="leg-summary">
-        <Icon icon={iconForTravelMode(leg.mode)} aria-hidden="true" />
         {leg.state === "updating"
           ? text("updatingRoute")
           : `${leg.state === "stale" ? `${text("stale")} - ` : ""}${[
@@ -319,7 +349,7 @@ export function TransportLeg(
           />
         </Suspense>
       ) : (
-        <span>{travelModeLabel(language, leg.mode)}</span>
+        <span className="leg-label">{travelModeLabel(language, leg.mode)}</span>
       )}
     </div>
   );

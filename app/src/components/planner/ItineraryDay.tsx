@@ -74,7 +74,10 @@ export function ItineraryDay({
         : null,
     [rendered, items, legs, day.date, timeZone, language, calendarStartHour],
   );
-  const height = size?.count === count ? size.height : `${4.5 + (count ? 4 * count : 2)}rem`;
+  const height =
+    size?.count === count
+      ? size.height
+      : `${2.5 + (count ? 2.75 * count + 1.75 * legs.length : 2)}rem`;
   return (
     <section
       ref={virtual ? observe : undefined}

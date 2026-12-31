@@ -6,20 +6,20 @@ import { TripComponents } from "./TripComponents";
 
 export default {
   title: "Components/Planner/Itinerary",
-  args: { scenario: "Populated" },
+  args: { scenario: "Populated", narrow: false },
   argTypes: {
     scenario: {
       control: "select",
       options: ["Populated", "Empty", "One day", "Long trip", "Overlap", "Rain route", "Offline"],
     },
   },
-  render: ({ scenario }) => (
+  render: ({ scenario, narrow }) => (
     <TripComponents scenario={scenario}>
       {(sample) => (
         <div
           className="planner"
           data-map-scope
-          style={{ maxWidth: "42rem", height: "calc(100dvh - 2rem)" }}
+          style={{ maxWidth: narrow ? "24rem" : "42rem", height: "calc(100dvh - 2rem)" }}
         >
           <DateTabs trip={sample.trip} navigation={sample.navigation} />
           <div
@@ -47,6 +47,7 @@ export default {
       )}
     </TripComponents>
   ),
-} satisfies Meta<{ scenario: string }>;
+} satisfies Meta<{ scenario: string; narrow: boolean }>;
 
 export const Example = { name: "Itinerary" };
+export const Narrow = { args: { narrow: true } };
