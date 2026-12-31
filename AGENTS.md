@@ -76,7 +76,7 @@ Load the matching doc before changing its area:
 - Respect compressed JavaScript size budgets (enforced by `pnpm --dir app build`): initial application shell below 150 KiB, planner route below 250 KiB before the lazy map chunk, and lazy map chunk below 50 KiB with the map kept behind its lazy boundary.
 - Add tests only for new observable contracts or plausible regressions. Run browser collaboration checks against real PostgreSQL and Hocuspocus rather than mocking the live data path, and keep external Google test services out of normal CI.
 - Add documentation only when the user asks for it or a behavior change makes existing documentation factually incorrect.
-- After every change, check the local dev server. If none is running, start one and create a mock trip with enough detail to demonstrate the change. Otherwise, reuse the running server and verify that the mock trip shows the change correctly.
+- After every change, verify it on the local dev server. Reuse the running server and sample trip when available. Otherwise, start the server with Infisical and create a sample trip with real Google Place IDs. Confirm Google Maps renders the map and trip markers in Split view. Reserve Google mocks for automated tests and Storybook.
 - When debugging or checking the UI in a visible browser, keep it open and reuse the same window and tabs. Do not close and relaunch it between checks or when finished.
 - Use Conventional Commits with a subject line only (omit commit bodies and co-author lines).
 
@@ -88,7 +88,7 @@ Run all commands from the repository root:
 - `nix develop`: open a shell with Node.js 24, pnpm 11, PostgreSQL 18, and Docker Compose.
 - `pnpm --dir app install`: install application dependencies.
 - `pnpm --dir app db:migrate`: apply PostgreSQL migrations.
-- `pnpm --dir app dev`: start the web development server.
+- `infisical run --env=dev -- pnpm --dir app dev`: start the web development server with Google Maps credentials from Infisical. Set `DATABASE_URL` and `RATE_LIMIT_SALT` locally first. Use a local origin allowed by the browser key.
 - `pnpm --dir app typecheck`: check TypeScript.
 - `pnpm --dir app lint`: check formatting and lint rules with Biome.
 - `pnpm --dir app test`: run unit and CRDT tests.
