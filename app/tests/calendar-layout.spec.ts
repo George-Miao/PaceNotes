@@ -4,7 +4,7 @@ import { db } from "../src/db/client";
 import { trips } from "../src/db/schema";
 import { itemForCreate } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
-import { joinTripAs } from "./support/planner";
+import { joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
 
 test("calendar ends on the final labeled hour", async ({ page }) => {
@@ -141,7 +141,9 @@ test("calendar transport legs follow overlap lanes and reduce details by width",
     await page.goto(`/trips/${id}?view=calendar#2027-04-10`);
     await joinTripAs(page, "Route layout editor");
     const calendar = page.getByRole("region", { name: "Trip calendar" });
-    await expect(calendar).toBeVisible();
+    const fourLanes = calendar.locator(`[data-calendar-track="${cases[2].dayId}"]`);
+    await expect(fourLanes.locator("[data-calendar-route-icon]").first()).toBeVisible();
+    await openMap(page);
     await calendar.locator("[data-calendar-time-gutter]").evaluate((element) => {
       element.parentElement?.style.setProperty("--calendar-track-height", "2880px");
     });
