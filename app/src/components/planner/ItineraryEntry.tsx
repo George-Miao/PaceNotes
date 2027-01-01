@@ -1,11 +1,13 @@
 import { Draggable, type DraggableProvided, type DraggableStateSnapshot } from "@hello-pangea/dnd";
 import { Icon } from "@iconify/react";
-import chevronDownIcon from "@iconify-icons/lucide/chevron-down";
-import chevronUpIcon from "@iconify-icons/lucide/chevron-up";
 import confirmedIcon from "@iconify-icons/lucide/circle-check";
 import routeIcon from "@iconify-icons/lucide/route";
-import trashIcon from "@iconify-icons/lucide/trash-2";
 import { type CSSProperties, lazy, memo, Suspense } from "react";
+import {
+  type MenuInvocationEvent,
+  type MenuPoint,
+  menuInvocation,
+} from "~/components/calendar/menu-invocation";
 import { ItemVerdict } from "~/components/gohan/Verdict";
 import { EntryAttachments } from "~/components/media/EntryAttachments";
 import { EntryPhoto } from "~/components/media/EntryPhoto";
@@ -31,20 +33,20 @@ import {
   type TripLanguage,
   travelModes,
 } from "~/features/trip/model";
-import type { PlannerEditor } from "./editor";
+import { holdEntry } from "./entry-gestures";
 import type { SelectEntry } from "./ItineraryList";
 import { iconForItem, iconForTravelMode } from "./item-icon";
-import type { PlannerSchedule } from "./usePlannerSchedule";
+import type { EntryTarget } from "./useEntryMenu";
 
 const TravelModeDropdown = lazy(() =>
   import("~/components/ui/Dropdown").then(({ Dropdown }) => ({ default: Dropdown })),
 );
 
-export type EntryActions = Pick<PlannerEditor, "removeItem"> &
-  Pick<PlannerSchedule, "moveVisible"> & {
-    onTravelMode: (id: string, mode: TravelMode) => void;
-    prepareEditor: () => void;
-  };
+export type EntryActions = {
+  openMenu: (target: EntryTarget) => void;
+  onTravelMode: (id: string, mode: TravelMode) => void;
+  prepareEditor: () => void;
+};
 
 function StopNumber({ stop }: { stop: MapStop }) {
   const text = useTripText();
@@ -63,7 +65,6 @@ function StopNumber({ stop }: { stop: MapStop }) {
 export const ItineraryEntry = memo(function ItineraryEntry({
   item,
   dayId,
-  items,
   index,
   boundary,
   boundaryDate,
@@ -78,13 +79,11 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   editing,
   expandable,
   open,
-  owned,
   droppableId,
   onSelect,
 }: {
   item: TripItem;
   dayId: string | null;
-  items: TripItem[];
   index: number;
   boundary: "start" | "end" | null;
   boundaryDate: string | undefined;
@@ -99,7 +98,6 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   editing: EntryActions | null;
   expandable: boolean;
   open: boolean;
-  owned: boolean;
   droppableId: string | null;
   onSelect: SelectEntry;
 }) {
@@ -128,6 +126,15 @@ export const ItineraryEntry = memo(function ItineraryEntry({
   const destination = toId && toId !== stop?.placeId ? stopsByPlace.get(toId) : undefined;
   const numbered = stop || destination;
   const typeIcon = <Icon icon={iconForItem(item)} aria-hidden="true" />;
+  const showMenu = (button: HTMLButtonElement, point: MenuPoint) =>
+    editing?.openMenu({ id: item.id, dayId, boundary, button, point });
+  const invokeMenu = (event: MenuInvocationEvent) => {
+    const point = menuInvocation(event);
+    const button = event.currentTarget;
+    if (point && button instanceof HTMLButtonElement && !button.closest(".is-dragging")) {
+      showMenu(button, point);
+    }
+  };
   const renderEntry = (drag?: DraggableProvided, state?: DraggableStateSnapshot) => {
     const style: CSSProperties | undefined = state?.isDropAnimating
       ? { ...drag?.draggableProps.style, transitionDuration: "0.01s" }
@@ -187,7 +194,20 @@ export const ItineraryEntry = memo(function ItineraryEntry({
                 aria-expanded={expandable ? open : undefined}
                 onPointerEnter={editing?.prepareEditor}
                 onFocus={editing?.prepareEditor}
-                onClick={({ currentTarget }) => onSelect(currentTarget, item, dayId, boundary)}
+                aria-keyshortcuts={editing ? "Shift+F10" : undefined}
+                onContextMenu={editing ? invokeMenu : undefined}
+                onKeyDown={editing ? invokeMenu : undefined}
+                onPointerDown={
+                  editing
+                    ? (event) => {
+                        const button = event.currentTarget;
+                        holdEntry(event, (point) => showMenu(button, point));
+                      }
+                    : undefined
+                }
+                onClick={(event) => {
+                  if (!event.defaultPrevented) onSelect(event.currentTarget, item, dayId, boundary);
+                }}
               >
                 {numbered && typeIcon}
                 <span>{title}</span>
@@ -215,47 +235,6 @@ export const ItineraryEntry = memo(function ItineraryEntry({
           {editing && (
             <>
               {!open && <EntryPhoto item={item} places={places} />}
-              <div className="entry-actions">
-                {!boundary ? (
-                  <>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={text("moveUp", { title })}
-                      disabled={index === 0}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        editing.moveVisible(item.id, -1, items);
-                      }}
-                    >
-                      <Icon icon={chevronUpIcon} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={text("moveDown", { title })}
-                      disabled={index === items.length - 1}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        editing.moveVisible(item.id, 1, items);
-                      }}
-                    >
-                      <Icon icon={chevronDownIcon} />
-                    </button>
-                  </>
-                ) : null}
-                <button
-                  type="button"
-                  className="icon-button danger-icon"
-                  aria-label={owned ? text("alternativeRemove") : text("deleteItem", { title })}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    editing.removeItem(item);
-                  }}
-                >
-                  <Icon icon={trashIcon} />
-                </button>
-              </div>
               <EntryAttachments itemId={item.id} />
             </>
           )}

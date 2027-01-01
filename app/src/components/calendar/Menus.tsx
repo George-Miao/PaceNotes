@@ -20,6 +20,8 @@ import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import type { CalendarSegment } from "~/features/trip/calendar-layout";
 import { createTripText } from "~/features/trip/language";
 import type { TripItem, TripLanguage } from "~/features/trip/model";
+import type { AdjustmentAction } from "./calendar-item-gestures";
+import type { CalendarEditing } from "./Grid";
 import styles from "./Menus.module.css";
 
 export type CalendarItemAction =
@@ -35,7 +37,6 @@ export type CalendarItemAction =
   | "duplicate"
   | "edit"
   | "delete";
-type CalendarLodgingAction = Extract<CalendarItemAction, "duplicate" | "edit" | "delete">;
 
 export type CalendarAddType = "place" | "reservation" | "lodging" | "transport";
 export type CalendarMenuPosition = { left: number; top: number };
@@ -66,11 +67,16 @@ export type CalendarMenuState =
       focusFirst: boolean;
     };
 
-type CalendarMenuCommands = {
+type EntryCommands = Pick<
+  CalendarEditing,
+  "canReorderItem" | "onReorderItem" | "onDuplicateItem" | "onDeleteItem" | "onMakeFlexible"
+>;
+
+type CalendarMenuCommands = EntryCommands & {
   titleForItem: (item: TripItem) => string;
-  canReorderItem: (item: TripItem, direction: -1 | 1) => boolean;
-  item: (segment: CalendarSegment, action: CalendarItemAction) => void;
-  lodging: (item: TripItem, action: CalendarLodgingAction) => void;
+  owners: ReadonlyMap<string, string>;
+  edit: (item: TripItem) => void;
+  adjust: (segment: CalendarSegment, action: AdjustmentAction) => void;
   add: (
     type: CalendarAddType,
     dayId: string,
@@ -90,31 +96,19 @@ export function CalendarMenus({
   commands: CalendarMenuCommands;
 }) {
   if (!menu) return null;
-  if (menu.type === "item") {
+  if (menu.type === "item" || menu.type === "lodging") {
+    const item = menu.type === "item" ? menu.segment.item : menu.item;
     return (
-      <ItemActions
-        title={commands.titleForItem(menu.segment.item)}
+      <EntryMenu
+        item={item}
+        title={commands.titleForItem(item)}
         position={menu.position}
         language={language}
         focusFirst={menu.focusFirst}
-        canMoveUp={commands.canReorderItem(menu.segment.item, -1)}
-        canMoveDown={commands.canReorderItem(menu.segment.item, 1)}
-        canMakeFlexible={
-          menu.segment.item.startTime !== null && menu.segment.item.type !== "reservation"
-        }
-        onAction={(action) => commands.item(menu.segment, action)}
-        onClose={commands.close}
-      />
-    );
-  }
-  if (menu.type === "lodging") {
-    return (
-      <LodgingActions
-        title={commands.titleForItem(menu.item)}
-        position={menu.position}
-        language={language}
-        focusFirst={menu.focusFirst}
-        onAction={(action) => commands.lodging(menu.item, action)}
+        owned={commands.owners.has(item.id)}
+        commands={commands}
+        onEdit={() => commands.edit(item)}
+        onAdjust={menu.type === "item" ? (action) => commands.adjust(menu.segment, action) : null}
         onClose={commands.close}
       />
     );
@@ -159,8 +153,7 @@ function ContextMenuSurface({
     return () => window.removeEventListener("resize", onClose);
   }, [onClose]);
 
-  // The calendar owns its right-click and long-press gestures; anchor their
-  // shared menu without adding a trigger that would also handle dragging.
+  // The originating row owns its gestures so a menu trigger never competes with dragging.
   return (
     <Menu.Root
       open
@@ -203,44 +196,65 @@ function ContextMenuSurface({
   );
 }
 
-function ItemActions({
+export function EntryMenu({
+  item,
   title,
-  canMakeFlexible,
-  canMoveUp,
-  canMoveDown,
   position,
   focusFirst,
   language,
-  onAction,
+  owned,
+  commands,
+  onEdit,
+  onAdjust,
   onClose,
 }: {
+  item: TripItem;
   title: string;
   position: CalendarMenuPosition;
   focusFirst: boolean;
-  canMakeFlexible: boolean;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
   language: TripLanguage;
-  onAction: (action: CalendarItemAction) => void;
+  owned: boolean;
+  commands: EntryCommands;
+  onEdit: () => void;
+  onAdjust: ((action: AdjustmentAction) => void) | null;
   onClose: () => void;
 }) {
   const text = createTripText(language);
   const directions = [
-    ["previous-day", arrowLeftIcon, text("previousDay"), false],
-    ["next-day", arrowRightIcon, text("nextDay"), false],
-    ["earlier", arrowUpIcon, text("earlier15"), false],
-    ["later", arrowDownIcon, text("later15"), false],
-    ["move-up", chevronUpIcon, text("moveUp", { title }), !canMoveUp],
-    ["move-down", chevronDownIcon, text("moveDown", { title }), !canMoveDown],
+    ...(onAdjust
+      ? ([
+          ["previous-day", arrowLeftIcon, text("previousDay"), false],
+          ["next-day", arrowRightIcon, text("nextDay"), false],
+          ["earlier", arrowUpIcon, text("earlier15"), false],
+          ["later", arrowDownIcon, text("later15"), false],
+        ] as const)
+      : []),
+    ["move-up", chevronUpIcon, text("moveUp", { title }), !commands.canReorderItem(item, -1)],
+    ["move-down", chevronDownIcon, text("moveDown", { title }), !commands.canReorderItem(item, 1)],
   ] as const;
   const actions = [
     ["edit", pencilIcon, text("edit")],
     ["duplicate", copyIcon, text("duplicate")],
-    ["longer", plusIcon, text("longer15")],
-    ["shorter", minusIcon, text("shorter15")],
-    ...(canMakeFlexible ? ([["flexible", clockIcon, text("makeFlexible")]] as const) : []),
-    ["delete", trashIcon, text("delete")],
+    ...(onAdjust
+      ? ([
+          ["longer", plusIcon, text("longer15")],
+          ["shorter", minusIcon, text("shorter15")],
+        ] as const)
+      : []),
+    ...(item.startTime && item.type !== "reservation" && onAdjust
+      ? ([["flexible", clockIcon, text("makeFlexible")]] as const)
+      : []),
+    ["delete", trashIcon, owned ? text("alternativeRemove") : text("delete")],
   ] as const;
+  const run = (action: CalendarItemAction) => {
+    if (action === "duplicate") commands.onDuplicateItem(item);
+    else if (action === "flexible") commands.onMakeFlexible(item);
+    else if (action === "edit") onEdit();
+    else if (action === "delete") commands.onDeleteItem(item);
+    else if (action === "move-up") commands.onReorderItem(item, -1);
+    else if (action === "move-down") commands.onReorderItem(item, 1);
+    else onAdjust?.(action);
+  };
 
   return (
     <ContextMenuSurface
@@ -249,75 +263,32 @@ function ItemActions({
       position={position}
       onClose={onClose}
     >
-      <div className={styles.actionDirections}>
-        {directions.map(([action, icon, label, disabled]) => (
-          <Menu.Item
-            className={styles.directionAction}
-            key={action}
-            nativeButton
-            render={<button type="button" />}
-            label={label}
-            aria-label={label}
-            title={label}
-            disabled={disabled}
-            onClick={() => onAction(action)}
-          >
-            <Icon icon={icon} />
-          </Menu.Item>
-        ))}
-      </div>
+      {item.type !== "lodging" && (
+        <div className={styles.actionDirections}>
+          {directions.map(([action, icon, label, disabled]) => (
+            <Menu.Item
+              className={styles.directionAction}
+              key={action}
+              nativeButton
+              render={<button type="button" />}
+              label={label}
+              aria-label={label}
+              title={label}
+              disabled={disabled}
+              onClick={() => run(action)}
+            >
+              <Icon icon={icon} />
+            </Menu.Item>
+          ))}
+        </div>
+      )}
       {actions.map(([action, icon, label]) => (
         <Menu.Item
           className={`${styles.menuAction}${action === "delete" ? ` ${styles.dangerAction}` : ""}`}
           key={action}
           nativeButton
           render={<button type="button" />}
-          onClick={() => onAction(action)}
-        >
-          <Icon icon={icon} />
-          <span>{label}</span>
-        </Menu.Item>
-      ))}
-    </ContextMenuSurface>
-  );
-}
-
-function LodgingActions({
-  title,
-  position,
-  focusFirst,
-  language,
-  onAction,
-  onClose,
-}: {
-  title: string;
-  position: CalendarMenuPosition;
-  focusFirst: boolean;
-  language: TripLanguage;
-  onAction: (action: CalendarLodgingAction) => void;
-  onClose: () => void;
-}) {
-  const text = createTripText(language);
-  const actions = [
-    ["edit", pencilIcon, text("edit")],
-    ["duplicate", copyIcon, text("duplicate")],
-    ["delete", trashIcon, text("delete")],
-  ] as const;
-
-  return (
-    <ContextMenuSurface
-      label={text("calendarActions", { title })}
-      focusFirst={focusFirst}
-      position={position}
-      onClose={onClose}
-    >
-      {actions.map(([action, icon, label]) => (
-        <Menu.Item
-          className={`${styles.menuAction}${action === "delete" ? ` ${styles.dangerAction}` : ""}`}
-          key={action}
-          nativeButton
-          render={<button type="button" />}
-          onClick={() => onAction(action)}
+          onClick={() => run(action)}
         >
           <Icon icon={icon} />
           <span>{label}</span>

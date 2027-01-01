@@ -307,6 +307,9 @@
     font-weight: var(--font-weight-label);
     text-align: left;
   }
+  .entry-select[aria-keyshortcuts] {
+    -webkit-touch-callout: none;
+  }
   .entry-select > svg {
     flex: none;
     color: var(--color-text-subtle);
@@ -369,31 +372,6 @@
       overflow: hidden;
       clip-path: inset(50%);
     }
-  }
-  .entry-actions {
-    position: absolute;
-    z-index: 1;
-    display: flex;
-    grid-column: -2;
-    grid-row: 1;
-    justify-self: end;
-    pointer-events: none;
-    opacity: 0;
-  }
-  .itinerary-entry:has(> [data-entry-photo]) .entry-actions {
-    justify-self: center;
-    border-radius: var(--radius-s);
-    background: var(--surface-raised);
-    box-shadow: var(--elevation-card);
-  }
-  .itinerary-entry:is(:hover, :focus-within, .is-selected) .entry-actions {
-    position: relative;
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .entry-actions .icon-button {
-    width: var(--size-control-small);
-    min-height: var(--size-control-small);
   }
 
   .route-endpoint,

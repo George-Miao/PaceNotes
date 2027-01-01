@@ -17,6 +17,7 @@ import {
   type ItinerarySelection,
   type SelectEntry,
 } from "./ItineraryList";
+import { type EntryTarget, useEntryMenu } from "./useEntryMenu";
 import { usePlannerAction } from "./usePlannerAction";
 import type { PlanAlternatives } from "./usePlannerAlternatives";
 import type { PlanContent, PlannerPlan } from "./usePlannerData";
@@ -36,7 +37,7 @@ type Props = {
     trip: PlannerTrip;
     editor: PlannerEditor;
     additions: PlannerCreation;
-    timing: Pick<PlannerSchedule, "applyDayDrop" | "moveVisible">;
+    timing: Pick<PlannerSchedule, "applyDayDrop" | "moveVisible" | "schedule">;
   } | null;
   alternatives: PlanAlternatives;
   focusDayRoute: (dayId: string) => void;
@@ -45,9 +46,10 @@ type Props = {
 function useItinerary(
   { trip, data, navigation, selection, editing: session, alternatives, focusDayRoute }: Props,
   editing: Props["editing"],
+  openMenu: (target: EntryTarget) => void,
 ) {
   const uiLanguage = useUiLanguage();
-  const { snapshot, choices, displayed, owners, offline = false } = trip;
+  const { snapshot, choices, displayed, offline = false } = trip;
   const { allItems, routeData, placeViews, stopsByPlace } = data;
   const { renderSelectors, actions } = alternatives;
   const anchor = useRef<{ entry: HTMLElement; offset: number } | null>(null);
@@ -105,24 +107,19 @@ function useItinerary(
   // Keep ordinary trips mounted. Limit the drag controls and photos on long trips.
   const virtual = session !== null && snapshot.order.length > 60;
   const dayActions = useDayActions(editing, navigation, actions.open, focusDayRoute);
-  const removeItem = usePlannerAction((item: TripItem) => editing?.editor.removeItem(item));
-  const moveVisible = usePlannerAction<Parameters<PlannerSchedule["moveVisible"]>>((...args) =>
-    editing?.timing.moveVisible(...args),
-  );
   const onTravelMode = usePlannerAction((id: string, travelMode: TravelMode) => {
     if (editing) updateTripItem(editing.trip.document, id, { travelMode }, displayed);
   });
   const prepareEditor = editing?.editor.prepareEditor;
   const entryActions = useMemo(
-    () => (prepareEditor ? { removeItem, moveVisible, onTravelMode, prepareEditor } : null),
-    [removeItem, moveVisible, onTravelMode, prepareEditor],
+    () => (prepareEditor ? { openMenu, onTravelMode, prepareEditor } : null),
+    [openMenu, onTravelMode, prepareEditor],
   );
   return useMemo(
     () => ({
       snapshot,
       choices,
       displayed,
-      owners,
       routeData,
       allItems,
       renderSelectors,
@@ -143,7 +140,6 @@ function useItinerary(
       snapshot,
       choices,
       displayed,
-      owners,
       routeData,
       allItems,
       renderSelectors,
@@ -184,7 +180,6 @@ const DaySection = memo(function DaySection({
     snapshot,
     choices,
     displayed,
-    owners,
     routeData,
     allItems,
     renderSelectors,
@@ -256,7 +251,6 @@ const DaySection = memo(function DaySection({
             <ItineraryList
               {...listProps}
               dayId={plan.day.id}
-              owners={owners}
               renderBefore={before}
               boundary="start"
               endpointMode={
@@ -275,7 +269,6 @@ const DaySection = memo(function DaySection({
             <ItineraryList
               {...listProps}
               dayId={plan.day.id}
-              owners={owners}
               renderBefore={before}
               items={plan.items}
               order={dayOrder}
@@ -301,7 +294,6 @@ const DaySection = memo(function DaySection({
             <ItineraryList
               {...listProps}
               dayId={plan.day.id}
-              owners={owners}
               renderBefore={(item) => (plan.start.includes(item) ? null : before(item))}
               boundary="end"
               items={plan.end}
@@ -325,7 +317,27 @@ export default function PlannerItinerary(props: Props) {
   const { navigationDay, inboxRef, inboxOpen, setInboxOpen } = navigation;
   const creation = editing?.additions.creation;
   const [itineraryDragging, setItineraryDragging] = useState(false);
-  const itinerary = useItinerary(props, editing);
+  const { openMenu, menu } = useEntryMenu(editing, data);
+  const itinerary = useItinerary(props, editing, openMenu);
+  const dragAnchor = useRef<{ section: HTMLElement; top: number } | null>(null);
+  const changeDragging = (dragging: boolean) => {
+    // Mounting every drop target replaces estimated heights above the viewport.
+    // Anchor again on release, not at the original scroll position: a drag can scroll.
+    if (itinerary.virtual) {
+      const { day, inboxActive } = navigation.cursor.getSnapshot();
+      const section = inboxActive ? inboxRef.current : document.getElementById(`day-${day}`);
+      if (section) dragAnchor.current = { section, top: section.getBoundingClientRect().top };
+    }
+    setItineraryDragging(dragging);
+  };
+  useLayoutEffect(() => {
+    const anchor = dragAnchor.current;
+    if (!anchor) return;
+    dragAnchor.current = null;
+    const panel = anchor.section.closest(".planner-scroll");
+    const delta = anchor.section.getBoundingClientRect().top - anchor.top;
+    if (panel && Math.abs(delta) >= 1) panel.scrollTop += delta;
+  });
   const panels = editing?.editor.panels;
   const { editorDay, selected } = selection;
 
@@ -397,9 +409,10 @@ export default function PlannerItinerary(props: Props) {
         if (!session.trip.pausedRef.current)
           session.timing.applyDayDrop(drop, data, session.editor.removeItem);
       }}
-      onDragStateChange={setItineraryDragging}
+      onDragStateChange={changeDragging}
     >
       {content}
+      {menu}
     </ItineraryDragArea>
   ) : (
     content

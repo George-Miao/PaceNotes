@@ -3,6 +3,7 @@ import { DayHeading, useDayActions } from "~/components/planner/DayControls";
 import { ItineraryDragArea, ItineraryList } from "~/components/planner/ItineraryList";
 import { PlannerMap } from "~/components/planner/Map";
 import { buildScheduleWarnings } from "~/components/planner/planner-schedule";
+import { useEntryMenu } from "~/components/planner/useEntryMenu";
 import { updateTripItem } from "~/features/collaboration/document";
 import type { TravelMode } from "~/features/trip/model";
 import type { Sample } from "./TripComponents";
@@ -23,6 +24,7 @@ export function Entries({
   const { snapshot, text } = trip;
   const [dragging, setDragging] = useState(false);
   const readOnly = scenario === "Read-only";
+  const { openMenu, menu } = useEntryMenu(readOnly ? null : editing, data);
   const actions = useDayActions(editing, navigation, alternatives.actions.open, focusDayRoute);
   const plans = data.dayPlans;
   const plan =
@@ -35,8 +37,7 @@ export function Entries({
   const items = inbox ? data.inboxItems : lodging ? plan.end : plan.items;
   const legs = inbox ? [] : (data.routeLegs.get(day.id) ?? []);
   const entryActions = {
-    removeItem: editor.removeItem,
-    moveVisible: timing.moveVisible,
+    openMenu,
     prepareEditor: editor.prepareEditor,
     onTravelMode: (id: string, travelMode: TravelMode) =>
       updateTripItem(trip.document, id, { travelMode }, trip.displayed),
@@ -60,7 +61,6 @@ export function Entries({
     selection,
     editing: readOnly ? null : entryActions,
     panels: editor.panels,
-    owners: trip.owners,
     onSelect: (_, item, id, boundary) => selection.selectItem(item.id, id, boundary),
   } satisfies Omit<ComponentProps<typeof ItineraryList>, "items">;
   const cards = (
@@ -113,6 +113,7 @@ export function Entries({
           </ItineraryDragArea>
         )}
       </section>
+      {menu}
       {map.mapDayFocus && (
         <div style={{ display: "grid", height: "22rem" }}>
           <PlannerMap

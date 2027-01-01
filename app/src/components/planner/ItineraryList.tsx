@@ -19,6 +19,7 @@ import { routeContinuations } from "~/features/trip/day-plan";
 import { useTripText } from "~/features/trip/language";
 import type { DistanceUnit, TripItem } from "~/features/trip/model";
 import type { PlannerEditor } from "./editor";
+import { entrySensors } from "./entry-gestures";
 import { type EntryActions, ItineraryEntry, TransportLeg } from "./ItineraryEntry";
 import { hasOfflineDetails, OfflineDetails } from "./OfflineDetails";
 import type { PlannerSelection } from "./usePlannerView";
@@ -95,13 +96,13 @@ export function ItineraryDragArea({
     showPreview(list, originTop.current);
   };
   const handleDragEnd = (result: DropResult) => {
+    onDragStateChange(false);
     clearPreview();
     dragHeight.current = 0;
     originTop.current = 0;
     sourceUnit.current = null;
     sourceUnitHeight.current = 0;
     dragLeg.current = null;
-    onDragStateChange(false);
     if (!result.destination) return;
     if (
       result.source.droppableId === result.destination.droppableId &&
@@ -118,6 +119,8 @@ export function ItineraryDragArea({
   };
   const content = (
     <DragDropContext
+      enableDefaultSensors={false}
+      sensors={entrySensors}
       dragHandleUsageInstructions={text("dragInstructions")}
       onBeforeCapture={({ draggableId }) => {
         const entry = [...document.querySelectorAll<HTMLElement>("[data-rfd-draggable-id]")].find(
@@ -238,7 +241,6 @@ export function ItineraryList({
   panels,
   empty,
   renderBefore,
-  owners,
 }: {
   items: TripItem[];
   dayId: string | null;
@@ -258,7 +260,6 @@ export function ItineraryList({
   editing: EntryActions | null;
   panels: PlannerEditor["panels"] | undefined;
   renderBefore?: (item: TripItem) => ReactNode;
-  owners?: ReadonlyMap<string, string>;
   empty?: ReactNode;
 }) {
   const endpoint =
@@ -307,7 +308,6 @@ export function ItineraryList({
             <ItineraryEntry
               item={item}
               dayId={dayId}
-              items={items}
               index={index}
               boundary={boundary}
               boundaryDate={boundaryDate}
@@ -322,7 +322,6 @@ export function ItineraryList({
               expandable={expandable}
               open={editing ? active || !!editor : expanded}
               editing={editing}
-              owned={owners?.has(item.id) ?? false}
               droppableId={droppableId}
               onSelect={onSelect}
             />

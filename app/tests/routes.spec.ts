@@ -162,9 +162,9 @@ test("deleting a stop only routes the new connection, even after the cache expir
     const before = await requests();
     expect(before).toMatchObject([{ originPlaceId: "Alpha", destinationPlaceId: "Delta" }]);
     await page.clock.setFixedTime(new Date("2027-01-03T10:10Z"));
-    await page.getByRole("button", { name: "Charlie", exact: true }).click();
+    await page.getByRole("button", { name: "Charlie", exact: true }).click({ button: "right" });
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Delete Charlie", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
     await expect(legs).toHaveCount(2);
 
     expect((await requests()).slice(before.length)).toMatchObject([

@@ -194,7 +194,7 @@ export function changesForItemGesture(
 }
 
 export function adjustmentForItem(
-  segment: CalendarSegment,
+  segment: Pick<CalendarSegment, "item" | "startMinute">,
   action: AdjustmentAction,
   dayIndex: ReadonlyMap<string, number>,
   days: readonly TripDay[],

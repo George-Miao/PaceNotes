@@ -269,21 +269,14 @@ function EditableCalendar({ grid, editing }: { grid: GridProps; editing: Calenda
         language={language}
         commands={{
           titleForItem: (item) => itemTitle(item, places, text),
+          owners: calendar.owners,
           canReorderItem,
-          item: (segment, action) => {
-            if (action === "duplicate") onDuplicateItem(segment.item);
-            else if (action === "flexible") onMakeFlexible(segment.item);
-            else if (action === "edit") onSelect(segment.item);
-            else if (action === "delete") onDeleteItem(segment.item);
-            else if (action === "move-up") onReorderItem(segment.item, -1);
-            else if (action === "move-down") onReorderItem(segment.item, 1);
-            else adjustItem(segment, action);
-          },
-          lodging: (item, action) => {
-            if (action === "duplicate") onDuplicateItem(item);
-            else if (action === "edit") onSelect(item);
-            else onDeleteItem(item);
-          },
+          onReorderItem,
+          onDuplicateItem,
+          onDeleteItem,
+          onMakeFlexible,
+          edit: onSelect,
+          adjust: adjustItem,
           add: menu.addItem,
           close: menu.close,
         }}

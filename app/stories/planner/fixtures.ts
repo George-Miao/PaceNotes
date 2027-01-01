@@ -203,6 +203,13 @@ export function itinerary(scenario: string): TripSnapshot {
     leave,
     inbox,
   ];
+  if (scenario === "Long trip") {
+    for (const { id: dayId } of trip.days.slice(3)) {
+      for (const item of [garden, lunch, note]) {
+        entries.push({ ...item, id: `${dayId}-${item.id}`, dayId });
+      }
+    }
+  }
   trip.order = entries.map((item) => item.id);
   trip.items = Object.fromEntries(entries.map((item) => [item.id, item]));
   trip.choices = [morning(scenario)];

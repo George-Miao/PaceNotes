@@ -244,8 +244,8 @@ test("alternatives keep schedule edits local to the option and preserve another 
     await second.keyboard.press("Escape");
     await expect(calendar.getByRole("button", { name: "Selected for trip" })).toBeDisabled();
     await expect(firstDay.locator(".itinerary-entry time")).toHaveText("09:30");
-    await firstDay.locator(".itinerary-entry").hover();
-    await firstDay.getByRole("button", { name: "Remove from this option", exact: true }).click();
+    await firstDay.locator(".itinerary-entry").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Remove from this option", exact: true }).click();
     await expect(firstDay.locator(".itinerary-entry")).toHaveCount(0);
     await expect(firstDay.getByRole("button", { name: "Departure: Late" })).toBeVisible();
     await clickPlannerAction(page, "Undo");

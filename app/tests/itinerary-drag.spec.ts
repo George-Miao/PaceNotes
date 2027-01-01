@@ -6,8 +6,78 @@ import { documents, trips } from "../src/db/schema";
 import { readTripDocument } from "../src/features/collaboration/document";
 import { itemForCreate } from "../src/features/trip/model";
 import { test } from "./support/fixtures";
-import { addDayItem, clickPlannerAction, openMap } from "./support/planner";
+import { addDayItem, clickPlannerAction, joinTripAs, openMap } from "./support/planner";
 import { createEmptyTrip } from "./support/trips";
+
+test("holding a stop opens its menu without dragging or shifting a long itinerary", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Uses the touchscreen");
+  const stops = Array.from({ length: 90 }, (_, index) =>
+    itemForCreate("place", `2027-04-1${Math.floor(index / 10)}`, {
+      title: `Stop ${index}`,
+      place: { placeId: `stop-${index}` },
+      details: "Meet outside the station",
+    }),
+  );
+  const id = await createEmptyTrip(stops, "2027-04-23");
+  try {
+    await page.goto(`/trips/${id}#2027-04-17`);
+    await joinTripAs(page, "Traveller");
+    // Chrome can suppress native scroll anchoring during a drag.
+    await page.addStyleTag({ content: ".planner-scroll { overflow-anchor: none }" });
+    const day = page.locator("#day-2027-04-17");
+    const rows = day.locator(".itinerary-entry");
+    const entry = rows.nth(4);
+    await expect(entry.locator(".entry-select")).toHaveText("Stop 74");
+    await page.locator(".date-tabs [data-day-tab]").nth(7).focus();
+    await entry.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    const center = (row: Locator) =>
+      row.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      });
+    const top = () => day.evaluate((node) => node.getBoundingClientRect().top);
+    const before = await top();
+    const session = await page.context().newCDPSession(page);
+    const press = async (row: Locator) =>
+      session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [await center(row)],
+      });
+    const release = () =>
+      session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    // Near the bottom the menu opens above the finger. The focused date tab
+    // blurs, but releasing must not tap the underlying entry.
+    await press(rows.nth(8));
+    const menu = page.getByRole("menu", { name: "Calendar actions for Stop 78" });
+    await expect(menu).toBeVisible();
+    await expect(page.locator(".is-dragging, .item-editor")).toHaveCount(0);
+    await release();
+    await expect(menu.getByRole("menuitem", { name: "Move Stop 78 up" })).toBeEnabled();
+    await expect(page.locator(".item-editor")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    expect(await top()).toBeCloseTo(before, 0);
+
+    // Moving after a short press still reorders. Mounting and removing distant
+    // drop targets must not move the day under the finger in either direction.
+    const next = await center(rows.nth(5));
+    await press(entry);
+    await page.waitForTimeout(180);
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [next] });
+    await expect(entry).toHaveClass(/is-dragging/);
+    expect(await top()).toBeCloseTo(before, 0);
+    await release();
+    await expect(rows.nth(5).locator(".entry-select")).toHaveText("Stop 74");
+    await expect(page.locator(".is-dragging, .item-editor")).toHaveCount(0);
+    expect(await top()).toBeCloseTo(before, 0);
+    await entry.tap();
+    await expect(page.getByRole("button", { name: "Close editor" })).toBeVisible();
+  } finally {
+    await db.delete(trips).where(eq(trips.id, id));
+  }
+});
 
 test("pointer drops rejoin the reordered list without a pause", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "Mouse drag coverage runs on desktop");

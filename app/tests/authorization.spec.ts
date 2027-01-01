@@ -530,7 +530,7 @@ test("credentials protect external reads, expire on revocation, and never replac
       await expect(visitor.locator(".map-panel")).toBeVisible();
       await expect(
         visitor.locator(
-          ".entry-actions, [data-rfd-draggable-id], [data-place-trigger], .leg-mode, .status-pill",
+          ".entry-select[aria-keyshortcuts], [data-rfd-draggable-id], [data-place-trigger], .leg-mode, .status-pill",
         ),
       ).toHaveCount(0);
       const booking = visitor

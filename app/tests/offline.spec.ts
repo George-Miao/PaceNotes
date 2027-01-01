@@ -62,7 +62,7 @@ test("a cold offline launch reads the saved trip but cannot edit it", async ({ p
     await expect(reader.getByRole("textbox", { name: "Trip title" })).toHaveCount(0);
     await expect(reader.getByRole("button", { name: "Map", exact: true })).toHaveCount(0);
     await expect(
-      reader.locator("[data-rfd-draggable-id], .entry-actions, .item-editor"),
+      reader.locator("[data-rfd-draggable-id], .entry-select[aria-keyshortcuts], .item-editor"),
     ).toHaveCount(0);
     await reader.getByRole("button", { name: "Rail pass", exact: true }).click();
     await expect(reader.locator(".markdown-preview strong")).toHaveText("platform 3");
